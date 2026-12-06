@@ -6,12 +6,20 @@ on:
       - 'v*'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
+  # The same build and tests as a pull request, for every board
+  build:
+    name: Build
+    uses: ./.github/workflows/build.yml
+
   release:
-    name: Build and publish release
+    name: Publish release
+    needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout
@@ -19,92 +27,93 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Set up Python
-        uses: actions/setup-python@v7
+      - name: Download firmware artifacts
+        uses: actions/download-artifact@v8
         with:
-          python-version: '3.x'
+          pattern: firmware-*
+          path: artifacts
 
-      - name: Cache PlatformIO
-        uses: actions/cache@v6
-        with:
-          path: |
-            ~/.platformio/.cache
-            ~/.cache/pip
-          key: ${{ runner.os }}-pio-${{ hashFiles('platformio.ini') }}
-          restore-keys: |
-            ${{ runner.os }}-pio-
-
-      - name: Install PlatformIO
-        run: |
-          python -m pip install --upgrade pip
-          pip install --upgrade platformio
-
-      - name: Build firmware
-        run: pio run
-
-      - name: Stage release artifacts
+      - name: Name the release files
         run: |
           TAG="${GITHUB_REF_NAME}"
           mkdir -p release
-          cp .pio/build/nanoatmega328/firmware.hex "release/gps-led-clock-${TAG}.hex"
-          cp .pio/build/nanoatmega328/firmware.elf "release/gps-led-clock-${TAG}.elf"
+          # artifacts/firmware-<env>/firmware.<ext> -> gps-led-clock-<tag>-<env>.<ext>
+          for dir in artifacts/firmware-*; do
+            env="${dir#artifacts/firmware-}"
+            for f in "$dir"/firmware.*; do
+              ext="${f##*/firmware}"
+              cp "$f" "release/gps-led-clock-${TAG}-${env}${ext}"
+            done
+          done
           ls -lh release/
 
       - name: Build release notes
         run: |
           TAG="${GITHUB_REF_NAME}"
-          PREV_TAG=$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)
-          {
-            echo "## Flashing instructions"
-            echo
-            echo "Download \`gps-led-clock-${TAG}.hex\` below and flash to an Arduino Nano (ATmega328P)."
-            echo
-            echo "Wire the GPS TX to pin 8. The GPS module must send at 9600 baud."
-            echo
-            echo "### avrdude (CLI)"
-            echo
-            echo '```'
-            echo "avrdude -c arduino -p atmega328p -P /dev/ttyUSB0 -b 115200 -U flash:w:gps-led-clock-${TAG}.hex"
-            echo '```'
-            echo
-            echo "Use \`-b 57600\` if your Nano has the older bootloader. Replace \`/dev/ttyUSB0\` with your serial port (\`/dev/tty.usbserial-*\` on macOS, \`COM3\` etc. on Windows)."
-            echo
-            echo "### Arduino IDE"
-            echo
-            echo "1. Set Board to *Arduino Nano*, Processor to *ATmega328P* (or *ATmega328P (Old Bootloader)* for older boards)."
-            echo "2. *Sketch > Upload Using Programmer* with the downloaded \`.hex\`."
-            echo
-            echo "### xLoader / AVRDUDESS (Windows GUI)"
-            echo
-            echo "Select the \`.hex\` file, device *ATmega328*, baud *115200* (or *57600* for old bootloader)."
-            echo
-            echo "## Artifacts"
-            echo
-            echo "- \`gps-led-clock-${TAG}.hex\` - flash image (use this for normal flashing)"
-            echo "- \`gps-led-clock-${TAG}.elf\` - executable with symbols (for debugging or \`avr-objdump\`)"
-            echo
-            if [ -n "$PREV_TAG" ]; then
+          # Changes since the last final release, so an rc tag is not the start
+          PREV_TAG=$(git describe --tags --abbrev=0 --match 'v*' --exclude 'v*-*' "${TAG}^" 2>/dev/null || true)
+          cat > release-notes.md <<'EOF'
+          Pick the files for your board. Each file name ends with the PlatformIO env of the board. The README has the [board list and the wiring](https://github.com/zeevy/gps-led-clock#other-boards).
+
+          ## Arduino Nano (nanoatmega328)
+
+          Flash `gps-led-clock-@TAG@-nanoatmega328.hex`. Wire the GPS TX to pin 8. The GPS module must send at 9600 baud.
+
+          ```
+          avrdude -c arduino -p atmega328p -P /dev/ttyUSB0 -b 115200 -U flash:w:gps-led-clock-@TAG@-nanoatmega328.hex
+          ```
+
+          Use `-b 57600` if your Nano has the older bootloader. Replace `/dev/ttyUSB0` with your serial port (`/dev/tty.usbserial-*` on macOS, `COM3` and so on on Windows).
+
+          On Windows you can also use xLoader or AVRDUDESS: pick the `.hex` file, device ATmega328, baud 115200 (or 57600 for the older bootloader).
+
+          The `.elf` file has the symbols, for debugging or `avr-objdump`.
+
+          ## Wemos D1 mini (d1_mini)
+
+          Flash `gps-led-clock-@TAG@-d1_mini.bin` at 0x0 with [esptool](https://docs.espressif.com/projects/esptool/) (`pip install esptool`). The saved settings stay.
+
+          ```
+          esptool --port /dev/ttyUSB0 write-flash 0x0 gps-led-clock-@TAG@-d1_mini.bin
+          ```
+
+          ## ESP32 boards (esp32dev, lolin_s2_mini, esp32s3, esp32c3, esp32c6)
+
+          Each board has two files:
+
+          - `gps-led-clock-@TAG@-<env>.factory.bin` is for a new board. Flash it at 0x0. It has the bootloader and the partition table, and it clears the saved settings.
+          - `gps-led-clock-@TAG@-<env>.bin` is the app only, for an update. Flash it at 0x10000. The saved settings stay.
+
+          ```
+          esptool --port /dev/ttyUSB0 write-flash 0x0 gps-led-clock-@TAG@-esp32dev.factory.bin
+          esptool --port /dev/ttyUSB0 write-flash 0x10000 gps-led-clock-@TAG@-esp32dev.bin
+          ```
+
+          If esptool cannot connect, hold the BOOT button, press and let go of RESET, then let go of BOOT. Boards with USB on the chip (S2 mini, S3, C3, C6) often need this.
+          EOF
+          sed -i "s/@TAG@/${TAG}/g" release-notes.md
+          if [ -n "$PREV_TAG" ]; then
+            {
+              echo
               echo "## Changes since ${PREV_TAG}"
               echo
               git log "${PREV_TAG}..${TAG}" --pretty=format:'- %s' --no-merges
               echo
-            fi
-          } > release-notes.md
+            } >> release-notes.md
+          fi
           cat release-notes.md
 
-      - name: Create GitHub Release
+      - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="${GITHUB_REF_NAME}"
+          flags=()
+          # A tag with a dash (v2.0.1-rc1) is a pre-release
           if [[ "$TAG" == *-* ]]; then
-            PRERELEASE_FLAG="--prerelease"
-          else
-            PRERELEASE_FLAG=""
+            flags+=(--prerelease)
           fi
-          gh release create "$TAG" \
-            "release/gps-led-clock-${TAG}.hex" \
-            "release/gps-led-clock-${TAG}.elf" \
+          gh release create "$TAG" release/* \
             --title "$TAG" \
             --notes-file release-notes.md \
-            $PRERELEASE_FLAG
+            "${flags[@]}"
