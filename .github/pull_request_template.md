@@ -26,8 +26,7 @@
 - [ ] Builds clean with `pio run`
 - [ ] Unit tests pass with `pio test -e native`
 - [ ] Other boards build with `pio run -e d1_mini -e esp32dev` (if shared code changed)
-- [ ] Tested in Wokwi simulator (`wokwi.toml` / `diagram.json`)
-- [ ] Tested on real Arduino Nano + GPS hardware
+- [ ] Tested on a real board + GPS (say which board)
 - [ ] Time display verified (12H and 24H formats)
 - [ ] Date display verified
 - [ ] Moon phase and satellite scroll verified

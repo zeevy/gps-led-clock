@@ -9,7 +9,7 @@
  *
  * Use only printf features that avr-libc has (no %f, no * width). The PC
  * printf has them, so the unit tests cannot catch this; check the display
- * text in Wokwi or on the board.
+ * text on a real board.
  *
  * @license MIT
  */

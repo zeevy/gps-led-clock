@@ -24,7 +24,6 @@ The first build downloads the toolchains and libraries, so it needs internet and
 - `lib/Max72xxPanel`: a changed copy of the Max72xxPanel library for the LED matrix. Call `ledMatrix.begin()` after `spiBegin()`.
 - `case/`: the 3D printed case (OpenSCAD source, STL files, Bambu Studio project).
 - `docs/images/`: README pictures.
-- `diagram.json`, `wokwi.toml`, `chips/`: the Wokwi simulator with a simulated GPS chip. After a change to `chips/gps-simulator.chip.c`, rebuild the `.wasm` with `wokwi-cli chip compile`.
 
 ## How the code works
 
