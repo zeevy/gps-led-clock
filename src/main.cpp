@@ -7,8 +7,9 @@
  *   time, not a position fix, so it works indoors.
  * - Shows hours and minutes. A digit slides in when it changes and the colon blinks.
  *   In 12 hour mode the bottom right pixel is on after noon (PM).
- * - Every DATE_DISPLAY_INTERVAL_MS it scrolls the date, the moon phase with a picture
- *   of the moon and the satellites in view.
+ * - Every DATE_DISPLAY_INTERVAL_MS it scrolls the date and today's reminders, then one
+ *   of these in turn: the moon phase with a picture of the moon, the satellites in view,
+ *   or the countdowns.
  * - Keeps its own clock: after the GPS time stops it runs on for CLOCK_HOLDOVER_MS
  *   (1 hour). Then it scrolls "WAITING FOR GPS TIME" and the satellites in view.
  *   Without any GPS data it scrolls NO_GPS_DATA_MESSAGE.
@@ -16,12 +17,14 @@
  * - Alarms from config.h. The time blinks and the buzzer sounds. A short press of
  *   the button snoozes, a 2 second hold stops it for the day. A short press with
  *   no alarm scrolls the date now.
+ * - Reminders from config.h: a beep and a scroll at their time. Then they scroll with
+ *   the date until a short press clears them or the day ends.
  * - An hourly chime, off by default.
  * - 12 or 24 hour format: cut the power during the start up animation 5 times in a
  *   row, and the next start switches the format.
  *
  * Settings are in config.h, pins in board.h, and the logic that needs no hardware
- * (date maths, moon, text, alarms, button, sounds, the rule table) in lib/ClockLogic.
+ * (date maths, moon, text, alarms, reminders, button, sounds, the rule table) in lib/ClockLogic.
  * setup() and loop() are at the end of this file.
  *
  * @author zeevy
@@ -39,6 +42,8 @@
 #include <Button.h>
 #include <Sound.h>
 #include <Rules.h>
+#include <Reminders.h>
+#include <FlashTables.h>
 
 #include "config.h"
 #include "board.h"
@@ -69,7 +74,9 @@ const int EEPROM_TIME_FORMAT_ADDR = 0;    // 1 byte: 1 = 24 hour, anything else 
 const int EEPROM_POWER_CYCLE_ADDR = 1;    // 4 bytes: starts in a row that were cut short
 const uint32_t POWER_CYCLE_THRESHOLD = 5; // After this many cut short starts, the next start switches 12/24 hour
 const int EEPROM_ALARM_DONE_ADDR = 16;    // 2 bytes per alarm: the local day it was last stopped
-const uint8_t MAX_ALARMS = 4;             // STORAGE_SIZE has room for 4
+const uint8_t MAX_ALARMS = 4;
+const int EEPROM_REMINDER_CLEARED_ADDR = EEPROM_ALARM_DONE_ADDR + 2 * MAX_ALARMS;  // 2 bytes per reminder: the local day it was last cleared
+static_assert(EEPROM_REMINDER_CLEARED_ADDR + 2 * MAX_REMINDERS <= STORAGE_SIZE, "board.h: STORAGE_SIZE is too small");
 
 // Alarms from config.h
 #ifdef ALARM_LIST
@@ -80,6 +87,16 @@ const AlarmSetting* const ALARMS = nullptr;
 const uint8_t ALARM_COUNT = 0;
 #endif
 static_assert(ALARM_COUNT <= MAX_ALARMS, "config.h: ALARM_LIST has room for 4 alarms");
+
+// Reminders from config.h, kept in flash
+#ifdef REMINDER_LIST
+const Reminder REMINDERS[] IN_FLASH = { REMINDER_LIST };
+const uint8_t REMINDER_COUNT = sizeof(REMINDERS) / sizeof(REMINDERS[0]);
+#else
+const Reminder* const REMINDERS = nullptr;
+const uint8_t REMINDER_COUNT = 0;
+#endif
+static_assert(REMINDER_COUNT <= MAX_REMINDERS, "config.h: REMINDER_LIST has room for 8 reminders");
 
 const EventTimes EVENT_TIMES = { ALARM_SNOOZE_MS, ALARM_AUTO_STOP_MS, ALARM_MISSED_MINUTES * 60UL };
 
@@ -114,6 +131,14 @@ Button button;
 SoundPlayer sound;
 PressAction pendingAction = ACTION_NONE;  // A press that needs a scroll; loop() does it
 
+uint16_t reminderClearedDays[REMINDER_COUNT > 0 ? REMINDER_COUNT : 1];
+Reminders reminders(REMINDERS, reminderClearedDays, REMINDER_COUNT, ALARM_MISSED_MINUTES * 60UL);
+bool reminderScrollDue = false;  // A reminder reached its time: loop() beeps and scrolls it
+
+// Goes up when an alarm or a reminder starts, or the reminders are cleared. A scroll
+// stops when it changes.
+uint8_t scrollBreaks = 0;
+
 // ============================================================================
 // GPS
 // ============================================================================
@@ -137,17 +162,17 @@ void serviceEvents();
 /**
  * Waits like delay(), but keeps reading the GPS and runs serviceEvents(), so no
  * characters are lost and the alarms, the button and the buzzer keep going.
- * It ends early when an alarm starts to ring, so a scroll can stop for it.
+ * It ends early when scrollBreaks changes, so a scroll can stop for an alarm or a reminder.
  * delay(1), not yield(), so lower priority tasks (the ESP32 idle task) also run
  * during a long scroll.
  */
 void waitMs(unsigned long ms) {
   unsigned long start = millis();
-  bool wasRinging = events.ringing();
+  uint8_t breaks = scrollBreaks;
   do {
     readGps();
     serviceEvents();
-    if (!wasRinging && events.ringing()) return;
+    if (scrollBreaks != breaks) return;
     delay(1);
   } while (millis() - start < ms);
 }
@@ -220,7 +245,7 @@ void printGpsStatus() {
 
 /**
  * Scrolls a text from the right edge until it has left the screen on the left.
- * The GPS is read during the whole scroll. The scroll stops when an alarm starts.
+ * The GPS is read during the whole scroll. The scroll stops when scrollBreaks changes.
  *
  * @param text         the text to scroll
  * @param textInFlash  true if the text is in flash (F("...")), false if in RAM
@@ -260,7 +285,7 @@ void scrollTextAndIcon(const char* text, bool textInFlash, uint8_t* icon) {
     scrollWidth = iconOffset + MOON_ICON_SIZE;
   }
 
-  bool wasRinging = events.ringing();
+  uint8_t breaks = scrollBreaks;
   ledMatrix.resendSettings();  // wakes up a module that reset and went blank
   for (int x = ledMatrix.width(); x >= -scrollWidth; x--) {
     ledMatrix.fillScreen(LOW);
@@ -272,7 +297,7 @@ void scrollTextAndIcon(const char* text, bool textInFlash, uint8_t* icon) {
 
     if (x == holdX) waitMs(ICON_HOLD_MS);
     waitMs(SCROLL_FRAME_MS);
-    if (!wasRinging && events.ringing()) break;
+    if (scrollBreaks != breaks) break;
   }
 
   shownDigits = TimeDigits();  // The scroll wiped the clock, so all digits are drawn again
@@ -436,17 +461,64 @@ void scrollSatsSeen() {
   scrollText(message);
 }
 
+/** Scrolls a reminder, for example "12 DAYS TO CHRISTMAS" (see formatReminder()). */
+void scrollReminder(const Reminder& reminder, uint8_t daysLeft) {
+  char message[REMINDER_MESSAGE_SIZE];
+  formatReminder(message, sizeof(message), reminder, daysLeft);
+  scrollText(message);
+}
+
 /**
- * Called every DATE_DISPLAY_INTERVAL_MS: the date, the moon phase and the satellites in
- * view. Stops when an alarm starts, so the ringing time shows at once.
+ * Scrolls the reminders that show today. A reminder with a countdown shows as
+ * "TODAY: CHRISTMAS".
+ */
+void scrollTodaysReminders() {
+  uint8_t breaks = scrollBreaks;
+  for (uint8_t i = 0; i < REMINDER_COUNT && scrollBreaks == breaks; i++) {
+    if (!(reminders.showing() & (1 << i))) continue;
+    Reminder reminder;
+    copyFromFlash(&reminder, &REMINDERS[i], sizeof(reminder));
+    scrollReminder(reminder, 0);
+  }
+}
+
+/**
+ * Scrolls the countdowns that are on, for example "12 DAYS TO CHRISTMAS".
+ * @return false when no countdown is on
+ */
+bool scrollCountdowns() {
+  uint16_t today = localSecondsNow() / 86400UL;
+  uint8_t breaks = scrollBreaks;
+  bool scrolled = false;
+  for (uint8_t i = 0; i < REMINDER_COUNT && scrollBreaks == breaks; i++) {
+    Reminder reminder;
+    copyFromFlash(&reminder, &REMINDERS[i], sizeof(reminder));
+    uint8_t days = daysToReminder(reminder, today);
+    if (days == 0) continue;
+    scrollReminder(reminder, days);
+    scrolled = true;
+  }
+  return scrolled;
+}
+
+/**
+ * Called every DATE_DISPLAY_INTERVAL_MS: the date and today's reminders, then one of
+ * these in turn: the moon phase, the satellites in view or the countdowns. Stops when
+ * an alarm or a reminder starts, so it shows at once.
  */
 void scrollDateAndInfo() {
+  uint8_t breaks = scrollBreaks;
   updateLocalTime();
   scrollDate();
-  if (events.ringing()) return;
-  scrollMoonPhase();
-  if (events.ringing()) return;
-  scrollSatsSeen();
+  if (scrollBreaks != breaks) return;
+  scrollTodaysReminders();
+  if (scrollBreaks != breaks) return;
+
+  static uint8_t turn = 2;  // 0 the moon, 1 the satellites, 2 the countdowns. The first turn is the moon
+  turn = (turn + 1) % 3;
+  if (turn == 2 && !scrollCountdowns()) turn = 0;  // no countdown is on: the moon instead
+  if (turn == 0) scrollMoonPhase();
+  if (turn == 1) scrollSatsSeen();
 }
 
 // ============================================================================
@@ -462,18 +534,27 @@ void debugLine(const __FlashStringHelper* text) {
   #endif
 }
 
-/** Reads the day each alarm was last stopped, so a restart does not ring it again. */
-void loadAlarmDays() {
+/**
+ * Reads the day each alarm was last stopped and each reminder last cleared, so a
+ * restart does not ring or show them again. A blank EEPROM reads NO_DAY.
+ */
+void loadEventDays() {
   for (uint8_t i = 0; i < ALARM_COUNT; i++) {
-    EEPROM.get(EEPROM_ALARM_DONE_ADDR + 2 * i, alarmStates[i].doneDay);  // a blank EEPROM reads NO_DAY
+    EEPROM.get(EEPROM_ALARM_DONE_ADDR + 2 * i, alarmStates[i].doneDay);
+  }
+  for (uint8_t i = 0; i < REMINDER_COUNT; i++) {
+    EEPROM.get(EEPROM_REMINDER_CLEARED_ADDR + 2 * i, reminderClearedDays[i]);
   }
 }
 
-/** Saves the day each alarm was last stopped. Called only when one changed. */
-void saveAlarmDays() {
-  if (testTime) return;  // a stop under a test time must not keep the real alarm quiet on that day
+/** Saves the days of loadEventDays(). Called only when one changed. */
+void saveEventDays() {
+  if (testTime) return;  // a stop or clear under a test time must not hide the real one on that day
   for (uint8_t i = 0; i < ALARM_COUNT; i++) {
     EEPROM.put(EEPROM_ALARM_DONE_ADDR + 2 * i, alarmStates[i].doneDay);
+  }
+  for (uint8_t i = 0; i < REMINDER_COUNT; i++) {
+    EEPROM.put(EEPROM_REMINDER_CLEARED_ADDR + 2 * i, reminderClearedDays[i]);
   }
   storageCommit();
 }
@@ -498,14 +579,16 @@ bool runClockCommand(const char* line) {
   ClockCommand command;
   if (!parseClockCommand(line, &command)) return false;
 
-  // Each command starts with no alarm ringing or done, so a test time always rings.
-  // 'g' then reads the saved done days back.
+  // Each command starts with no alarm ringing or done and no reminder cleared, so a test
+  // time always rings and beeps. 'g' then reads the saved days back.
   for (uint8_t i = 0; i < ALARM_COUNT; i++) alarmStates[i] = AlarmState();
+  for (uint8_t i = 0; i < REMINDER_COUNT; i++) reminderClearedDays[i] = NO_DAY;
+  reminders.timeJumped();
 
   if (command.type == 'g') {
     testTime = false;
     ownClock.clear();  // the next GPS sentence sets it
-    loadAlarmDays();
+    loadEventDays();
     debugLine(F("BACK TO GPS TIME"));
     return true;
   }
@@ -550,7 +633,7 @@ void readSerialCommand() {
 
 /**
  * Runs everything that must not wait for a scroll to end: the own clock, the button,
- * the alarms, the chime and the buzzer. Called from waitMs() about every millisecond.
+ * the alarms, the reminders, the chime and the buzzer. Called from waitMs() about every millisecond.
  * A press that needs a scroll is left in pendingAction for loop().
  */
 void serviceEvents() {
@@ -567,19 +650,32 @@ void serviceEvents() {
 
   static uint32_t lastCheckMs = 0;
   uint8_t happened = 0;
+  bool reminderDue = false;
   if (now - lastCheckMs >= EVENT_CHECK_MS) {
     lastCheckMs = now;
-    happened = events.update(timeValid, localSecondsNow(), now);
+    uint32_t local = localSecondsNow();
+    happened = events.update(timeValid, local, now);
+    if (REMINDER_COUNT > 0) reminderDue = reminders.update(timeValid, local);  // no reminder code without reminders
   }
-  if (happened & EVENT_ALARM_STARTED) debugLine(F("ALARM RINGS"));
+  if (happened & EVENT_ALARM_STARTED) {
+    debugLine(F("ALARM RINGS"));
+    scrollBreaks++;
+  }
+  if (reminderDue) {
+    debugLine(F("REMINDER"));
+    reminderScrollDue = true;
+    scrollBreaks++;
+  }
   if (happened & EVENT_ALARM_DONE) {
     debugLine(F("ALARM STOPPED BY ITSELF"));
-    saveAlarmDays();
+    saveEventDays();
   }
 
   EventState state;
   state.alarmRinging = events.ringing();
   state.alarmSnoozed = events.snoozed();
+  state.reminderDue = reminderDue;
+  state.remindersToday = REMINDER_COUNT > 0 && reminders.showing() != 0;
   state.chimeDue = happened & EVENT_CHIME;
   RuleResult rules = rulesFor(state, press);
 
@@ -596,8 +692,14 @@ void serviceEvents() {
       debugLine(F("ALARM SNOOZED"));
       break;
     case ACTION_STOP_ALARM:
-      if (events.stop()) saveAlarmDays();
+      if (events.stop()) saveEventDays();
       debugLine(F("ALARM STOPPED"));
+      break;
+    case ACTION_CLEAR_REMINDERS:
+      if (REMINDER_COUNT > 0 && reminders.clear()) saveEventDays();
+      reminderScrollDue = false;
+      scrollBreaks++;  // stops the reminder scroll
+      debugLine(F("REMINDERS CLEARED"));
       break;
     case ACTION_SHOW_SNOOZE:
     case ACTION_SCROLL_INFO:
@@ -664,7 +766,7 @@ void setup() {
   storageBegin();
   pinMode(PIN_BUTTON, INPUT_PULLUP);
   buzzerBegin();
-  loadAlarmDays();
+  loadEventDays();
 
   spiBegin();
   ledMatrix.begin();
@@ -708,6 +810,12 @@ void loop() {
   pendingAction = ACTION_NONE;
 
   if (timeValid) {
+    // A reminder at its time beeps and scrolls. It waits while an alarm rings.
+    if (reminderScrollDue && !events.ringing()) {
+      reminderScrollDue = false;
+      sound.play(SOUND_REMINDER, millis());
+      scrollTodaysReminders();
+    }
     if (action == ACTION_SCROLL_INFO) scrollDateAndInfo();
     if (action == ACTION_SHOW_SNOOZE) scrollSnoozeTime();
 

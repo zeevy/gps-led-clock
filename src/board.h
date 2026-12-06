@@ -29,9 +29,10 @@
 #endif
 
 // Bytes of EEPROM the clock uses: the time format at address 0, the 4 byte
-// power cycle count at address 1 and the done day of up to 4 alarms from
-// address 16 (see main.cpp).
-#define STORAGE_SIZE 24
+// power cycle count at address 1, the done day of up to 4 alarms from
+// address 16 and the cleared day of up to 8 reminders from address 24
+// (see main.cpp).
+#define STORAGE_SIZE 40
 
 // Every core block defines the same calls:
 //   gpsSerial()     the GPS port (a Stream)

@@ -36,7 +36,8 @@
 // WHAT IS SHOWN
 // ============================================================================
 
-// The date, moon phase and satellite count scroll this often (2 minutes 30 seconds)
+// The info scroll comes this often (2 minutes 30 seconds): the date and today's reminders,
+// then the moon phase, the satellite count or the countdowns, in turn
 #define DATE_DISPLAY_INTERVAL_MS  (2 * 60 * 1000UL + 30 * 1000UL)
 
 // Text on the LED matrix. Capital letters are easier to read on 8 rows of LEDs.
@@ -57,10 +58,28 @@
 
 #define ALARM_SNOOZE_MS       (9 * 60 * 1000UL)  // A snoozed alarm rings again after 9 minutes
 #define ALARM_AUTO_STOP_MS    (2 * 60 * 1000UL)  // A ringing alarm stops by itself after 2 minutes, done for the day
-#define ALARM_MISSED_MINUTES  15                 // After a power cut, an alarm up to 15 minutes late still rings
+#define ALARM_MISSED_MINUTES  15                 // After a power cut, an alarm or reminder up to 15 minutes late still sounds
 
 // A ding dong at the start of each hour, quiet from NIGHT_START_HOUR until NIGHT_END_HOUR
 #define ENABLE_HOURLY_CHIME  false
+
+// ============================================================================
+// REMINDERS
+// ============================================================================
+//
+// Up to 8 reminders: { repeat, year, day, month, hour, minute, countdown days, "TEXT" }.
+// At its time a reminder beeps and scrolls. Then it scrolls with the date until a
+// short press of the button clears it, or the day ends.
+//   repeat: ONCE (on the date, in that year), YEARLY (on the date every year), MONTHLY
+//           (on the day every month), or days like the alarms: EVERY_DAY, MONDAY | THURSDAY.
+//           Write 0 for the parts that the repeat does not use.
+//   countdown days: for this many days before, "12 DAYS TO CHRISTMAS" takes its turn
+//           in the info scroll with the moon and the satellites. 0 for none.
+//   text: at most 32 characters: letters, digits and plain punctuation.
+// Remove the // in front of REMINDER_LIST to use them. A long list can go over
+// several lines: end each line but the last with a backslash.
+
+// #define REMINDER_LIST  { YEARLY, 0, 25, 12, 9, 0, 10, "CHRISTMAS" }, { MONTHLY, 0, 1, 0, 10, 0, 0, "PAY THE RENT" }
 
 // ============================================================================
 // GPS TIMING

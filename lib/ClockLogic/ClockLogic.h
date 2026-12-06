@@ -4,8 +4,8 @@
  *
  * Time digits, date and time maths, the own clock, date text, the moon phase
  * and picture, night hours, the power cycle counter and the serial test
- * commands. Alarms and the chime are in Events.h, the button in Button.h,
- * the sounds in Sound.h and the rules in Rules.h.
+ * commands. Alarms and the chime are in Events.h, reminders in Reminders.h,
+ * the button in Button.h, the sounds in Sound.h and the rules in Rules.h.
  *
  * This library must not include Arduino.h, so it also builds and runs as unit
  * tests on a PC: pio test -e native
@@ -79,6 +79,9 @@ DateTimeParts dateTimeFromSeconds(uint32_t seconds);
 
 /** @brief Days in a month (1 = January), 29 for February in a leap year */
 uint8_t daysInMonth(uint16_t year, uint8_t month);
+
+/** @brief The weekday of a day counted from 2000-01-01, 0 = Sunday */
+uint8_t weekdayOf(uint16_t day);
 
 /**
  * @class OwnClock

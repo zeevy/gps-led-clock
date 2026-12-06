@@ -1,6 +1,6 @@
 /**
  * @file FlashTables.h
- * @brief Keeps constant tables in flash on AVR (only for the .cpp files of this library)
+ * @brief Keeps constant tables in flash on AVR, read back with copyFromFlash()
  *
  * The Nano has only 2 KB of RAM, so text and tables stay in flash there and are
  * copied out with copyFromFlash(). Other boards and the PC read them like normal
