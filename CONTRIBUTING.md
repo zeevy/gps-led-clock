@@ -1,0 +1,42 @@
+# Contributing
+
+Thanks for helping with the GPS clock. Bug reports, ideas and pull requests are all welcome.
+
+## Report a bug or ask for a feature
+
+Open an [issue](https://github.com/zeevy/gps-led-clock/issues/new/choose) and pick the bug or feature form. For a bug, add the serial monitor output (115200 baud) and say which GPS and LED modules you use.
+
+For a security problem, do not open a public issue. See [SECURITY.md](SECURITY.md).
+
+## Send a pull request
+
+1. For a big change, open an issue first so we can agree on the approach.
+2. Fork the repo and make a branch from `master`.
+3. Build it and run the unit tests:
+
+   ```bash
+   pio run                  # Arduino Nano
+   pio test -e native       # unit tests for lib/ClockLogic, on your PC
+   pio run -e esp32dev      # if you changed code that other boards use
+   ```
+
+4. If you changed the display or GPS code, test it on a real board with the LED matrix and a GPS. Say in the pull request what you tested.
+5. Open the pull request against `master`. The build check must pass. Pull requests are squash merged.
+
+## Code style
+
+- Match the style of the code around your change.
+- Settings go in `src/config.h`. Pins and board specific calls go in `src/board.h`.
+- Logic that needs no hardware (date maths, text, the moon) goes in `lib/ClockLogic`, with a unit test in `test/test_logic`. That library must not include `Arduino.h`.
+- Use clear names, for example `satsInView`, not `n` or `tmp`.
+- Write short comments in plain English. Explain why, not only what.
+- The Nano has only 2 KB of RAM. Keep text in flash with `F("...")` or `PROGMEM`, and check the RAM and Flash lines at the end of `pio run`.
+- Never call `delay()` in the firmware. Use `waitMs()`, which keeps reading the GPS.
+
+## Case changes
+
+The case source is `case/gps_clock_case_v2.scad`. After a change, export the STL files with the commands in [case/README.md](case/README.md#change-the-design) and update the pictures if the look changed.
+
+## License
+
+By contributing you agree that your work is released under the [MIT License](LICENSE).

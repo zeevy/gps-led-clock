@@ -1,0 +1,10 @@
+# Keeps the GitHub Actions used in .github/workflows up to date.
+# Dependabot cannot update PlatformIO libraries, so check those by hand.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: ci

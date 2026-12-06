@@ -24,12 +24,14 @@
 <!-- How was this verified? Check all that apply. -->
 
 - [ ] Builds clean with `pio run`
+- [ ] Unit tests pass with `pio test -e native`
+- [ ] Other boards build with `pio run -e d1_mini -e esp32dev` (if shared code changed)
 - [ ] Tested in Wokwi simulator (`wokwi.toml` / `diagram.json`)
 - [ ] Tested on real Arduino Nano + GPS hardware
 - [ ] Time display verified (12H and 24H formats)
 - [ ] Date display verified
-- [ ] GPS location display verified
-- [ ] Rain effect / GPS-loss fallback verified
+- [ ] Moon phase and satellite scroll verified
+- [ ] "WAITING FOR GPS TIME" and "NO GPS DATA" screens verified
 - [ ] Brightness day/night transition verified
 
 ## Memory footprint (if changed)
@@ -37,8 +39,8 @@
 <!-- Paste `pio run` output showing RAM/Flash usage before and after. -->
 
 ```
-Before: RAM:  ___ /2048 bytes   Flash: _____ /32256 bytes
-After:  RAM:  ___ /2048 bytes   Flash: _____ /32256 bytes
+Before: RAM:  ___ /2048 bytes   Flash: _____ /30720 bytes
+After:  RAM:  ___ /2048 bytes   Flash: _____ /30720 bytes
 ```
 
 ## Related issues
