@@ -12,11 +12,6 @@
 static const uint32_t SECONDS_PER_DAY = 86400UL;
 static const uint32_t SECONDS_PER_HOUR = 3600UL;
 
-// 2000-01-01, day 0, was a Saturday (weekday 6)
-static uint8_t weekdayOf(uint16_t day) {
-  return (day + 6) % 7;
-}
-
 TimedEvents::TimedEvents(const AlarmSetting* alarms, AlarmState* states, uint8_t count,
                          const EventTimes& times, bool chime, uint8_t nightStart, uint8_t nightEnd)
     : alarms_(alarms), states_(states), count_(count), times_(times), chime_(chime),

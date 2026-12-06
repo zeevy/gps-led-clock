@@ -110,6 +110,10 @@ uint8_t daysInMonth(uint16_t year, uint8_t month) {
   return (month == 4 || month == 6 || month == 9 || month == 11) ? 30 : 31;
 }
 
+uint8_t weekdayOf(uint16_t day) {
+  return (day + 6) % 7;  // 2000-01-01, day 0, was a Saturday
+}
+
 void OwnClock::set(uint32_t seconds, uint32_t nowMs, uint32_t holdMs) {
   seconds_ = seconds;
   countedMs_ = nowMs;
