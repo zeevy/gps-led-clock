@@ -1,51 +1,86 @@
-# GPS Clock with 32x8 LED Matrix Display
+# GPS clock with a 32x8 LED matrix
 
-A sophisticated Arduino-based GPS clock that displays time on a 32x8 LED matrix with beautiful animations and effects. The clock automatically synchronizes with GPS time and includes a rain effect animation when GPS signal is lost.
+An Arduino Nano clock that takes the time from a GPS module and shows it on a 32x8 MAX7219 LED matrix. It works indoors, needs no internet, and you never have to set it.
 
-<img width="2241" height="805" alt="image" src="https://github.com/user-attachments/assets/65b796b9-a7a7-471e-b6f8-0650e257d205" />
+[![Build](https://github.com/zeevy/gps-led-clock/actions/workflows/build.yml/badge.svg)](https://github.com/zeevy/gps-led-clock/actions/workflows/build.yml) [![Release](https://img.shields.io/github/v/release/zeevy/gps-led-clock)](https://github.com/zeevy/gps-led-clock/releases) [![License: MIT](https://img.shields.io/github/license/zeevy/gps-led-clock)](LICENSE)
+
+<img src="https://github.com/user-attachments/assets/65b796b9-a7a7-471e-b6f8-0650e257d205" alt="The finished clock in a black 3D printed case, showing 10:29 in red LEDs" width="800">
+
+## What it shows
+
+### Time
+
+Most of the day. Digits slide when they change, the colon blinks, and in 12 hour mode the bottom right dot means PM.
+
+<img src="docs/images/screen-clock.svg" alt="LED display showing 05:19 with the colon and the PM dot" width="408">
+
+### Date, moon and satellites
+
+Every 2 minutes 30 seconds the date scrolls by, then the moon phase with an 8x8 picture of the moon, then the number of satellites the GPS can see. The moon scroll pauses for 2 seconds with only the percent and the moon on screen.
+
+<img src="docs/images/scroll-date.svg" alt="Date scroll: SUN 6th DEC 2026" width="784">
+
+<img src="docs/images/scroll-moon.svg" alt="Moon scroll: WAXING GIBBOUS 85% followed by a picture of the moon" width="800">
+
+<img src="docs/images/screen-moon-pause.svg" alt="Moon pause: 85% and the moon picture fill the display" width="408">
+
+<img src="docs/images/scroll-sats.svg" alt="Satellite scroll: 12 SATS SEEN" width="592">
+
+### Waiting for GPS time
+
+While the GPS has no time yet, for example after a long power cut, the clock scrolls how many satellites it sees.
+
+<img src="docs/images/scroll-waiting.svg" alt="Scroll: WAITING FOR GPS TIME  11 SATS SEEN" width="800">
+
+### No GPS data
+
+When the GPS sends nothing, the clock scrolls `NO GPS DATA - CHECK WIRING` again and again.
+
+<img src="docs/images/scroll-nodata.svg" alt="Scroll: NO GPS DATA - CHECK WIRING" width="800">
+
+### Moon pictures
+
+These are all the moon pictures the clock can draw. The phase is worked out from the date, so no sensor or internet is needed. It is right to within about a day.
+
+<img src="docs/images/moon-phases.svg" alt="The 8 moon pictures: new moon, waxing crescent, first quarter, waxing gibbous, full moon, waning gibbous, last quarter and waning crescent" width="800">
 
 ## Features
 
-- **GPS Time Synchronization**: Automatically syncs with GPS time (UTC) with timezone adjustment and signal quality monitoring
-- **Dynamic Time Format**: Toggle between 12-hour (with AM/PM) or 24-hour display via power cycles
-- **Animated Time Display**: Smooth vertical sliding animations when time digits change
-- **Date Display**: Shows date with ordinal suffixes (1st, 2nd, 3rd, etc.) every 2 minutes 30 seconds
-- **GPS Location Display**: Shows latitude, longitude, and altitude in feet (4 decimal places, ~11m accuracy) immediately after date display
-- **Rain Effect Animation**: Beautiful rain animation when GPS signal is lost
-- **Smart Signal Detection**: Uses GPS time age for reliable signal quality monitoring
-- **Automatic Brightness Control**: Adjusts brightness based on time of day (night mode)
-- **Fixed 32x8 Display**: Optimized for 4x MAX7219 LED matrix modules
-- **Scrolling Text Messages**: Welcome and status messages with smooth scrolling
-- **PM Indicator**: Visual indicator for PM time display
-- **Blinking Colon**: Animated colon separator for time display
+- Time from GPS, shifted to your time zone (IST by default).
+- Works indoors. The clock needs only the GPS time, not a position fix.
+- 12 or 24 hour format, switched by power cycling at start up.
+- Dims at night, from 21:00 to 06:59.
+- Date, moon phase and satellite count every 2 minutes 30 seconds.
+- Clear screens when something is wrong: waiting for GPS time, or no GPS data at all.
+- The GPS uses its own pins, so you can upload new firmware with everything connected.
+- Builds for the Arduino Nano, the Wemos D1 mini and 5 ESP32 boards, see [Other boards](#other-boards).
+- A 3D printed case in the [case](case/README.md) folder.
 
-## Hardware Requirements
+## Parts
 
-### Components
+| Part | Notes |
+|---|---|
+| Arduino Nano (ATmega328P) | A headerless one fits the case best. Other boards work too, see [Other boards](#other-boards) |
+| GPS module, NEO-6M type (GY-GPS6MV2) | With its patch antenna. Must send at 9600 baud, see [GPS setup](#gps-setup) |
+| 32x8 LED matrix | 4 MAX7219 modules in one row (FC-16 type) |
+| 1k and 2k resistors | Only if you wire GPS RX, see the wiring below |
+| Mini USB cable and a 5V USB charger, 1 A or more | Powers the whole clock |
 
-- **Arduino Nano** (or compatible Arduino board)
-- **GPS Module** (NEO-6M or similar with NMEA output)
-- **32x8 LED Matrix Display** (exactly 4x MAX7219 modules, 8x8 each)
-- **Breadboard and jumper wires**
-- **5V Power supply** (or USB power)
+## Wiring
 
-**Important**: This project is specifically designed for a **32x8 LED matrix** using **4x MAX7219 modules**. Other matrix sizes or configurations are not supported without code modifications.
+<img src="docs/images/wiring.svg" alt="Wiring diagram: Nano D11, D10 and D13 to the LED DIN, CS and CLK. 5V and GND to both the LED matrix and the GPS. GPS TX to D8. D9 to GPS RX through a 1k resistor, with a 2k resistor from GPS RX to GND, marked optional" width="800">
 
-**Note**: The matrix configuration is fixed and optimized for this specific setup. Changing the matrix size would require significant code modifications to the display logic, positioning calculations, and text scrolling functions.
+| From | To | Notes |
+|---|---|---|
+| GPS TX | Nano D8 | GPS data in, software serial at 9600 baud |
+| GPS RX | Nano D9, through a 1k/2k divider | Optional. Only needed to send settings to the GPS. The divider drops 5V to 3.3V |
+| GPS VCC, GND | Nano 5V, GND | |
+| LED DIN | Nano D11 (MOSI) | |
+| LED CS | Nano D10 | |
+| LED CLK | Nano D13 (SCK) | |
+| LED VCC, GND | Nano 5V, GND | |
 
-### Pin Connections
-
-| Component           | Arduino Pin         | Description         |
-|---------------------|--------------------|---------------------|
-| **GPS TX**          | Pin 8              | GPS data output (software serial, 9600 baud) |
-| **GPS RX**          | Pin 9 (optional)   | Software serial TX, driven high. Leave free or wire to GPS RX |
-| **GPS VCC**         | 5V                 | Power supply        |
-| **GPS GND**         | GND                | Ground              |
-| **LED Matrix DIN**  | Pin 11 (MOSI)      | Data input          |
-| **LED Matrix CLK**  | Pin 13 (SCK)       | Clock signal        |
-| **LED Matrix CS**   | Pin 10 (SS)        | Chip select         |
-| **LED Matrix VCC**  | 5V                 | Power supply        |
-| **LED Matrix GND**  | GND                | Ground              |
+Do not wire the GPS to D0 or D1. The USB upload and the serial monitor use those pins. To use other pins, see `PIN_GPS_RX` and `PIN_GPS_TX` under [Settings](#settings).
 
 ### Other boards
 
@@ -61,181 +96,98 @@ The same firmware builds for these boards. Pick the env with `pio run -e <env> -
 | ESP32-C3 super mini | `esp32c3` | GPIO3 | GPIO6 | GPIO4 | GPIO7 |
 | ESP32-C6 DevKitC-1 | `esp32c6` | GPIO2 | GPIO19 | GPIO21 | GPIO18 |
 
-The D1 mini and ESP32 boards use 3.3 V logic, but the MAX7219 needs at least 3.5 V for a logic high at 5 V supply. Put a 74AHCT125 (or 74HCT125) powered from 5 V on DIN, CLK and CS, and power the matrix from 5 V. The GPS TX can go straight to the board.
+The D1 mini and ESP32 boards use 3.3 V logic, but the MAX7219 needs at least 3.5 V for a logic high at 5 V supply. Put a 74AHCT125 (or 74HCT125) powered from 5 V on DIN, CLK and CS, and power the matrix from 5 V. The GPS TX can go straight to the board. On these boards the GPS is receive only, so GPS RX stays unconnected.
 
-<img width="2280" height="1386" alt="image" src="https://github.com/user-attachments/assets/2859d131-e09c-44f3-abb6-3fb95c12ad07" />
+## Build and upload
 
-https://github.com/user-attachments/assets/0466696c-467c-4d51-b680-a392c1aeb819
-
-## Software Requirements
-
-- **PlatformIO** (recommended) or Arduino IDE
-- **Arduino AVR Boards** package (ESP8266 and ESP32 boards: PlatformIO installs their platforms)
-- Required libraries (automatically installed with PlatformIO):
-  - TinyGPSPlus
-  - Adafruit GFX Library
-  - Max72xxPanel
-  - RTClib
-  - TickTwo
-  - NeoSWSerial (Nano only)
-
-## Installation & Setup
-
-### Using PlatformIO (Recommended)
-
-**Clone the repository**:
+Install [PlatformIO](https://platformio.org/install) (the VS Code extension or the command line). PlatformIO installs the libraries listed in `platformio.ini` by itself.
 
 ```bash
 git clone https://github.com/zeevy/gps-led-clock.git
 cd gps-led-clock
-```
-
-**Open in PlatformIO**:
-
-```bash
-pio project init
-```
-
-**Build and upload**:
-
-```bash
 pio run -t upload
 ```
 
-> **Note:** The GPS module must send at 9600 baud, the NEO-6M factory default. If yours was set to another speed, set it back to 9600 in u-center (UBX > CFG > PRT) and save it (UBX > CFG > CFG). The GPS is on pin 8, so it can stay connected while you upload and use the serial monitor.
+Then open the serial monitor to see what the clock is doing.
 
-## Configuration
-
-### Time Format Configuration
-
-The time format can be toggled dynamically using power cycle detection:
-
-**Power Cycle Toggle:**
-
-- **5 power cycles** during **startup sequence** toggles between formats
-- Power cycles must occur between the random pixel animation and welcome message
-- **12-hour format** is the default
-- Format is stored in EEPROM and persists across reboots
-- Format confirmation is shown when toggled
-
-**12-Hour Format:**
-
-- Displays time as 1:00 PM to 12:59 AM
-- Shows PM indicator (bottom-right pixel) for PM times
-- Example: "2:35." with PM indicator
-
-**24-Hour Format:**
-
-- Displays time as 00:00 to 23:59
-- No AM/PM indicator
-- Example: "14:35" (no indicator)
-
-**How to Toggle:**
-
-1. Power on the device
-2. During the startup animation (between random pixel lighting and welcome message), power off the device and power it back on, repeating this 5 times
-3. Wait for the welcome message to complete
-4. If toggled, display will show the new format confirmation ("24H FORMAT" or "12H FORMAT")
-5. New format persists across reboots
-
-### Timezone Adjustment
-
-To change the timezone, modify the timezone offset in `src/config.h`:
-
-```cpp
-// Current: IST (UTC+5:30)
-#define TIMEZONE_OFFSET_DAYS    0
-#define TIMEZONE_OFFSET_HOURS   5
-#define TIMEZONE_OFFSET_MINUTES 30
-#define TIMEZONE_OFFSET_SECONDS 0
+```bash
+pio device monitor
 ```
 
-### LED Matrix Configuration
+Every 5 seconds it prints a GPS status line. Once the clock has the time it also prints the time every second.
 
-This project is designed specifically for a **32x8 LED matrix** using **4x MAX7219 modules**. The matrix size and configuration are fixed and cannot be changed without code modifications.
-
-**Matrix Specifications:**
-
-- **Display Size**: 32x8 pixels
-- **Modules**: 4x MAX7219 (8x8 each)
-- **Arrangement**: Horizontal (4 modules side by side)
-- **Orientation**: Standard left-to-right
-
-### Display Settings
-
-Modify these constants in `src/config.h`:
-
-```cpp
-// Brightness Settings (Adjustable)
-#define LED_BRIGHTNESS_HIGH         10    // High brightness (0-15)
-#define LED_BRIGHTNESS_LOW          5     // Low brightness (0-15)
-
-// Timing Settings (Adjustable)
-#define TIME_UPDATE_INTERVAL_MS     500  // GPS update interval
-#define DATE_DISPLAY_INTERVAL_MS    (2 * 60 * 1000UL + 30 * 1000UL) // Date display interval
+```text
+GPS chars=12127 ok=444 bad=0 sats=0
+2026-12-06T17:08:01
 ```
 
-## Usage
+`ok` should keep going up and `bad` should stay near 0. `sats` is the number of satellites in a position fix, so it is often 0 indoors, and that is fine.
 
-### First Time Setup
+To run the unit tests on your PC, no board needed: `pio test -e native`.
 
-1. **Power on** the device
-2. **Wait for GPS signal** - Rain effect shows until GPS signal is acquired, every `DATE_DISPLAY_INTERVAL_MS` "Waiting for GPS signal..." will be shown, if GPS fix is not yet acquired
-3. **Time will appear** once GPS signal is acquired
+## GPS setup
 
-### Normal Operation
+The firmware reads the GPS at 9600 baud. Most NEO-6M boards send at 9600 out of the box. Some boards, and many clones, come set to another speed.
 
-- **Time Display**: Shows current time in configurable format (12-hour or 24-hour) with blinking colon
-- **Date Display**: Automatically shows date every 2 minutes 30 seconds
-- **GPS Location**: Shows latitude, longitude, and altitude in feet (4 decimal places) after date display
-- **PM Indicator**: Bottom-right pixel indicates PM time (12-hour format only)
-- **Night Mode**: Automatically dims display from 9 PM to 6 AM
-- **Rain Effect**: Activates when GPS signal is lost
+To check, watch the serial monitor. If `chars` goes up but `ok` stays at 0 and `bad` goes up, the GPS sends at another speed.
 
-### Serial Monitor
+To change it, wire GPS RX to D9 through the divider, then send the GPS its "set 9600 and save" command:
 
-Connect to the serial monitor (115200 baud) to see:
+- Real u-blox chips: use u-center, or the UBX `CFG-PRT` and `CFG-CFG` messages.
+- CASIC clones (they send `$GN` and `$BD` lines and times like `123519.000`): send `$PCAS01,1*1D` at the old speed, then `$PCAS00*01` at 9600 to save.
 
-- GPS data during signal acquisition
-- Timestamp updates
-- Status messages
+## Settings
 
-## Customization
+The settings are in [`src/config.h`](src/config.h). The pins are in [`src/board.h`](src/board.h).
 
-### Adding Custom Messages
+| Setting | Default | What it does |
+|---|---|---|
+| `TIMEZONE_OFFSET_HOURS`, `TIMEZONE_OFFSET_MINUTES` | 5, 30 | Your time zone. West of UTC, make both values negative, for example -3, -30 |
+| `LED_BRIGHTNESS_HIGH`, `LED_BRIGHTNESS_LOW` | 10, 5 | Day and night brightness, 0 to 15 |
+| `NIGHT_START_HOUR`, `NIGHT_END_HOUR` | 21, 7 | Night brightness from 21:00 until 06:59 |
+| `DATE_DISPLAY_INTERVAL_MS` | 150000 | How often the date, moon and satellites scroll (2 minutes 30 seconds) |
+| `WELCOME_MESSAGE` | `Arduino 32x8 GPS Clock` | Text that scrolls at start up |
+| `PIN_GPS_RX`, `PIN_GPS_TX`, `PIN_MATRIX_CS` | 8, 9, 10 on the Nano | Pins, in `src/board.h`. Set them at build time without editing the code, for example `PLATFORMIO_BUILD_FLAGS="-D PIN_GPS_RX=4 -D PIN_GPS_TX=2" pio run -t upload` |
+| `ENABLE_SERIAL_DEBUG` | true | Status lines on the serial monitor at 115200 baud |
 
-Modify the welcome message in `src/config.h`:
+### Switch between 12 and 24 hour
 
-```cpp
-const char* WELCOME_MESSAGE = "Your Custom Message";
-```
+1. Power the clock on. Cut the power while the start up sparkle or the welcome message is still on screen, in about the first 7 seconds.
+2. Do this 5 times in a row. The reset button on the Nano works too.
+3. On the 6th start, let it run. It switches and scrolls `24H FORMAT` or `12H FORMAT`.
 
-### Rain Effect Settings
+The format is saved, so it stays after a power cut. It starts in 12 hour mode.
 
-Adjust rain effect parameters in `src/RainEffect.h`:
+## Case
 
-```cpp
-static const int MAX_RAINDROPS = 12;           // Number of simultaneous drops
-static const int RAIN_SPAWN_INTERVAL_MS = 200; // Spawn rate
-static const int RAIN_FALL_SPEED_MIN_MS = 50;  // Minimum fall speed
-static const int RAIN_FALL_SPEED_MAX_MS = 100; // Maximum fall speed
-```
+The [case](case/README.md) folder has a two colour 3D printed case for a Bambu Lab printer with the AMS: the Bambu Studio project, the OpenSCAD source, STL files, print settings and assembly steps. It comes upright or tilted back 12 degrees. The Nano, the GPS and the antenna mount on the back panel, and the USB cable plugs straight into the Nano.
+
+| Front | Back |
+|:---:|:---:|
+| <img src="case/images/v2_front.png" alt="Case v2 from the front, a thin black band round the grey LED window" width="400"> | <img src="case/images/v2_back.png" alt="Case v2 from the back, with vents, the cut for the USB cable and the antenna window" width="400"> |
+
+The photo below is the first case (v1), open. The current case (v2) fixes its problems, see [what changed from v1](case/README.md#what-changed-from-v1).
+
+<img src="https://github.com/user-attachments/assets/2859d131-e09c-44f3-abb6-3fb95c12ad07" alt="The first case opened: the LED module and the Nano inside the case, and the GPS board and its antenna on the back panel" width="700">
+
+## See it running
+
+https://github.com/user-attachments/assets/0466696c-467c-4d51-b680-a392c1aeb819
+
+## Troubleshooting
+
+| What you see | What to check |
+|---|---|
+| `NO GPS DATA - CHECK WIRING` | GPS TX goes to D8 on the Nano, the GPS has 5V and GND, and it sends at 9600 baud ([GPS setup](#gps-setup)) |
+| `WAITING FOR GPS TIME` for a long time | The GPS sees satellites but has no time yet. Put the antenna near a window. After the first time, the GPS backup cell keeps the time over short power cuts |
+| `0 SATS SEEN` | The antenna is not connected, or the clock is far from any window |
+| Upload fails | Nothing must be wired to D0 or D1 |
+| Wrong hour | Set your time zone in `src/config.h` |
 
 ## Contributing
 
-Contributions are welcome! Please feel free to submit a Pull Request. For major changes, please open an issue first to discuss what you would like to change.
+Ideas, bug reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-### Development Guidelines
+## License
 
-1. **Code Style**: Follow Arduino C++ conventions
-2. **Documentation**: Add comprehensive comments and docstrings
-3. **Testing**: Run `pio test -e native` (PC unit tests), then test on actual hardware before submitting
-4. **Commits**: Use clear, descriptive commit messages
-
-## Support
-
-If you encounter any issues or have questions:
-
-1. Search existing [Issues](https://github.com/zeevy/gps-led-clock/issues)
-2. Create a new issue with detailed information
-3. Include hardware setup and error messages
+MIT, see [LICENSE](LICENSE).
