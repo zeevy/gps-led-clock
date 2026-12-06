@@ -9,15 +9,20 @@
  *   In 12 hour mode the bottom right pixel is on after noon (PM).
  * - Every DATE_DISPLAY_INTERVAL_MS it scrolls the date, the moon phase with a picture
  *   of the moon and the satellites in view.
- * - Without GPS time it scrolls "WAITING FOR GPS TIME" and the satellites in view.
+ * - Keeps its own clock: after the GPS time stops it runs on for CLOCK_HOLDOVER_MS
+ *   (1 hour). Then it scrolls "WAITING FOR GPS TIME" and the satellites in view.
  *   Without any GPS data it scrolls NO_GPS_DATA_MESSAGE.
  * - Lower brightness at night.
+ * - Alarms from config.h. The time blinks and the buzzer sounds. A short press of
+ *   the button snoozes, a 2 second hold stops it for the day. A short press with
+ *   no alarm scrolls the date now.
+ * - An hourly chime, off by default.
  * - 12 or 24 hour format: cut the power during the start up animation 5 times in a
  *   row, and the next start switches the format.
  *
  * Settings are in config.h, pins in board.h, and the logic that needs no hardware
- * (date maths, moon, text) in lib/ClockLogic. setup() and loop() are at the end of
- * this file.
+ * (date maths, moon, text, alarms, button, sounds, the rule table) in lib/ClockLogic.
+ * setup() and loop() are at the end of this file.
  *
  * @author zeevy
  * @license MIT
@@ -30,6 +35,10 @@
 #include <Max72xxPanel.h>
 #include <TinyGPS++.h>
 #include <ClockLogic.h>
+#include <Events.h>
+#include <Button.h>
+#include <Sound.h>
+#include <Rules.h>
 
 #include "config.h"
 #include "board.h"
@@ -44,6 +53,7 @@ const unsigned long CLOCK_REFRESH_MS = 500;     // The clock is redrawn and the 
 const unsigned long SCROLL_FRAME_MS = 35;       // Scrolling text moves 1 pixel this often
 const unsigned long DIGIT_SLIDE_FRAME_MS = 25;  // A changing digit moves 1 pixel this often
 const unsigned long ICON_HOLD_MS = 2000;        // The moon scroll pauses this long with the moon on screen
+const unsigned long EVENT_CHECK_MS = 50;        // Alarms and the chime are checked this often
 
 // Left edge of each digit of the time. The colon is a 2x2 block at x 14-15, y 3-4.
 const int HOUR_TENS_X = 1;
@@ -58,6 +68,20 @@ const long UTC_OFFSET_SECONDS = (TIMEZONE_OFFSET_HOURS * 60L + TIMEZONE_OFFSET_M
 const int EEPROM_TIME_FORMAT_ADDR = 0;    // 1 byte: 1 = 24 hour, anything else = 12 hour
 const int EEPROM_POWER_CYCLE_ADDR = 1;    // 4 bytes: starts in a row that were cut short
 const uint32_t POWER_CYCLE_THRESHOLD = 5; // After this many cut short starts, the next start switches 12/24 hour
+const int EEPROM_ALARM_DONE_ADDR = 16;    // 2 bytes per alarm: the local day it was last stopped
+const uint8_t MAX_ALARMS = 4;             // STORAGE_SIZE has room for 4
+
+// Alarms from config.h
+#ifdef ALARM_LIST
+const AlarmSetting ALARMS[] = { ALARM_LIST };
+const uint8_t ALARM_COUNT = sizeof(ALARMS) / sizeof(ALARMS[0]);
+#else
+const AlarmSetting* const ALARMS = nullptr;
+const uint8_t ALARM_COUNT = 0;
+#endif
+static_assert(ALARM_COUNT <= MAX_ALARMS, "config.h: ALARM_LIST has room for 4 alarms");
+
+const EventTimes EVENT_TIMES = { ALARM_SNOOZE_MS, ALARM_AUTO_STOP_MS, ALARM_MISSED_MINUTES * 60UL };
 
 // ============================================================================
 // GLOBAL STATE
@@ -73,12 +97,22 @@ TinyGPSCustom satsInViewBeidou(gps, "BDGSV", 3);
 
 Max72xxPanel ledMatrix(PIN_MATRIX_CS, MATRIX_MODULES, 1);
 
+OwnClock ownClock;         // The GPS time plus the time since then
+bool timeValid = false;    // The clock has the time: from the GPS in the last hour, or a test time
+bool testTime = false;     // A test time from the serial monitor is set, and the GPS does not change it
 uint32_t utcSeconds;       // Current UTC time, in seconds from 2000-01-01
 DateTimeParts localTime;   // Current local time, split into year, month, day, hour and so on
 bool is24Hour = false;
 bool colonOn = false;
 unsigned long lastGoodSentenceMs = 0;  // When the last GPS sentence with a good checksum arrived
 TimeDigits shownDigits;                // The digits on the screen now. A space means "draw it again".
+
+AlarmState alarmStates[ALARM_COUNT > 0 ? ALARM_COUNT : 1];
+TimedEvents events(ALARMS, alarmStates, ALARM_COUNT, EVENT_TIMES, ENABLE_HOURLY_CHIME,
+                   NIGHT_START_HOUR, NIGHT_END_HOUR);
+Button button;
+SoundPlayer sound;
+PressAction pendingAction = ACTION_NONE;  // A press that needs a scroll; loop() does it
 
 // ============================================================================
 // GPS
@@ -98,31 +132,42 @@ void readGps() {
   }
 }
 
+void serviceEvents();
+
 /**
- * Waits like delay(), but keeps reading the GPS, so no characters are lost.
+ * Waits like delay(), but keeps reading the GPS and runs serviceEvents(), so no
+ * characters are lost and the alarms, the button and the buzzer keep going.
+ * It ends early when an alarm starts to ring, so a scroll can stop for it.
  * delay(1), not yield(), so lower priority tasks (the ESP32 idle task) also run
  * during a long scroll.
  */
 void waitMs(unsigned long ms) {
   unsigned long start = millis();
+  bool wasRinging = events.ringing();
   do {
     readGps();
+    serviceEvents();
+    if (!wasRinging && events.ringing()) return;
     delay(1);
   } while (millis() - start < ms);
 }
 
 /**
- * True if the GPS gives a real date and time, updated in the last GPS_TIME_MAX_AGE_MS.
+ * Sets the own clock from the GPS each time an RMC sentence brings a new date
+ * and time. The clock then runs on for CLOCK_HOLDOVER_MS without the GPS.
  *
  * Indoors the GPS often sees satellites but has no position fix. It still sends the
  * time, from a satellite it can decode or from its backup clock. So no fix is needed.
  * Without any time the GPS sends empty fields, which read as the year 2000, so the
  * year check filters that out.
  */
-bool hasGpsTime() {
-  return gps.date.isValid() && gps.time.isValid() &&
-         gps.date.year() >= MIN_VALID_GPS_YEAR &&
-         gps.time.age() < GPS_TIME_MAX_AGE_MS;
+void syncClockFromGps() {
+  if (testTime || !gps.date.isUpdated()) return;
+  uint16_t year = gps.date.year();  // reading it clears isUpdated()
+  if (!gps.date.isValid() || !gps.time.isValid() || year < MIN_VALID_GPS_YEAR) return;
+  ownClock.set(secondsSince2000(year, gps.date.month(), gps.date.day(),
+                                gps.time.hour(), gps.time.minute(), gps.time.second()),
+               millis(), CLOCK_HOLDOVER_MS);
 }
 
 /**
@@ -175,7 +220,7 @@ void printGpsStatus() {
 
 /**
  * Scrolls a text from the right edge until it has left the screen on the left.
- * The GPS is read during the whole scroll.
+ * The GPS is read during the whole scroll. The scroll stops when an alarm starts.
  *
  * @param text         the text to scroll
  * @param textInFlash  true if the text is in flash (F("...")), false if in RAM
@@ -215,6 +260,7 @@ void scrollTextAndIcon(const char* text, bool textInFlash, uint8_t* icon) {
     scrollWidth = iconOffset + MOON_ICON_SIZE;
   }
 
+  bool wasRinging = events.ringing();
   ledMatrix.resendSettings();  // wakes up a module that reset and went blank
   for (int x = ledMatrix.width(); x >= -scrollWidth; x--) {
     ledMatrix.fillScreen(LOW);
@@ -226,6 +272,7 @@ void scrollTextAndIcon(const char* text, bool textInFlash, uint8_t* icon) {
 
     if (x == holdX) waitMs(ICON_HOLD_MS);
     waitMs(SCROLL_FRAME_MS);
+    if (!wasRinging && events.ringing()) break;
   }
 
   shownDigits = TimeDigits();  // The scroll wiped the clock, so all digits are drawn again
@@ -255,18 +302,25 @@ void scrollWaitingForTime() {
 // TIME AND BRIGHTNESS
 // ============================================================================
 
-/** Turns the GPS date and time (UTC) into utcSeconds and localTime. */
+/** Local time in seconds from 2000-01-01, from the own clock. */
+uint32_t localSecondsNow() {
+  return ownClock.seconds() + UTC_OFFSET_SECONDS;
+}
+
+/** Turns the own clock (UTC) into utcSeconds and localTime. */
 void updateLocalTime() {
-  utcSeconds = secondsSince2000(gps.date.year(), gps.date.month(), gps.date.day(),
-                                gps.time.hour(), gps.time.minute(), gps.time.second());
+  utcSeconds = ownClock.seconds();
   localTime = dateTimeFromSeconds(utcSeconds + UTC_OFFSET_SECONDS);
 }
 
-/** Low brightness from NIGHT_START_HOUR until NIGHT_END_HOUR, high brightness in the day. */
+/**
+ * Low brightness from NIGHT_START_HOUR until NIGHT_END_HOUR, high brightness in the day.
+ * A ringing alarm shows at day brightness.
+ */
 void updateBrightness() {
   static int shownBrightness = -1;
-  int brightness = isNightHour(localTime.hour, NIGHT_START_HOUR, NIGHT_END_HOUR)
-                     ? LED_BRIGHTNESS_LOW : LED_BRIGHTNESS_HIGH;
+  bool night = isNightHour(localTime.hour, NIGHT_START_HOUR, NIGHT_END_HOUR) && !events.ringing();
+  int brightness = night ? LED_BRIGHTNESS_LOW : LED_BRIGHTNESS_HIGH;
   if (brightness != shownBrightness) {
     ledMatrix.setIntensity(brightness);
     shownBrightness = brightness;
@@ -276,6 +330,14 @@ void updateBrightness() {
 // ============================================================================
 // CLOCK
 // ============================================================================
+
+/** Draws the colon and, in 12 hour mode, the PM pixel in the bottom right corner. */
+void drawColonAndPm(bool colon) {
+  if (!is24Hour) {
+    ledMatrix.drawPixel(ledMatrix.width() - 1, ledMatrix.height() - 1, localTime.hour >= 12);
+  }
+  ledMatrix.fillRect(14, 3, 2, 2, colon);
+}
 
 /** Slides one digit: the old digit moves down and out while the new one comes in from the top. */
 void slideDigit(char oldDigit, char newDigit, int x) {
@@ -315,12 +377,31 @@ void drawClock() {
   #endif
   shownDigits = newDigits;
 
-  if (!is24Hour) {
-    ledMatrix.drawPixel(ledMatrix.width() - 1, ledMatrix.height() - 1, localTime.hour >= 12);
-  }
-  ledMatrix.fillRect(14, 3, 2, 2, colonOn);
+  drawColonAndPm(colonOn);
   ledMatrix.write();
   colonOn = !colonOn;
+}
+
+/**
+ * While an alarm rings, called every CLOCK_REFRESH_MS: the whole time blinks, at
+ * day brightness. No slide animation, so each blink is quick.
+ */
+void drawRingingClock() {
+  updateLocalTime();
+  updateBrightness();
+  ledMatrix.resendSettings();
+  ledMatrix.fillScreen(LOW);
+  colonOn = !colonOn;
+  if (colonOn) {
+    TimeDigits digits = toDigits(localTime.hour, localTime.minute, localTime.second, is24Hour);
+    ledMatrix.drawChar(HOUR_TENS_X, 0, digits.hourTens, HIGH, LOW, 1);
+    ledMatrix.drawChar(HOUR_ONES_X, 0, digits.hourOnes, HIGH, LOW, 1);
+    ledMatrix.drawChar(MINUTE_TENS_X, 0, digits.minTens, HIGH, LOW, 1);
+    ledMatrix.drawChar(MINUTE_ONES_X, 0, digits.minOnes, HIGH, LOW, 1);
+    drawColonAndPm(true);
+  }
+  ledMatrix.write();
+  shownDigits = TimeDigits();  // after the alarm the clock draws all digits again
 }
 
 // ============================================================================
@@ -355,12 +436,186 @@ void scrollSatsSeen() {
   scrollText(message);
 }
 
-/** Called every DATE_DISPLAY_INTERVAL_MS: the date, the moon phase and the satellites in view. */
+/**
+ * Called every DATE_DISPLAY_INTERVAL_MS: the date, the moon phase and the satellites in
+ * view. Stops when an alarm starts, so the ringing time shows at once.
+ */
 void scrollDateAndInfo() {
   updateLocalTime();
   scrollDate();
+  if (events.ringing()) return;
   scrollMoonPhase();
+  if (events.ringing()) return;
   scrollSatsSeen();
+}
+
+// ============================================================================
+// ALARMS, CHIME, BUTTON AND BUZZER
+// ============================================================================
+
+/** Prints a line on the serial monitor when debug is on. */
+void debugLine(const __FlashStringHelper* text) {
+  #if ENABLE_SERIAL_DEBUG
+  Serial.println(text);
+  #else
+  (void)text;
+  #endif
+}
+
+/** Reads the day each alarm was last stopped, so a restart does not ring it again. */
+void loadAlarmDays() {
+  for (uint8_t i = 0; i < ALARM_COUNT; i++) {
+    EEPROM.get(EEPROM_ALARM_DONE_ADDR + 2 * i, alarmStates[i].doneDay);  // a blank EEPROM reads NO_DAY
+  }
+}
+
+/** Saves the day each alarm was last stopped. Called only when one changed. */
+void saveAlarmDays() {
+  if (testTime) return;  // a stop under a test time must not keep the real alarm quiet on that day
+  for (uint8_t i = 0; i < ALARM_COUNT; i++) {
+    EEPROM.put(EEPROM_ALARM_DONE_ADDR + 2 * i, alarmStates[i].doneDay);
+  }
+  storageCommit();
+}
+
+/** Scrolls when a snoozed alarm rings again, for example "SNOOZE 06:39". */
+void scrollSnoozeTime() {
+  DateTimeParts at = dateTimeFromSeconds(localSecondsNow() + events.snoozeLeftMs(millis()) / 1000);
+  TimeDigits digits = toDigits(at.hour, at.minute, 0, is24Hour);
+  char message[16];
+  snprintf_P(message, sizeof(message), PSTR("SNOOZE %c%c:%c%c"),
+             digits.hourTens, digits.hourOnes, digits.minTens, digits.minOnes);
+  scrollText(message);
+}
+
+#if ENABLE_SERIAL_DEBUG
+/**
+ * Runs one test command from the serial monitor (see config.h): sets a test time in
+ * local time, or goes back to the GPS time.
+ * @return false if the line is not a command
+ */
+bool runClockCommand(const char* line) {
+  ClockCommand command;
+  if (!parseClockCommand(line, &command)) return false;
+
+  // Each command starts with no alarm ringing or done, so a test time always rings.
+  // 'g' then reads the saved done days back.
+  for (uint8_t i = 0; i < ALARM_COUNT; i++) alarmStates[i] = AlarmState();
+
+  if (command.type == 'g') {
+    testTime = false;
+    ownClock.clear();  // the next GPS sentence sets it
+    loadAlarmDays();
+    debugLine(F("BACK TO GPS TIME"));
+    return true;
+  }
+
+  // Start from the clock's local time, or from 1 January of MIN_VALID_GPS_YEAR without one
+  uint32_t local = timeValid ? localSecondsNow() : secondsSince2000(MIN_VALID_GPS_YEAR, 1, 1, 0, 0, 0);
+  uint32_t secondOfDay = local % 86400UL;
+  if (command.type == 't') {
+    local = local - secondOfDay + command.hour * 3600UL + command.minute * 60UL + command.second;
+  } else {
+    local = secondsSince2000(command.year, command.month, command.day, 0, 0, 0) + secondOfDay;
+  }
+  testTime = true;
+  ownClock.set(local - UTC_OFFSET_SECONDS, millis(), 0);  // no time limit
+  events.timeJumped();  // alarms passed by the jump do not ring, as after a start
+  debugLine(F("TEST TIME SET"));
+  return true;
+}
+
+/** Reads the serial monitor and runs a command at each line end. */
+void readSerialCommand() {
+  static char line[16];  // the longest command, "d 2026-12-07", is 12 characters
+  static uint8_t length = 0;
+  static bool tooLong = false;
+  while (Serial.available()) {
+    char c = Serial.read();
+    if (c == '\r') continue;
+    if (c != '\n') {
+      if (length < sizeof(line) - 1) line[length++] = c;
+      else tooLong = true;
+      continue;
+    }
+    line[length] = '\0';
+    if (length > 0 && (tooLong || !runClockCommand(line))) {
+      debugLine(F("COMMANDS: t HH:MM:SS, d YYYY-MM-DD, g"));
+    }
+    length = 0;
+    tooLong = false;
+  }
+}
+#endif
+
+/**
+ * Runs everything that must not wait for a scroll to end: the own clock, the button,
+ * the alarms, the chime and the buzzer. Called from waitMs() about every millisecond.
+ * A press that needs a scroll is left in pendingAction for loop().
+ */
+void serviceEvents() {
+  uint32_t now = millis();
+
+  syncClockFromGps();
+  timeValid = ownClock.update(now);
+
+  #if ENABLE_SERIAL_DEBUG
+  readSerialCommand();
+  #endif
+
+  ButtonEvent press = button.update(digitalRead(PIN_BUTTON) == LOW, now);
+
+  static uint32_t lastCheckMs = 0;
+  uint8_t happened = 0;
+  if (now - lastCheckMs >= EVENT_CHECK_MS) {
+    lastCheckMs = now;
+    happened = events.update(timeValid, localSecondsNow(), now);
+  }
+  if (happened & EVENT_ALARM_STARTED) debugLine(F("ALARM RINGS"));
+  if (happened & EVENT_ALARM_DONE) {
+    debugLine(F("ALARM STOPPED BY ITSELF"));
+    saveAlarmDays();
+  }
+
+  EventState state;
+  state.alarmRinging = events.ringing();
+  state.alarmSnoozed = events.snoozed();
+  state.chimeDue = happened & EVENT_CHIME;
+  RuleResult rules = rulesFor(state, press);
+
+  if (rules.holdSound != SOUND_NONE) {
+    sound.play(rules.holdSound, now);
+  } else if (rules.playChime) {
+    debugLine(F("CHIME"));
+    sound.play(SOUND_CHIME, now);
+  }
+
+  switch (rules.action) {
+    case ACTION_SNOOZE_ALARM:
+      events.snooze(now);
+      debugLine(F("ALARM SNOOZED"));
+      break;
+    case ACTION_STOP_ALARM:
+      if (events.stop()) saveAlarmDays();
+      debugLine(F("ALARM STOPPED"));
+      break;
+    case ACTION_SHOW_SNOOZE:
+    case ACTION_SCROLL_INFO:
+      pendingAction = rules.action;
+      break;
+    default:
+      break;
+  }
+
+  // The alarm sound plays while an alarm rings, and pauses while the button is down
+  bool alarmSound = events.ringing() && !button.isDown();
+  if (alarmSound && sound.sound() == SOUND_NONE) {
+    sound.play(SOUND_ALARM, now);
+  } else if (!alarmSound && sound.sound() == SOUND_ALARM) {
+    sound.stop();
+  }
+
+  if (sound.update(now)) buzzerTone(sound.frequency());
 }
 
 // ============================================================================
@@ -407,6 +662,9 @@ void setup() {
   #endif
   gpsBegin();
   storageBegin();
+  pinMode(PIN_BUTTON, INPUT_PULLUP);
+  buzzerBegin();
+  loadAlarmDays();
 
   spiBegin();
   ledMatrix.begin();
@@ -435,6 +693,7 @@ void setup() {
 
 void loop() {
   readGps();
+  serviceEvents();
 
   #if ENABLE_SERIAL_DEBUG
   static unsigned long lastStatusMs = 0;
@@ -444,15 +703,24 @@ void loop() {
   }
   #endif
 
-  if (hasGpsTime()) {
+  // A press while the clock has no time is dropped: there is no date to show
+  PressAction action = pendingAction;
+  pendingAction = ACTION_NONE;
+
+  if (timeValid) {
+    if (action == ACTION_SCROLL_INFO) scrollDateAndInfo();
+    if (action == ACTION_SHOW_SNOOZE) scrollSnoozeTime();
+
     static unsigned long lastClockMs = 0;
     if (millis() - lastClockMs >= CLOCK_REFRESH_MS) {
       lastClockMs = millis();
-      drawClock();
+      if (events.ringing()) drawRingingClock();
+      else drawClock();
     }
 
+    // The info scroll waits while an alarm rings
     static unsigned long lastDateMs = 0;
-    if (millis() - lastDateMs >= DATE_DISPLAY_INTERVAL_MS) {
+    if (millis() - lastDateMs >= DATE_DISPLAY_INTERVAL_MS && !events.ringing()) {
       lastDateMs = millis();
       scrollDateAndInfo();
     }

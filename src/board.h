@@ -5,9 +5,13 @@
  * The app code uses only the pins and functions defined here. Each
  * supported core has one block below. A new board on a supported core
  * needs only a PlatformIO env; a new core needs a new block here.
- * The matrix CS pin and the GPS pins can be changed per env with a build
- * flag, for example -D PIN_GPS_RX=7. The matrix DIN and CLK pins are the
- * board's hardware SPI pins (MOSI and SCK).
+ * The matrix CS pin, the GPS pins, the button and the buzzer can be changed
+ * per env with a build flag, for example -D PIN_GPS_RX=7. The matrix DIN and
+ * CLK pins are the board's hardware SPI pins (MOSI and SCK).
+ *
+ * The button goes from its pin to GND and uses the internal pull-up. The
+ * buzzer is a passive buzzer from 5 V to an NPN transistor, with 1k from the
+ * pin to the base, so no pin carries the buzzer current.
  *
  * @license MIT
  */
@@ -24,9 +28,10 @@
 #define GPS_BAUD 9600
 #endif
 
-// Bytes of EEPROM the clock uses: the time format at address 0 and the
-// 4 byte power cycle count at address 1 (see main.cpp).
-#define STORAGE_SIZE 8
+// Bytes of EEPROM the clock uses: the time format at address 0, the 4 byte
+// power cycle count at address 1 and the done day of up to 4 alarms from
+// address 16 (see main.cpp).
+#define STORAGE_SIZE 24
 
 // Every core block defines the same calls:
 //   gpsSerial()     the GPS port (a Stream)
@@ -35,6 +40,8 @@
 //   storageBegin()  call once before the first EEPROM access
 //   storageCommit() call after EEPROM writes, so they reach the flash
 //   seedRandom()    seeds random() where the core needs it
+//   buzzerBegin()   sets up the buzzer pin, quiet
+//   buzzerTone(hz)  plays a tone until the next call; 0 is quiet
 
 #if defined(ARDUINO_ARCH_AVR)
 
@@ -57,6 +64,20 @@ static_assert(GPS_BAUD == 9600 || GPS_BAUD == 19200 || GPS_BAUD == 31250 || GPS_
 #ifndef PIN_GPS_TX
 #define PIN_GPS_TX 9       // NeoSWSerial drives it high as its TX pin; leave free or wire to GPS RX
 #endif
+
+#ifndef PIN_BUTTON
+#define PIN_BUTTON 2
+#endif
+
+#ifndef PIN_BUZZER
+#define PIN_BUZZER 3
+#endif
+
+// The buzzer tone comes from Timer2 in hardware, with no interrupt, so nothing
+// extra runs next to the GPS software serial. NeoSWSerial at 16 MHz only reads
+// Timer0, and nothing else here uses Timer2. ATmega328P datasheet, Timer/Counter2:
+// in CTC mode OC2B (D3) toggles at each compare match.
+static_assert(PIN_BUZZER == 3, "On the Nano the buzzer must be on D3, the Timer2 output B pin");
 
 // GPS port on its own pins, so D0 and D1 stay free for USB upload and
 // the debug log. Built on first use, not before setup().
@@ -82,6 +103,29 @@ inline void seedRandom() {
   randomSeed(analogRead(A0));
 }
 
+inline void buzzerBegin() {
+  pinMode(PIN_BUZZER, OUTPUT);
+  digitalWrite(PIN_BUZZER, LOW);
+}
+
+// Tone = F_CPU / (2 x 64 x (OCR2A + 1)): 489 Hz to 62.5 kHz with the clock / 64 prescaler.
+inline void buzzerTone(uint16_t hz) {
+  TCCR2B = 0;  // stop Timer2 while it changes
+  if (hz == 0) {
+    TCCR2A = 0;  // OC2B off, the pin follows PORTD again
+    digitalWrite(PIN_BUZZER, LOW);
+    return;
+  }
+  uint32_t top = F_CPU / (2UL * 64 * hz);
+  if (top > 256) top = 256;
+  if (top < 1) top = 1;
+  TCCR2A = _BV(COM2B0) | _BV(WGM21);  // CTC mode, toggle OC2B on compare match
+  OCR2A = top - 1;
+  OCR2B = 0;
+  TCNT2 = 0;
+  TCCR2B = _BV(CS22);  // clock / 64
+}
+
 #elif defined(ARDUINO_ARCH_ESP8266)
 
 // Wemos D1 mini (ESP8266). The matrix is on hardware SPI:
@@ -98,6 +142,14 @@ inline void seedRandom() {
 
 #ifndef PIN_GPS_RX
 #define PIN_GPS_RX 4       // D2; GPS module TX goes here
+#endif
+
+#ifndef PIN_BUTTON
+#define PIN_BUTTON 0       // D3, a boot pin: do not hold the button while the power comes on
+#endif
+
+#ifndef PIN_BUZZER
+#define PIN_BUZZER 5       // D1
 #endif
 
 inline SoftwareSerial& gpsSerial() {
@@ -125,10 +177,22 @@ inline void storageCommit() {
 // random() uses the hardware random number generator until randomSeed() is called.
 inline void seedRandom() {}
 
+inline void buzzerBegin() {
+  pinMode(PIN_BUZZER, OUTPUT);
+  digitalWrite(PIN_BUZZER, LOW);
+}
+
+// The core's waveform generator; noTone() also drives the pin low.
+inline void buzzerTone(uint16_t hz) {
+  if (hz == 0) noTone(PIN_BUZZER);
+  else tone(PIN_BUZZER, hz);
+}
+
 #elif defined(ARDUINO_ARCH_ESP32)
 
 // ESP32 family (classic, S2, S3, C3, C6). The matrix uses the board's
-// default SPI pins; each env in platformio.ini sets PIN_GPS_RX.
+// default SPI pins; each env in platformio.ini sets PIN_GPS_RX, PIN_BUTTON
+// and PIN_BUZZER, because one core block cannot tell the boards apart.
 
 #include <EEPROM.h>
 
@@ -138,6 +202,10 @@ inline void seedRandom() {}
 
 #ifndef PIN_GPS_RX
 #error "Set PIN_GPS_RX for this board in platformio.ini, for example -D PIN_GPS_RX=16"
+#endif
+
+#if !defined(PIN_BUTTON) || !defined(PIN_BUZZER)
+#error "Set PIN_BUTTON and PIN_BUZZER for this board in platformio.ini, for example -D PIN_BUTTON=27 -D PIN_BUZZER=25"
 #endif
 
 inline HardwareSerial& gpsSerial() {
@@ -165,6 +233,18 @@ inline void storageCommit() {
 
 // random() uses the hardware random number generator until randomSeed() is called.
 inline void seedRandom() {}
+
+// LEDC in hardware. On the S2 mini, C3 and C6 the buzzer pin is the board's
+// SPI MISO pin, which is free because spiBegin() passes -1 for MISO.
+inline void buzzerBegin() {
+  ledcAttach(PIN_BUZZER, 2000, 10);
+  ledcWrite(PIN_BUZZER, 0);
+}
+
+// ledcWriteTone() with 0 sets the duty to 0, so the pin stays low.
+inline void buzzerTone(uint16_t hz) {
+  ledcWriteTone(PIN_BUZZER, hz);
+}
 
 #else
 #error "board.h has no block for this core yet"

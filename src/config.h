@@ -44,10 +44,29 @@
 #define NO_GPS_DATA_MESSAGE  "NO GPS DATA - CHECK WIRING"  // Scrolls again and again while the GPS sends nothing
 
 // ============================================================================
+// ALARMS AND CHIME
+// ============================================================================
+//
+// Up to 4 alarms in local time: { hour, minute, days }. Days are EVERY_DAY,
+// MONDAY_TO_FRIDAY, WEEKEND, or days joined with |, for example MONDAY | THURSDAY.
+// Remove the // in front of ALARM_LIST to use them. The buzzer and the button
+// are in board.h.
+// While an alarm rings: a short press snoozes it, a 2 second hold stops it for the day.
+
+// #define ALARM_LIST  { 6, 30, MONDAY_TO_FRIDAY }, { 8, 0, WEEKEND }
+
+#define ALARM_SNOOZE_MS       (9 * 60 * 1000UL)  // A snoozed alarm rings again after 9 minutes
+#define ALARM_AUTO_STOP_MS    (2 * 60 * 1000UL)  // A ringing alarm stops by itself after 2 minutes, done for the day
+#define ALARM_MISSED_MINUTES  15                 // After a power cut, an alarm up to 15 minutes late still rings
+
+// A ding dong at the start of each hour, quiet from NIGHT_START_HOUR until NIGHT_END_HOUR
+#define ENABLE_HOURLY_CHIME  false
+
+// ============================================================================
 // GPS TIMING
 // ============================================================================
 
-#define GPS_TIME_MAX_AGE_MS      30000UL  // GPS time older than this is not shown. The waiting screen shows instead.
+#define CLOCK_HOLDOVER_MS        (60 * 60 * 1000UL)  // With no GPS time the clock runs on its own for 1 hour, then the waiting screen shows
 #define GPS_NO_DATA_TIMEOUT_MS   3000UL   // No good GPS sentence for this long means the GPS sends nothing
 #define SATS_IN_VIEW_MAX_AGE_MS  5000UL   // Satellite counts older than this are ignored
 #define MIN_VALID_GPS_YEAR       2024     // Earlier dates mean the GPS has no time yet (it sends empty fields, read as 2000)
@@ -58,6 +77,12 @@
 
 // Prints the GPS status, the time and every scrolled text on the serial monitor (115200 baud).
 // Set it to false to save RAM and flash.
+//
+// It also takes test commands typed in the serial monitor, in local time:
+//   t 06:29:50     sets the time, today
+//   d 2026-12-07   sets the date
+//   g              goes back to the GPS time
+// The GPS does not change a test time. A restart also goes back to the GPS time.
 #define ENABLE_SERIAL_DEBUG     true
 #define GPS_STATUS_INTERVAL_MS  5000UL  // How often the GPS status line is printed
 

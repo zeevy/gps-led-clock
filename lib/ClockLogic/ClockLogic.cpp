@@ -11,16 +11,7 @@
 #include <stdio.h>
 #include <string.h>
 
-// Text tables are kept in flash on AVR, because the Nano has only 2 KB of
-// RAM. Other boards and the PC read them like normal arrays.
-#if defined(__AVR__)
-#include <avr/pgmspace.h>
-#define IN_FLASH PROGMEM
-#define copyFromFlash memcpy_P
-#else
-#define IN_FLASH
-#define copyFromFlash memcpy
-#endif
+#include "FlashTables.h"
 
 // 3 letters each
 static const char WEEKDAY_NAMES[] IN_FLASH = "SUNMONTUEWEDTHUFRISAT";
@@ -109,6 +100,81 @@ DateTimeParts dateTimeFromSeconds(uint32_t seconds) {
   parts.month = monthIndex < 10 ? monthIndex + 3 : monthIndex - 9;
   parts.year = yearOfEra + era * 400 + (parts.month <= 2);
   return parts;
+}
+
+uint8_t daysInMonth(uint16_t year, uint8_t month) {
+  if (month == 2) {
+    bool leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+    return leap ? 29 : 28;
+  }
+  return (month == 4 || month == 6 || month == 9 || month == 11) ? 30 : 31;
+}
+
+void OwnClock::set(uint32_t seconds, uint32_t nowMs, uint32_t holdMs) {
+  seconds_ = seconds;
+  countedMs_ = nowMs;
+  setMs_ = nowMs;
+  holdMs_ = holdMs;
+  valid_ = true;
+}
+
+bool OwnClock::update(uint32_t nowMs) {
+  if (!valid_) return false;
+  if (holdMs_ != 0 && nowMs - setMs_ >= holdMs_) {
+    valid_ = false;
+    return false;
+  }
+  uint32_t wholeSeconds = (nowMs - countedMs_) / 1000;
+  seconds_ += wholeSeconds;
+  countedMs_ += wholeSeconds * 1000;
+  return true;
+}
+
+bool parseClockCommand(const char* line, ClockCommand* command) {
+  command->type = line[0];
+  if (line[0] == 'g') return line[1] == '\0';
+  if (line[0] != 't' && line[0] != 'd') return false;
+
+  // Three numbers split by spaces, ':' or '-', for example "t 06:29:50" or "d 2026-12-07"
+  uint16_t numbers[3] = {0, 0, 0};
+  uint8_t count = 0;
+  bool inNumber = false;
+  for (const char* p = line + 1; *p != '\0'; p++) {
+    if (*p >= '0' && *p <= '9') {
+      if (!inNumber) {
+        if (count == 3) return false;
+        count++;
+        inNumber = true;
+      }
+      uint16_t& number = numbers[count - 1];
+      if (number > 999) return false;  // more than 4 digits
+      number = number * 10 + (*p - '0');
+    } else if (*p == ' ' || *p == ':' || *p == '-') {
+      inNumber = false;
+    } else {
+      return false;
+    }
+  }
+  if (count != 3) return false;
+
+  if (line[0] == 't') {
+    if (numbers[0] > 23 || numbers[1] > 59 || numbers[2] > 59) return false;
+    command->hour = numbers[0];
+    command->minute = numbers[1];
+    command->second = numbers[2];
+    return true;
+  }
+  // secondsSince2000() works for 2000 to 2135
+  uint16_t year = numbers[0];
+  uint16_t month = numbers[1];
+  uint16_t day = numbers[2];
+  if (year < 2000 || year > 2135 || month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month)) {
+    return false;
+  }
+  command->year = year;
+  command->month = month;
+  command->day = day;
+  return true;
 }
 
 uint32_t nextBootCount(uint32_t stored, uint32_t threshold) {

@@ -2,10 +2,13 @@
  * @file ClockLogic.h
  * @brief Clock logic that needs no hardware
  *
- * Time digits, date and time maths, date text, the moon phase and picture,
- * night hours and the power cycle counter. This library must not include
- * Arduino.h, so it also builds and runs as unit tests on a PC:
- * pio test -e native
+ * Time digits, date and time maths, the own clock, date text, the moon phase
+ * and picture, night hours, the power cycle counter and the serial test
+ * commands. Alarms and the chime are in Events.h, the button in Button.h,
+ * the sounds in Sound.h and the rules in Rules.h.
+ *
+ * This library must not include Arduino.h, so it also builds and runs as unit
+ * tests on a PC: pio test -e native
  *
  * Use only printf features that avr-libc has (no %f, no * width). The PC
  * printf has them, so the unit tests cannot catch this; check the display
@@ -73,6 +76,73 @@ uint32_t secondsSince2000(uint16_t year, uint8_t month, uint8_t day,
  * 2000-01-01 00:00:00. The opposite of secondsSince2000().
  */
 DateTimeParts dateTimeFromSeconds(uint32_t seconds);
+
+/** @brief Days in a month (1 = January), 29 for February in a leap year */
+uint8_t daysInMonth(uint16_t year, uint8_t month);
+
+/**
+ * @class OwnClock
+ * @brief Keeps the time between syncs: the last synced time plus the
+ * milliseconds counted since then.
+ *
+ * millis() wraps after 49.7 days. update() moves the start point forward in
+ * whole seconds each time, so the clock keeps going past that.
+ */
+class OwnClock {
+ public:
+  /**
+   * @brief Sets the time
+   * @param seconds UTC seconds from 2000-01-01, see secondsSince2000()
+   * @param nowMs millis() now
+   * @param holdMs how long the time stays valid with no new set(). 0 means
+   * until the next set()
+   */
+  void set(uint32_t seconds, uint32_t nowMs, uint32_t holdMs);
+
+  /** @brief Forgets the time until the next set() */
+  void clear() { valid_ = false; }
+
+  /**
+   * @brief Moves the clock to nowMs. Call it often, at least once a day.
+   * @return true while the time is valid
+   */
+  bool update(uint32_t nowMs);
+
+  /** @brief UTC seconds from 2000-01-01 at the last update() */
+  uint32_t seconds() const { return seconds_; }
+
+ private:
+  uint32_t seconds_ = 0;    // the time at countedMs_
+  uint32_t countedMs_ = 0;  // millis() that seconds_ belongs to
+  uint32_t setMs_ = 0;      // millis() at the last set()
+  uint32_t holdMs_ = 0;
+  bool valid_ = false;
+};
+
+/**
+ * @struct ClockCommand
+ * @brief A test command typed in the serial monitor, see parseClockCommand()
+ */
+struct ClockCommand {
+  char type;        // 't' sets the time, 'd' sets the date, 'g' goes back to the GPS time
+  uint16_t year;    // 'd' only
+  uint8_t month;    // 'd' only
+  uint8_t day;      // 'd' only
+  uint8_t hour;     // 't' only
+  uint8_t minute;   // 't' only
+  uint8_t second;   // 't' only
+};
+
+/**
+ * @brief Reads a test command: "t HH:MM:SS" sets the local time,
+ * "d YYYY-MM-DD" sets the local date and "g" goes back to the GPS time.
+ * The numbers may be split by spaces, ':' or '-', and may drop the
+ * leading 0 ("t 6:29:50"). Each command fits in the Nano's 16 byte serial
+ * receive buffer.
+ * @param line the line without its line end
+ * @return false if the line is not one of these or a value is out of range
+ */
+bool parseClockCommand(const char* line, ClockCommand* command);
 
 /**
  * @brief Power cycle count to store for this boot

@@ -145,8 +145,101 @@ static void test_moon_icon() {
   assertIcon(leftHalf, 0.75f);    // last quarter: left half lit
 }
 
+static void test_days_in_month() {
+  TEST_ASSERT_EQUAL_UINT8(29, daysInMonth(2024, 2));   // leap year
+  TEST_ASSERT_EQUAL_UINT8(28, daysInMonth(2026, 2));
+  TEST_ASSERT_EQUAL_UINT8(28, daysInMonth(2100, 2));   // not a leap year
+  TEST_ASSERT_EQUAL_UINT8(29, daysInMonth(2000, 2));   // leap year
+  TEST_ASSERT_EQUAL_UINT8(30, daysInMonth(2026, 4));
+  TEST_ASSERT_EQUAL_UINT8(31, daysInMonth(2026, 12));
+}
+
+static void test_own_clock_counts_seconds() {
+  OwnClock clock;
+  TEST_ASSERT_FALSE(clock.update(0));   // no time before the first set()
+  clock.set(1000, 5000, 3600000UL);
+  TEST_ASSERT_TRUE(clock.update(5999));
+  TEST_ASSERT_EQUAL_UINT32(1000, clock.seconds());
+  TEST_ASSERT_TRUE(clock.update(6000));
+  TEST_ASSERT_EQUAL_UINT32(1001, clock.seconds());
+  TEST_ASSERT_TRUE(clock.update(65000));
+  TEST_ASSERT_EQUAL_UINT32(1060, clock.seconds());
+}
+
+static void test_own_clock_runs_for_the_hold_time() {
+  OwnClock clock;
+  clock.set(1000, 0, 3600000UL);
+  TEST_ASSERT_TRUE(clock.update(3599999UL));
+  TEST_ASSERT_EQUAL_UINT32(1000 + 3599, clock.seconds());
+  TEST_ASSERT_FALSE(clock.update(3600000UL));   // 1 hour with no new set()
+  TEST_ASSERT_FALSE(clock.update(3600001UL));
+  clock.set(9000, 3700000UL, 3600000UL);        // a new GPS time starts it again
+  TEST_ASSERT_TRUE(clock.update(3700000UL));
+  TEST_ASSERT_EQUAL_UINT32(9000, clock.seconds());
+}
+
+static void test_own_clock_across_the_millis_wrap() {
+  OwnClock clock;
+  clock.set(1000, 0xFFFFF000UL, 3600000UL);   // 4096 ms before millis() wraps
+  TEST_ASSERT_TRUE(clock.update(0x00001000UL));  // 8192 ms later
+  TEST_ASSERT_EQUAL_UINT32(1008, clock.seconds());
+}
+
+static void test_own_clock_with_no_limit() {
+  OwnClock clock;
+  clock.set(0, 0, 0);
+  uint32_t ms = 0;
+  for (uint32_t hour = 1; hour <= 60 * 24; hour++) {   // 60 days, past the millis() wrap
+    ms += 3600000UL;
+    TEST_ASSERT_TRUE(clock.update(ms));
+  }
+  TEST_ASSERT_EQUAL_UINT32(60UL * 86400UL, clock.seconds());
+  clock.clear();
+  TEST_ASSERT_FALSE(clock.update(ms));
+}
+
+static void test_parse_clock_command() {
+  ClockCommand c;
+  TEST_ASSERT_TRUE(parseClockCommand("t 06:29:50", &c));
+  TEST_ASSERT_EQUAL_CHAR('t', c.type);
+  TEST_ASSERT_EQUAL_UINT8(6, c.hour);
+  TEST_ASSERT_EQUAL_UINT8(29, c.minute);
+  TEST_ASSERT_EQUAL_UINT8(50, c.second);
+  TEST_ASSERT_TRUE(parseClockCommand("t 6:29:50", &c));
+  TEST_ASSERT_EQUAL_UINT8(6, c.hour);
+
+  TEST_ASSERT_TRUE(parseClockCommand("d 2026-12-07", &c));
+  TEST_ASSERT_EQUAL_CHAR('d', c.type);
+  TEST_ASSERT_EQUAL_UINT16(2026, c.year);
+  TEST_ASSERT_EQUAL_UINT8(12, c.month);
+  TEST_ASSERT_EQUAL_UINT8(7, c.day);
+  TEST_ASSERT_TRUE(parseClockCommand("d 2024-02-29", &c));   // leap day
+
+  TEST_ASSERT_TRUE(parseClockCommand("g", &c));
+  TEST_ASSERT_EQUAL_CHAR('g', c.type);
+}
+
+static void test_parse_clock_command_rejects_bad_lines() {
+  ClockCommand c;
+  const char* bad[] = {
+    "", "x", "g x", "t", "t 06:29", "t 06:29:50:10", "t 24:00:00", "t 06:60:00",
+    "t 06:29:60", "t 12345:00:00", "t 06:29:5a", "d 2026-02-29", "d 2026-13-01",
+    "d 2026-12-00", "d 1999-12-31", "d 2136-01-01",
+  };
+  for (const char* line : bad) {
+    TEST_ASSERT_FALSE_MESSAGE(parseClockCommand(line, &c), line);
+  }
+}
+
 int main() {
   UNITY_BEGIN();
+  RUN_TEST(test_days_in_month);
+  RUN_TEST(test_own_clock_counts_seconds);
+  RUN_TEST(test_own_clock_runs_for_the_hold_time);
+  RUN_TEST(test_own_clock_across_the_millis_wrap);
+  RUN_TEST(test_own_clock_with_no_limit);
+  RUN_TEST(test_parse_clock_command);
+  RUN_TEST(test_parse_clock_command_rejects_bad_lines);
   RUN_TEST(test_ordinal_suffix);
   RUN_TEST(test_to_digits_12_hour);
   RUN_TEST(test_to_digits_24_hour);
