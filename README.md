@@ -14,15 +14,17 @@ Most of the day. Digits slide when they change, the colon blinks, and in 12 hour
 
 <img src="docs/images/screen-clock.svg" alt="LED display showing 05:19 with the colon and the PM dot" width="408">
 
-### Date, moon and satellites
+### Date, moon, sun and satellites
 
-Every 2 minutes 30 seconds the date scrolls by, then today's reminders. Then one of these, in turn: the moon phase with an 8x8 picture of the moon, the number of satellites the GPS can see, or the [countdowns](#reminders-and-countdowns). The moon scroll pauses for 2 seconds with only the percent and the moon on screen.
+Every 2 minutes 30 seconds the date scrolls by, then today's reminders. Then one of these, in turn: the moon phase with an 8x8 picture of the moon, today's [sunrise and sunset](#sunrise-and-sunset), the number of satellites the GPS can see, or the [countdowns](#reminders-and-countdowns). The moon scroll pauses for 2 seconds with only the percent and the moon on screen.
 
 <img src="docs/images/scroll-date.svg" alt="Date scroll: SUN 6th DEC 2026" width="784">
 
 <img src="docs/images/scroll-moon.svg" alt="Moon scroll: WAXING GIBBOUS 85% followed by a picture of the moon" width="800">
 
 <img src="docs/images/screen-moon-pause.svg" alt="Moon pause: 85% and the moon picture fill the display" width="408">
+
+<img src="docs/images/scroll-sun.svg" alt="Sun scroll: SUNRISE 06:31 SUNSET 17:52" width="800">
 
 <img src="docs/images/scroll-sats.svg" alt="Satellite scroll: 12 SATS SEEN" width="592">
 
@@ -61,8 +63,8 @@ These are all the moon pictures the clock can draw. The phase is worked out from
 - Up to 8 reminders: once, every day, on chosen weekdays, monthly or yearly, with a countdown like `12 DAYS TO CHRISTMAS`.
 - An hourly chime, off by default and quiet at night.
 - 12 or 24 hour format, switched by power cycling at start up.
-- Dims at night, from 21:00 to 06:59.
-- Date, moon phase and satellite count every 2 minutes 30 seconds.
+- Dims at night, from sunset to sunrise or from 21:00 to 06:59. Or a light sensor sets the brightness.
+- Date, moon phase, sunrise and sunset, and satellite count every 2 minutes 30 seconds.
 - Clear screens when something is wrong: waiting for GPS time, or no GPS data at all.
 - The GPS uses its own pins, so you can upload new firmware with everything connected.
 - Builds for the Arduino Nano, the Wemos D1 mini and 5 ESP32 boards, see [Other boards](#other-boards).
@@ -78,6 +80,7 @@ These are all the moon pictures the clock can draw. The phase is worked out from
 | 1k and 2k resistors | Only if you wire GPS RX, see the wiring below |
 | Push button | Optional. Snoozes and stops alarms, see [Button and buzzer](#button-and-buzzer) |
 | Passive buzzer, NPN transistor (S8050 or 2N2222), 1k resistor | Optional, for alarms and the chime. Add a 1N4148 diode for a magnetic buzzer |
+| Light sensor (LDR, GL5528 type) and a 10k resistor | Optional, to set the brightness from the room light, see [Light sensor](#light-sensor) |
 | Mini USB cable and a 5V USB charger, 1 A or more | Powers the whole clock |
 
 ## Wiring
@@ -95,6 +98,7 @@ These are all the moon pictures the clock can draw. The phase is worked out from
 | LED VCC, GND | Nano 5V, GND | |
 | Button | Nano D2 and GND | Optional. No resistor, the pin uses its pull-up |
 | Buzzer | Nano D3, through a transistor | Optional, see [Button and buzzer](#button-and-buzzer) |
+| Light sensor | Nano 5V and A1, with 10k from A1 to GND | Optional, see [Light sensor](#light-sensor) |
 
 Do not wire the GPS to D0 or D1. The USB upload and the serial monitor use those pins. To use other pins, see `PIN_GPS_RX` and `PIN_GPS_TX` under [Settings](#settings).
 
@@ -102,15 +106,15 @@ Do not wire the GPS to D0 or D1. The USB upload and the serial monitor use those
 
 The same firmware builds for these boards. Pick the env with `pio run -e <env> -t upload`.
 
-| Board | Env | GPS TX to | Matrix DIN | Matrix CLK | Matrix CS | Button | Buzzer |
-|---|---|---|---|---|---|---|---|
-| Arduino Nano | `nanoatmega328` | D8 | D11 | D13 | D10 | D2 | D3 |
-| Wemos D1 mini | `d1_mini` | D2 | D7 | D5 | D8 | D3 | D1 |
-| ESP32 DevKit V1 | `esp32dev` | GPIO16 | GPIO23 | GPIO18 | GPIO5 | GPIO27 | GPIO25 |
-| Lolin S2 mini | `lolin_s2_mini` | GPIO4 | GPIO11 | GPIO7 | GPIO12 | GPIO5 | GPIO9 |
-| ESP32-S3 DevKitC-1 | `esp32s3` | GPIO6 | GPIO11 | GPIO12 | GPIO10 | GPIO4 | GPIO5 |
-| ESP32-C3 super mini | `esp32c3` | GPIO3 | GPIO6 | GPIO4 | GPIO7 | GPIO9 (BOOT button) | GPIO5 |
-| ESP32-C6 DevKitC-1 | `esp32c6` | GPIO2 | GPIO19 | GPIO21 | GPIO18 | GPIO9 (BOOT button) | GPIO20 |
+| Board | Env | GPS TX to | Matrix DIN | Matrix CLK | Matrix CS | Button | Buzzer | Light sensor |
+|---|---|---|---|---|---|---|---|---|
+| Arduino Nano | `nanoatmega328` | D8 | D11 | D13 | D10 | D2 | D3 | A1 |
+| Wemos D1 mini | `d1_mini` | D2 | D7 | D5 | D8 | D3 | D1 | A0 |
+| ESP32 DevKit V1 | `esp32dev` | GPIO16 | GPIO23 | GPIO18 | GPIO5 | GPIO27 | GPIO25 | GPIO34 |
+| Lolin S2 mini | `lolin_s2_mini` | GPIO4 | GPIO11 | GPIO7 | GPIO12 | GPIO5 | GPIO9 | GPIO3 |
+| ESP32-S3 DevKitC-1 | `esp32s3` | GPIO6 | GPIO11 | GPIO12 | GPIO10 | GPIO4 | GPIO5 | GPIO1 |
+| ESP32-C3 super mini | `esp32c3` | GPIO3 | GPIO6 | GPIO4 | GPIO7 | GPIO9 (BOOT button) | GPIO5 | GPIO1 |
+| ESP32-C6 DevKitC-1 | `esp32c6` | GPIO2 | GPIO19 | GPIO21 | GPIO18 | GPIO9 (BOOT button) | GPIO20 | GPIO1 |
 
 The D1 mini and ESP32 boards use 3.3 V logic, but the MAX7219 needs at least 3.5 V for a logic high at 5 V supply. Put a 74AHCT125 (or 74HCT125) powered from 5 V on DIN, CLK and CS, and power the matrix from 5 V. The GPS TX can go straight to the board. On these boards the GPS is receive only, so GPS RX stays unconnected.
 
@@ -124,6 +128,19 @@ Both are optional. Without them the clock works as before. The pins are in the t
 On the Nano the buzzer must be on D3. The tone comes from the Nano's Timer2 hardware on that pin, so nothing extra runs next to the GPS serial.
 
 On the D1 mini (D3), the ESP32-C3 and the ESP32-C6 (GPIO9, the BOOT button) the button pin is also a boot pin. Do not hold the button while the power comes on, or the board starts in flash mode instead of the clock.
+
+### Light sensor
+
+Optional. With a light sensor the brightness follows the room light, from `LED_BRIGHTNESS_LOW` in the dark to `LED_BRIGHTNESS_HIGH` in daylight.
+
+- Wiring: the LDR from the board's supply to the light sensor pin in the table above, and a 10k resistor from that pin to GND. The supply is 5V on the Nano and 3.3V on the other boards. More light gives a higher reading.
+- Mount the LDR at the back of the case, facing away from the matrix. If it sees the matrix, the clock dims itself and then brightens again.
+- Set `BRIGHTNESS_MODE` to `BRIGHTNESS_LDR` in `src/config.h`.
+- With the debug on, the status line on the serial monitor ends with the reading, for example `ldr=412`. Note it in a dark room and in daylight, and put those values in `LDR_DARK` and `LDR_BRIGHT`.
+
+The sensor is read every 200 ms and the readings are smoothed. A hand passing over it changes nothing. In the dark the matrix steps down one level at a time over about 10 seconds. A light near the middle between two levels does not make it flicker.
+
+On the ESP32 boards the pin must be an ADC1 pin, because ADC2 does not work while the Wi-Fi is on. The D1 mini has only A0, and the board scales 3.3V on it to the full range.
 
 ## Build and upload
 
@@ -180,9 +197,12 @@ The settings are in [`src/config.h`](src/config.h). The pins are in [`src/board.
 | Setting | Default | What it does |
 |---|---|---|
 | `TIMEZONE_OFFSET_HOURS`, `TIMEZONE_OFFSET_MINUTES` | 5, 30 | Your time zone. West of UTC, make both values negative, for example -3, -30 |
+| `BRIGHTNESS_MODE` | `BRIGHTNESS_SUN`, `BRIGHTNESS_HOURS` on the Nano | `BRIGHTNESS_SUN`: night brightness from sunset to sunrise. `BRIGHTNESS_HOURS`: from `NIGHT_START_HOUR` to `NIGHT_END_HOUR`. `BRIGHTNESS_LDR`: a [light sensor](#light-sensor) sets it |
 | `LED_BRIGHTNESS_HIGH`, `LED_BRIGHTNESS_LOW` | 10, 5 | Day and night brightness, 0 to 15 |
-| `NIGHT_START_HOUR`, `NIGHT_END_HOUR` | 21, 7 | Night brightness from 21:00 until 06:59 |
-| `DATE_DISPLAY_INTERVAL_MS` | 150000 | How often the info scroll comes: the date, today's reminders, then the moon, the satellites or the countdowns (2 minutes 30 seconds) |
+| `NIGHT_START_HOUR`, `NIGHT_END_HOUR` | 21, 7 | Night brightness from 21:00 until 06:59. In `BRIGHTNESS_SUN` mode these hours are used until the GPS has had a position fix |
+| `LDR_DARK`, `LDR_BRIGHT` | 100, 700 | Light sensor readings for the lowest and the highest brightness, see [Light sensor](#light-sensor) |
+| `DATE_DISPLAY_INTERVAL_MS` | 150000 | How often the info scroll comes: the date, today's reminders, then the moon, sunrise and sunset, the satellites or the countdowns (2 minutes 30 seconds) |
+| `ENABLE_SUN_TIMES` | true, false on the Nano | Sunrise and sunset in the info scroll, see [Sunrise and sunset](#sunrise-and-sunset) |
 | `WELCOME_MESSAGE` | `Arduino 32x8 GPS Clock` | Text that scrolls at start up |
 | `ALARM_LIST` | none | Up to 4 alarms, see [Alarms and the button](#alarms-and-the-button) |
 | `ALARM_SNOOZE_MS`, `ALARM_AUTO_STOP_MS` | 9 minutes, 2 minutes | How long a snooze lasts, and when a ringing alarm stops by itself |
@@ -191,8 +211,8 @@ The settings are in [`src/config.h`](src/config.h). The pins are in [`src/board.
 | `ENABLE_HOURLY_CHIME` | false | A ding dong at the start of each hour, quiet in the night hours |
 | `CLOCK_HOLDOVER_MS` | 1 hour | How long the clock keeps its own time when the GPS time stops |
 | `PIN_GPS_RX`, `PIN_GPS_TX`, `PIN_MATRIX_CS` | 8, 9, 10 on the Nano | Pins, in `src/board.h`. Set them at build time without editing the code, for example `PLATFORMIO_BUILD_FLAGS="-D PIN_GPS_RX=4 -D PIN_GPS_TX=2" pio run -t upload` |
-| `PIN_BUTTON`, `PIN_BUZZER` | 2, 3 on the Nano | Button and buzzer pins, in `src/board.h`. For the ESP32 boards they are in `platformio.ini` |
-| `ENABLE_SERIAL_DEBUG` | true | Status lines on the serial monitor at 115200 baud |
+| `PIN_BUTTON`, `PIN_BUZZER`, `PIN_LDR` | 2, 3, A1 on the Nano | Button, buzzer and light sensor pins, in `src/board.h`. For the ESP32 boards they are in `platformio.ini` |
+| `ENABLE_SERIAL_DEBUG` | true | Status lines on the serial monitor at 115200 baud. On the Nano, set it to false to make room for the sun times next to alarms and reminders |
 
 ### Alarms and the button
 
@@ -236,7 +256,15 @@ Each reminder is `{ repeat, year, day, month, hour, minute, countdown days, "TEX
 
 At its time the reminder beeps and scrolls. After that it scrolls with the date until a short press clears it, or the day ends. A cleared reminder is saved, so a power cut does not bring it back that day.
 
-With countdown days, `12 DAYS TO CHRISTMAS` scrolls in the days before, taking its turn with the moon and the satellites. On the day, from its time, it scrolls as `TODAY: CHRISTMAS`.
+With countdown days, `12 DAYS TO CHRISTMAS` scrolls in the days before, taking its turn with the moon, the sun times and the satellites. On the day, from its time, it scrolls as `TODAY: CHRISTMAS`.
+
+### Sunrise and sunset
+
+The clock works out today's sunrise and sunset from the GPS position, with the formulas of the [NOAA solar calculator](https://gml.noaa.gov/grad/solcalc/). They are within a minute of it, and within 2 minutes near the polar circles in the weeks the sun starts or stops setting. In 24 hour mode they scroll as `SUNRISE 06:31 SUNSET 17:52`, in 12 hour mode as `SUNRISE 6:31 SUNSET 5:52`. Far north in summer it scrolls `SUN UP ALL DAY`, and in winter `SUN DOWN ALL DAY`.
+
+The GPS needs a position fix once, near a window. The clock saves the position, and saves it again only after a move of more than 1 km. After that the sun times also work indoors with no fix. Until the first fix, the sun times do not scroll and the clock dims by `NIGHT_START_HOUR` and `NIGHT_END_HOUR`.
+
+On the Nano they are off by default. The sun maths takes about 2.6 KB of the Nano's 30 KB of flash, and with the debug on there is then no room for alarms and reminders. To use them on the Nano, set `ENABLE_SUN_TIMES` to true and `BRIGHTNESS_MODE` to `BRIGHTNESS_SUN`. With alarms or reminders, also set `ENABLE_SERIAL_DEBUG` to false.
 
 ### Switch between 12 and 24 hour
 
@@ -273,6 +301,9 @@ https://github.com/user-attachments/assets/0466696c-467c-4d51-b680-a392c1aeb819
 | Wrong hour | Set your time zone in `src/config.h` |
 | Reminder on the wrong date | The order is `{ repeat, year, day, month, ... }`: the day comes before the month |
 | No alarm sound | Use a passive buzzer, wired through the transistor ([Button and buzzer](#button-and-buzzer)). On the Nano the buzzer must be on D3 |
+| No sunrise and sunset | The GPS has not had a position fix yet. Put the antenna near a window for a few minutes. On the Nano they are off by default ([Sunrise and sunset](#sunrise-and-sunset)) |
+| Nano build fails with `region text overflowed` | Too much is turned on for the Nano's flash. Set `ENABLE_SERIAL_DEBUG` to false first, then turn off the sun times, then the light sensor |
+| The matrix goes dim and bright again with the light sensor | The LDR sees the matrix. Mount it at the back, facing away ([Light sensor](#light-sensor)) |
 
 ## Contributing
 

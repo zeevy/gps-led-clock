@@ -27,18 +27,54 @@
 // BRIGHTNESS
 // ============================================================================
 
+//
+// BRIGHTNESS_MODE picks how the brightness changes:
+//   BRIGHTNESS_SUN    low from sunset to sunrise. Until the GPS has had a position fix
+//                     once, it works like BRIGHTNESS_HOURS. The default, but not on the
+//                     Nano: see ENABLE_SUN_TIMES.
+//   BRIGHTNESS_HOURS  low from NIGHT_START_HOUR until NIGHT_END_HOUR. The Nano default.
+//   BRIGHTNESS_LDR    a light sensor sets it, from LED_BRIGHTNESS_LOW to LED_BRIGHTNESS_HIGH.
+//                     The sensor is on PIN_LDR (board.h); see the README for the wiring.
+// A ringing alarm always shows at LED_BRIGHTNESS_HIGH.
+
+#define BRIGHTNESS_HOURS  0
+#define BRIGHTNESS_SUN    1
+#define BRIGHTNESS_LDR    2
+
+#if defined(ARDUINO_ARCH_AVR)
+#define BRIGHTNESS_MODE      BRIGHTNESS_HOURS
+#else
+#define BRIGHTNESS_MODE      BRIGHTNESS_SUN
+#endif
 #define LED_BRIGHTNESS_HIGH  10  // Day brightness, 0 to 15
 #define LED_BRIGHTNESS_LOW   5   // Night brightness, 0 to 15
 #define NIGHT_START_HOUR     21  // Low brightness from 21:00...
 #define NIGHT_END_HOUR       7   // ...until 06:59. High brightness again from 07:00.
+
+// Light sensor readings, 0 to 1023. More light gives a higher reading. The serial
+// monitor shows the reading when debug is on: note it in a dark room and in daylight.
+#define LDR_DARK    100  // At or below this: LED_BRIGHTNESS_LOW
+#define LDR_BRIGHT  700  // At or above this: LED_BRIGHTNESS_HIGH
 
 // ============================================================================
 // WHAT IS SHOWN
 // ============================================================================
 
 // The info scroll comes this often (2 minutes 30 seconds): the date and today's reminders,
-// then the moon phase, the satellite count or the countdowns, in turn
+// then the moon phase, sunrise and sunset, the satellite count or the countdowns, in turn
 #define DATE_DISPLAY_INTERVAL_MS  (2 * 60 * 1000UL + 30 * 1000UL)
+
+// Sunrise and sunset take their turn in the info scroll, for example
+// "SUNRISE 06:29 SUNSET 17:52". They need a GPS position fix once; the clock saves
+// the position, so after that they also work indoors.
+// Off on the Nano: the sun maths takes about 2.6 KB of flash, and with the serial
+// debug on there is then no room for alarms and reminders. To use it on the Nano
+// with alarms or reminders, set ENABLE_SERIAL_DEBUG to false.
+#if defined(ARDUINO_ARCH_AVR)
+#define ENABLE_SUN_TIMES  false
+#else
+#define ENABLE_SUN_TIMES  true
+#endif
 
 // Text on the LED matrix. Capital letters are easier to read on 8 rows of LEDs.
 #define WELCOME_MESSAGE      "Arduino 32x8 GPS Clock"      // Scrolls once at start up

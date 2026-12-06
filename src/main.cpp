@@ -8,12 +8,15 @@
  * - Shows hours and minutes. A digit slides in when it changes and the colon blinks.
  *   In 12 hour mode the bottom right pixel is on after noon (PM).
  * - Every DATE_DISPLAY_INTERVAL_MS it scrolls the date and today's reminders, then one
- *   of these in turn: the moon phase with a picture of the moon, the satellites in view,
- *   or the countdowns.
+ *   of these in turn: the moon phase with a picture of the moon, sunrise and sunset,
+ *   the satellites in view, or the countdowns.
+ * - Saves the GPS position the first time it has a fix, and again when it moves more
+ *   than 1 km. Sunrise and sunset come from the saved one, so they work indoors.
  * - Keeps its own clock: after the GPS time stops it runs on for CLOCK_HOLDOVER_MS
  *   (1 hour). Then it scrolls "WAITING FOR GPS TIME" and the satellites in view.
  *   Without any GPS data it scrolls NO_GPS_DATA_MESSAGE.
- * - Lower brightness at night.
+ * - Lower brightness at night: by the hours, or from sunset to sunrise. Or the brightness
+ *   follows a light sensor (LDR).
  * - Alarms from config.h. The time blinks and the buzzer sounds. A short press of
  *   the button snoozes, a 2 second hold stops it for the day. A short press with
  *   no alarm scrolls the date now.
@@ -24,7 +27,8 @@
  *   row, and the next start switches the format.
  *
  * Settings are in config.h, pins in board.h, and the logic that needs no hardware
- * (date maths, moon, text, alarms, reminders, button, sounds, the rule table) in lib/ClockLogic.
+ * (date maths, moon, sun, light sensor, text, alarms, reminders, button, sounds, the rule
+ * table) in lib/ClockLogic.
  * setup() and loop() are at the end of this file.
  *
  * @author zeevy
@@ -43,6 +47,8 @@
 #include <Sound.h>
 #include <Rules.h>
 #include <Reminders.h>
+#include <Sun.h>
+#include <LightSensor.h>
 #include <FlashTables.h>
 
 #include "config.h"
@@ -59,6 +65,7 @@ const unsigned long SCROLL_FRAME_MS = 35;       // Scrolling text moves 1 pixel 
 const unsigned long DIGIT_SLIDE_FRAME_MS = 25;  // A changing digit moves 1 pixel this often
 const unsigned long ICON_HOLD_MS = 2000;        // The moon scroll pauses this long with the moon on screen
 const unsigned long EVENT_CHECK_MS = 50;        // Alarms and the chime are checked this often
+const unsigned long LDR_READ_MS = 200;          // The light sensor is read this often
 
 // Left edge of each digit of the time. The colon is a 2x2 block at x 14-15, y 3-4.
 const int HOUR_TENS_X = 1;
@@ -76,7 +83,11 @@ const uint32_t POWER_CYCLE_THRESHOLD = 5; // After this many cut short starts, t
 const int EEPROM_ALARM_DONE_ADDR = 16;    // 2 bytes per alarm: the local day it was last stopped
 const uint8_t MAX_ALARMS = 4;
 const int EEPROM_REMINDER_CLEARED_ADDR = EEPROM_ALARM_DONE_ADDR + 2 * MAX_ALARMS;  // 2 bytes per reminder: the local day it was last cleared
-static_assert(EEPROM_REMINDER_CLEARED_ADDR + 2 * MAX_REMINDERS <= STORAGE_SIZE, "board.h: STORAGE_SIZE is too small");
+const int EEPROM_POSITION_ADDR = EEPROM_REMINDER_CLEARED_ADDR + 2 * MAX_REMINDERS;  // 8 bytes: the latitude and longitude, 2 floats (see Position)
+static_assert(EEPROM_POSITION_ADDR + 8 <= STORAGE_SIZE, "board.h: STORAGE_SIZE is too small");
+
+// The sun code is left out when nothing uses it
+#define USE_SUN (ENABLE_SUN_TIMES || BRIGHTNESS_MODE == BRIGHTNESS_SUN)
 
 // Alarms from config.h
 #ifdef ALARM_LIST
@@ -135,6 +146,21 @@ uint16_t reminderClearedDays[REMINDER_COUNT > 0 ? REMINDER_COUNT : 1];
 Reminders reminders(REMINDERS, reminderClearedDays, REMINDER_COUNT, ALARM_MISSED_MINUTES * 60UL);
 bool reminderScrollDue = false;  // A reminder reached its time: loop() beeps and scrolls it
 
+#if USE_SUN
+struct Position {
+  float latitude;
+  float longitude;
+};
+Position saved = { NAN, NAN };  // The saved GPS position. NAN until the GPS had a fix once
+uint16_t sunDay = NO_DAY;       // The local day of sunToday. NO_DAY: work it out again
+SunTimes sunToday;
+#endif
+
+#if BRIGHTNESS_MODE == BRIGHTNESS_LDR
+LightSensor lightSensor(LDR_DARK, LDR_BRIGHT, LED_BRIGHTNESS_LOW, LED_BRIGHTNESS_HIGH);
+uint8_t lightLevel = LED_BRIGHTNESS_LOW;  // The brightness from the light sensor
+#endif
+
 // Goes up when an alarm or a reminder starts, or the reminders are cleared. A scroll
 // stops when it changes.
 uint8_t scrollBreaks = 0;
@@ -158,6 +184,7 @@ void readGps() {
 }
 
 void serviceEvents();
+void debugLine(const __FlashStringHelper* text);
 
 /**
  * Waits like delay(), but keeps reading the GPS and runs serviceEvents(), so no
@@ -226,6 +253,7 @@ int countSatsInView() {
  * chars stays at 0: nothing arrives. Check the wire from GPS TX to PIN_GPS_RX, and the GPS power.
  * bad keeps going up: the GPS sends at another baud rate than GPS_BAUD.
  * sats is the satellites used for a position fix. Indoors it is often 0, and that is fine.
+ * In BRIGHTNESS_LDR mode the line ends with the light sensor reading, for LDR_DARK and LDR_BRIGHT.
  */
 void printGpsStatus() {
   Serial.print(F("GPS chars="));
@@ -235,7 +263,12 @@ void printGpsStatus() {
   Serial.print(F(" bad="));
   Serial.print(gps.failedChecksum());
   Serial.print(F(" sats="));
-  Serial.println(gps.satellites.isValid() ? gps.satellites.value() : 0);
+  Serial.print(gps.satellites.isValid() ? gps.satellites.value() : 0);
+  #if BRIGHTNESS_MODE == BRIGHTNESS_LDR
+  Serial.print(F(" ldr="));
+  Serial.print(ldrRead());
+  #endif
+  Serial.println();
 }
 #endif
 
@@ -324,7 +357,7 @@ void scrollWaitingForTime() {
 }
 
 // ============================================================================
-// TIME AND BRIGHTNESS
+// TIME
 // ============================================================================
 
 /** Local time in seconds from 2000-01-01, from the own clock. */
@@ -338,19 +371,91 @@ void updateLocalTime() {
   localTime = dateTimeFromSeconds(utcSeconds + UTC_OFFSET_SECONDS);
 }
 
+// ============================================================================
+// POSITION, SUN AND BRIGHTNESS
+// ============================================================================
+
+#if USE_SUN
+/** Reads the saved position. A blank EEPROM reads as NAN, which means no position yet. */
+void loadPosition() {
+  EEPROM.get(EEPROM_POSITION_ADDR, saved);
+}
+
 /**
- * Low brightness from NIGHT_START_HOUR until NIGHT_END_HOUR, high brightness in the day.
- * A ringing alarm shows at day brightness.
+ * Saves the GPS position the first time the GPS has a fix, and again when it moves
+ * more than 1 km. Indoors with no fix, the sun times use the saved one. Saving only
+ * on a real move keeps the EEPROM writes rare.
+ */
+void updatePosition() {
+  if (!gps.location.isUpdated()) return;
+  float latitude = gps.location.lat();  // reading it clears isUpdated()
+  float longitude = gps.location.lng();
+  if (!gps.location.isValid() || !validPosition(latitude, longitude)) return;
+  if (validPosition(saved.latitude, saved.longitude) &&
+      !movedOver1Km(saved.latitude, saved.longitude, latitude, longitude)) return;
+
+  saved = { latitude, longitude };
+  EEPROM.put(EEPROM_POSITION_ADDR, saved);
+  storageCommit();
+  sunDay = NO_DAY;  // the sun times change with the place
+  debugLine(F("POSITION SAVED"));
+}
+
+/** Today's sunrise and sunset, worked out once a day. nullptr until there is a position. */
+const SunTimes* todaysSun() {
+  if (!validPosition(saved.latitude, saved.longitude)) return nullptr;
+  uint16_t today = localSecondsNow() / 86400UL;
+  if (today != sunDay) {
+    sunToday = sunTimes(today, saved.latitude, saved.longitude, UTC_OFFSET_SECONDS / 60);
+    sunDay = today;
+  }
+  return &sunToday;
+}
+#endif
+
+/**
+ * Night by BRIGHTNESS_MODE: from sunset to sunrise once there is a position, else
+ * from NIGHT_START_HOUR until NIGHT_END_HOUR.
+ */
+bool isNight() {
+  #if BRIGHTNESS_MODE == BRIGHTNESS_SUN
+  const SunTimes* sun = todaysSun();
+  if (sun) return sunIsDown(*sun, localTime.hour * 60 + localTime.minute);
+  #endif
+  return isNightHour(localTime.hour, NIGHT_START_HOUR, NIGHT_END_HOUR);
+}
+
+/**
+ * Low brightness at night and high in the day, or the light sensor's brightness in
+ * BRIGHTNESS_LDR mode. A ringing alarm shows at high brightness.
  */
 void updateBrightness() {
   static int shownBrightness = -1;
-  bool night = isNightHour(localTime.hour, NIGHT_START_HOUR, NIGHT_END_HOUR) && !events.ringing();
-  int brightness = night ? LED_BRIGHTNESS_LOW : LED_BRIGHTNESS_HIGH;
+  #if BRIGHTNESS_MODE == BRIGHTNESS_LDR
+  int brightness = lightLevel;
+  #else
+  int brightness = isNight() ? LED_BRIGHTNESS_LOW : LED_BRIGHTNESS_HIGH;
+  #endif
+  if (events.ringing()) brightness = LED_BRIGHTNESS_HIGH;
   if (brightness != shownBrightness) {
     ledMatrix.setIntensity(brightness);
     shownBrightness = brightness;
   }
 }
+
+#if BRIGHTNESS_MODE == BRIGHTNESS_LDR
+/**
+ * Reads the light sensor every LDR_READ_MS and sets the brightness. Called from
+ * serviceEvents(), so the brightness also follows the light during a scroll.
+ */
+void readLightSensor(unsigned long now) {
+  static unsigned long lastReadMs = 0;
+  if (now - lastReadMs < LDR_READ_MS) return;
+  lastReadMs = now;
+  lightLevel = lightSensor.update(ldrRead());
+  updateBrightness();
+}
+#endif
 
 // ============================================================================
 // CLOCK
@@ -501,10 +606,27 @@ bool scrollCountdowns() {
   return scrolled;
 }
 
+#if ENABLE_SUN_TIMES
+/**
+ * Scrolls today's sunrise and sunset, for example "SUNRISE 06:29 SUNSET 17:52".
+ * @return false when there is no position yet
+ */
+bool scrollSunTimes() {
+  const SunTimes* sun = todaysSun();
+  if (!sun) return false;
+  char message[28];
+  formatSunTimes(message, sizeof(message), *sun, is24Hour);
+  scrollText(message);
+  return true;
+}
+#else
+bool scrollSunTimes() { return false; }
+#endif
+
 /**
  * Called every DATE_DISPLAY_INTERVAL_MS: the date and today's reminders, then one of
- * these in turn: the moon phase, the satellites in view or the countdowns. Stops when
- * an alarm or a reminder starts, so it shows at once.
+ * these in turn: the moon phase, sunrise and sunset, the satellites in view or the
+ * countdowns. Stops when an alarm or a reminder starts, so it shows at once.
  */
 void scrollDateAndInfo() {
   uint8_t breaks = scrollBreaks;
@@ -514,11 +636,23 @@ void scrollDateAndInfo() {
   scrollTodaysReminders();
   if (scrollBreaks != breaks) return;
 
-  static uint8_t turn = 2;  // 0 the moon, 1 the satellites, 2 the countdowns. The first turn is the moon
-  turn = (turn + 1) % 3;
-  if (turn == 2 && !scrollCountdowns()) turn = 0;  // no countdown is on: the moon instead
-  if (turn == 0) scrollMoonPhase();
-  if (turn == 1) scrollSatsSeen();
+  // 0 the moon, 1 sunrise and sunset, 2 the satellites, 3 the countdowns. A turn with
+  // nothing to show passes to the next one. The moon and the satellites always show,
+  // so this ends within 4 tries.
+  static uint8_t turn = 3;  // the first turn is the moon
+  for (uint8_t tries = 0; tries < 4; tries++) {
+    turn = (turn + 1) % 4;
+    if (turn == 0) {
+      scrollMoonPhase();
+      return;
+    }
+    if (turn == 1 && scrollSunTimes()) return;
+    if (turn == 2) {
+      scrollSatsSeen();
+      return;
+    }
+    if (turn == 3 && scrollCountdowns()) return;
+  }
 }
 
 // ============================================================================
@@ -632,8 +766,9 @@ void readSerialCommand() {
 #endif
 
 /**
- * Runs everything that must not wait for a scroll to end: the own clock, the button,
- * the alarms, the reminders, the chime and the buzzer. Called from waitMs() about every millisecond.
+ * Runs everything that must not wait for a scroll to end: the own clock, the position,
+ * the light sensor, the button, the alarms, the reminders, the chime and the buzzer.
+ * Called from waitMs() about every millisecond.
  * A press that needs a scroll is left in pendingAction for loop().
  */
 void serviceEvents() {
@@ -641,6 +776,12 @@ void serviceEvents() {
 
   syncClockFromGps();
   timeValid = ownClock.update(now);
+  #if USE_SUN
+  updatePosition();
+  #endif
+  #if BRIGHTNESS_MODE == BRIGHTNESS_LDR
+  readLightSensor(now);
+  #endif
 
   #if ENABLE_SERIAL_DEBUG
   readSerialCommand();
@@ -766,7 +907,11 @@ void setup() {
   storageBegin();
   pinMode(PIN_BUTTON, INPUT_PULLUP);
   buzzerBegin();
+  ldrBegin();
   loadEventDays();
+  #if USE_SUN
+  loadPosition();
+  #endif
 
   spiBegin();
   ledMatrix.begin();
