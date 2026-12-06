@@ -40,7 +40,7 @@ body:
         - GPS / time handling
         - Configuration / EEPROM
         - Power / brightness
-        - Wokwi simulator
+        - Board support
         - Documentation
         - Other
     validations:

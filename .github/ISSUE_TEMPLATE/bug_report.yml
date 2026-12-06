@@ -46,13 +46,19 @@ body:
       required: true
 
   - type: dropdown
-    id: environment
+    id: board
     attributes:
-      label: Where did you observe this?
+      label: Board
+      description: Which board runs the clock?
       options:
-        - Real hardware (Arduino Nano + GPS)
-        - Wokwi simulator
-        - Both
+        - Arduino Nano
+        - Wemos D1 mini
+        - ESP32 DevKit V1
+        - Lolin S2 mini
+        - ESP32-S3 (DevKitC-1, super mini or zero)
+        - ESP32-C3 super mini
+        - ESP32-C6 DevKitC-1
+        - Other
     validations:
       required: true
 
