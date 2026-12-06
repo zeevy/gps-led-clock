@@ -47,6 +47,14 @@ public:
    */
   void begin();
 
+  /*
+   * Send the settings (display on, brightness, all 8 rows) to every
+   * display again. A display that resets after a power dip or a glitch
+   * on the wires goes blank and stays blank. Call this now and then to
+   * bring it back. It does not change what is shown.
+   */
+  void resendSettings();
+
 	/*
 	 * Define how the displays are ordered. The first display (0)
 	 * is the one closest to the Arduino.
@@ -107,6 +115,7 @@ public:
 
 private:
   byte SPI_CS; /* SPI chip selection */
+  byte intensity; /* brightness, kept so resendSettings() can send it again */
 
   /* Send out a single command to the device */
   void spiTransfer(byte opcode, byte data=0);

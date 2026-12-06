@@ -43,6 +43,7 @@
 Max72xxPanel::Max72xxPanel(byte csPin, byte hDisplays, byte vDisplays) : Adafruit_GFX(hDisplays << 3, vDisplays << 3) {
 
   Max72xxPanel::SPI_CS = csPin;
+  Max72xxPanel::intensity = 7;  // medium brightness until setIntensity() is called
 
   byte displays = hDisplays * vDisplays;
   Max72xxPanel::hDisplays = hDisplays;
@@ -67,24 +68,18 @@ void Max72xxPanel::begin() {
   pinMode(SPI_CS, OUTPUT);
   digitalWrite(SPI_CS, HIGH);
 
-  // Make sure we are not in test mode
-  spiTransfer(OP_DISPLAYTEST, 0);
-
-  // We need the multiplexer to scan all segments
-  spiTransfer(OP_SCANLIMIT, 7);
-
-  // We don't want the multiplexer to decode segments for us
-  spiTransfer(OP_DECODEMODE, 0);
-
   // The digit registers hold random data after power on, so send the
   // blank buffer before the display is switched on
   write();
+  resendSettings();
+}
 
-  // Enable display
-  shutdown(false);
-
-  // Set the brightness to a medium value
-  setIntensity(7);
+void Max72xxPanel::resendSettings() {
+  spiTransfer(OP_DISPLAYTEST, 0);        // not in test mode
+  spiTransfer(OP_SCANLIMIT, 7);          // scan all 8 rows
+  spiTransfer(OP_DECODEMODE, 0);         // no 7 segment decoding
+  spiTransfer(OP_INTENSITY, intensity);
+  spiTransfer(OP_SHUTDOWN, 1);           // display on
 }
 
 void Max72xxPanel::setPosition(byte display, byte x, byte y) {
@@ -104,6 +99,7 @@ void Max72xxPanel::shutdown(boolean b) {
 }
 
 void Max72xxPanel::setIntensity(byte intensity) {
+  Max72xxPanel::intensity = intensity;
   spiTransfer(OP_INTENSITY, intensity);
 }
 

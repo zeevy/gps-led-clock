@@ -215,6 +215,7 @@ void scrollTextAndIcon(const char* text, bool textInFlash, uint8_t* icon) {
     scrollWidth = iconOffset + MOON_ICON_SIZE;
   }
 
+  ledMatrix.resendSettings();  // wakes up a module that reset and went blank
   for (int x = ledMatrix.width(); x >= -scrollWidth; x--) {
     ledMatrix.fillScreen(LOW);
     ledMatrix.setCursor(x, 0);
@@ -294,6 +295,7 @@ void slideDigit(char oldDigit, char newDigit, int x) {
 void drawClock() {
   updateLocalTime();
   updateBrightness();
+  ledMatrix.resendSettings();  // wakes up a module that reset and went blank
 
   TimeDigits newDigits = toDigits(localTime.hour, localTime.minute, localTime.second, is24Hour);
   if (newDigits.minOnes != shownDigits.minOnes) slideDigit(shownDigits.minOnes, newDigits.minOnes, MINUTE_ONES_X);
