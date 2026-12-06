@@ -25,7 +25,7 @@
 #endif
 
 // Bytes of EEPROM the clock uses: the time format at address 0 and the
-// 4 byte power cycle count at address 1 (see config.h).
+// 4 byte power cycle count at address 1 (see main.cpp).
 #define STORAGE_SIZE 8
 
 // Every core block defines the same calls:

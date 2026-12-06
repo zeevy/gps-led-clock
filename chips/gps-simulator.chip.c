@@ -8,8 +8,8 @@
  * Coordinates: 12.9716 N, 77.5946 E, altitude 920m (~3018ft)
  * NMEA format: lat = 1258.2960,N  lon = 07735.6760,E
  *
- * The chip waits a few seconds before sending valid fixes to briefly
- * show the rain effect (no-signal state) during startup.
+ * The chip sends empty time fields for the first few seconds, like a GPS
+ * that has just started, so the clock first shows "WAITING FOR GPS TIME".
  */
 
 #include "wokwi-api.h"
