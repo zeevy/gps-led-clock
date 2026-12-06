@@ -26,9 +26,13 @@ Every 2 minutes 30 seconds the date scrolls by, then the moon phase with an 8x8 
 
 <img src="docs/images/scroll-sats.svg" alt="Satellite scroll: 12 SATS SEEN" width="592">
 
+### Alarm
+
+While an alarm rings, the whole time blinks at day brightness and the buzzer beeps. A short press of the button snoozes it for 9 minutes, and a 2 second hold stops it for the day. It stops by itself after 2 minutes. See [Alarms and the button](#alarms-and-the-button).
+
 ### Waiting for GPS time
 
-While the GPS has no time yet, for example after a long power cut, the clock scrolls how many satellites it sees.
+When the GPS stops sending the time, the clock keeps counting on its own for 1 hour, and the colon keeps blinking. While the GPS has no time after that, for example after a long power cut, the clock scrolls how many satellites it sees.
 
 <img src="docs/images/scroll-waiting.svg" alt="Scroll: WAITING FOR GPS TIME  11 SATS SEEN" width="800">
 
@@ -48,6 +52,9 @@ These are all the moon pictures the clock can draw. The phase is worked out from
 
 - Time from GPS, shifted to your time zone (IST by default).
 - Works indoors. The clock needs only the GPS time, not a position fix.
+- Keeps the time on its own for 1 hour when the GPS time stops.
+- Up to 4 alarms with weekdays, snooze and auto stop, with a buzzer and one button.
+- An hourly chime, off by default and quiet at night.
 - 12 or 24 hour format, switched by power cycling at start up.
 - Dims at night, from 21:00 to 06:59.
 - Date, moon phase and satellite count every 2 minutes 30 seconds.
@@ -64,6 +71,8 @@ These are all the moon pictures the clock can draw. The phase is worked out from
 | GPS module, NEO-6M type (GY-GPS6MV2) | With its patch antenna. Must send at 9600 baud, see [GPS setup](#gps-setup) |
 | 32x8 LED matrix | 4 MAX7219 modules in one row (FC-16 type) |
 | 1k and 2k resistors | Only if you wire GPS RX, see the wiring below |
+| Push button | Optional. Snoozes and stops alarms, see [Button and buzzer](#button-and-buzzer) |
+| Passive buzzer, NPN transistor (S8050 or 2N2222), 1k resistor | Optional, for alarms and the chime. Add a 1N4148 diode for a magnetic buzzer |
 | Mini USB cable and a 5V USB charger, 1 A or more | Powers the whole clock |
 
 ## Wiring
@@ -79,6 +88,8 @@ These are all the moon pictures the clock can draw. The phase is worked out from
 | LED CS | Nano D10 | |
 | LED CLK | Nano D13 (SCK) | |
 | LED VCC, GND | Nano 5V, GND | |
+| Button | Nano D2 and GND | Optional. No resistor, the pin uses its pull-up |
+| Buzzer | Nano D3, through a transistor | Optional, see [Button and buzzer](#button-and-buzzer) |
 
 Do not wire the GPS to D0 or D1. The USB upload and the serial monitor use those pins. To use other pins, see `PIN_GPS_RX` and `PIN_GPS_TX` under [Settings](#settings).
 
@@ -86,17 +97,28 @@ Do not wire the GPS to D0 or D1. The USB upload and the serial monitor use those
 
 The same firmware builds for these boards. Pick the env with `pio run -e <env> -t upload`.
 
-| Board | Env | GPS TX to | Matrix DIN | Matrix CLK | Matrix CS |
-|---|---|---|---|---|---|
-| Arduino Nano | `nanoatmega328` | D8 | D11 | D13 | D10 |
-| Wemos D1 mini | `d1_mini` | D2 | D7 | D5 | D8 |
-| ESP32 DevKit V1 | `esp32dev` | GPIO16 | GPIO23 | GPIO18 | GPIO5 |
-| Lolin S2 mini | `lolin_s2_mini` | GPIO4 | GPIO11 | GPIO7 | GPIO12 |
-| ESP32-S3 DevKitC-1 | `esp32s3` | GPIO6 | GPIO11 | GPIO12 | GPIO10 |
-| ESP32-C3 super mini | `esp32c3` | GPIO3 | GPIO6 | GPIO4 | GPIO7 |
-| ESP32-C6 DevKitC-1 | `esp32c6` | GPIO2 | GPIO19 | GPIO21 | GPIO18 |
+| Board | Env | GPS TX to | Matrix DIN | Matrix CLK | Matrix CS | Button | Buzzer |
+|---|---|---|---|---|---|---|---|
+| Arduino Nano | `nanoatmega328` | D8 | D11 | D13 | D10 | D2 | D3 |
+| Wemos D1 mini | `d1_mini` | D2 | D7 | D5 | D8 | D3 | D1 |
+| ESP32 DevKit V1 | `esp32dev` | GPIO16 | GPIO23 | GPIO18 | GPIO5 | GPIO27 | GPIO25 |
+| Lolin S2 mini | `lolin_s2_mini` | GPIO4 | GPIO11 | GPIO7 | GPIO12 | GPIO5 | GPIO9 |
+| ESP32-S3 DevKitC-1 | `esp32s3` | GPIO6 | GPIO11 | GPIO12 | GPIO10 | GPIO4 | GPIO5 |
+| ESP32-C3 super mini | `esp32c3` | GPIO3 | GPIO6 | GPIO4 | GPIO7 | GPIO9 (BOOT button) | GPIO5 |
+| ESP32-C6 DevKitC-1 | `esp32c6` | GPIO2 | GPIO19 | GPIO21 | GPIO18 | GPIO9 (BOOT button) | GPIO20 |
 
 The D1 mini and ESP32 boards use 3.3 V logic, but the MAX7219 needs at least 3.5 V for a logic high at 5 V supply. Put a 74AHCT125 (or 74HCT125) powered from 5 V on DIN, CLK and CS, and power the matrix from 5 V. The GPS TX can go straight to the board. On these boards the GPS is receive only, so GPS RX stays unconnected.
+
+### Button and buzzer
+
+Both are optional. Without them the clock works as before. The pins are in the table above.
+
+- Button: a push button from the button pin to GND. The pin uses its own pull-up, so it needs no resistor.
+- Buzzer: a passive buzzer (not an active one, which has its own fixed tone) from 5 V to the collector of an NPN transistor, S8050 or 2N2222. Emitter to GND. A 1k resistor from the buzzer pin to the base. For a magnetic buzzer, the kind with a coil inside, put a 1N4148 diode across the buzzer with its stripe to 5 V. The transistor carries the buzzer current, so the buzzer is as loud on the 3.3 V boards.
+
+On the Nano the buzzer must be on D3. The tone comes from the Nano's Timer2 hardware on that pin, so nothing extra runs next to the GPS serial.
+
+On the D1 mini (D3), the ESP32-C3 and the ESP32-C6 (GPIO9, the BOOT button) the button pin is also a boot pin. Do not hold the button while the power comes on, or the board starts in flash mode instead of the clock.
 
 ## Build and upload
 
@@ -125,6 +147,16 @@ GPS chars=12127 ok=444 bad=0 sats=0
 
 To run the unit tests on your PC, no board needed: `pio test -e native`.
 
+To try an alarm without waiting for it, type a test time in the serial monitor. Set the line end to newline (in the Arduino IDE: Newline, or Both NL & CR).
+
+| Command | What it does |
+|---|---|
+| `t 06:29:50` | Sets the local time to 06:29:50, today |
+| `d 2026-12-07` | Sets the date |
+| `g` | Goes back to the GPS time |
+
+The GPS does not change a test time, but a restart goes back to the GPS time. A test does not save which alarms were stopped, so the real alarm still rings on that day. The commands work while `ENABLE_SERIAL_DEBUG` is true.
+
 ## GPS setup
 
 The firmware reads the GPS at 9600 baud. Most NEO-6M boards send at 9600 out of the box. Some boards, and many clones, come set to another speed.
@@ -147,8 +179,33 @@ The settings are in [`src/config.h`](src/config.h). The pins are in [`src/board.
 | `NIGHT_START_HOUR`, `NIGHT_END_HOUR` | 21, 7 | Night brightness from 21:00 until 06:59 |
 | `DATE_DISPLAY_INTERVAL_MS` | 150000 | How often the date, moon and satellites scroll (2 minutes 30 seconds) |
 | `WELCOME_MESSAGE` | `Arduino 32x8 GPS Clock` | Text that scrolls at start up |
+| `ALARM_LIST` | none | Up to 4 alarms, see [Alarms and the button](#alarms-and-the-button) |
+| `ALARM_SNOOZE_MS`, `ALARM_AUTO_STOP_MS` | 9 minutes, 2 minutes | How long a snooze lasts, and when a ringing alarm stops by itself |
+| `ALARM_MISSED_MINUTES` | 15 | After a power cut, an alarm up to this many minutes late still rings |
+| `ENABLE_HOURLY_CHIME` | false | A ding dong at the start of each hour, quiet in the night hours |
+| `CLOCK_HOLDOVER_MS` | 1 hour | How long the clock keeps its own time when the GPS time stops |
 | `PIN_GPS_RX`, `PIN_GPS_TX`, `PIN_MATRIX_CS` | 8, 9, 10 on the Nano | Pins, in `src/board.h`. Set them at build time without editing the code, for example `PLATFORMIO_BUILD_FLAGS="-D PIN_GPS_RX=4 -D PIN_GPS_TX=2" pio run -t upload` |
+| `PIN_BUTTON`, `PIN_BUZZER` | 2, 3 on the Nano | Button and buzzer pins, in `src/board.h`. For the ESP32 boards they are in `platformio.ini` |
 | `ENABLE_SERIAL_DEBUG` | true | Status lines on the serial monitor at 115200 baud |
+
+### Alarms and the button
+
+Set the alarms in `src/config.h`. Remove the `//` in front of `ALARM_LIST`, change the times and upload:
+
+```cpp
+#define ALARM_LIST  { 6, 30, MONDAY_TO_FRIDAY }, { 8, 0, WEEKEND }
+```
+
+Each alarm is `{ hour, minute, days }` in your local time, 24 hour. The days are `EVERY_DAY`, `MONDAY_TO_FRIDAY`, `WEEKEND`, or days joined with `|`, for example `MONDAY | THURSDAY`.
+
+| Button | What it does |
+|---|---|
+| Short press, under 1 second | Alarm ringing: snooze for 9 minutes. Alarm snoozed: scroll when it rings again, for example `SNOOZE 06:39`. Nothing going on: scroll the date, moon and satellites now |
+| Hold 2 seconds or longer | Stop the alarm for today, ringing or snoozed. A short beep at 2 seconds tells you to let go |
+
+A press counts when you let go. While you hold the button, the alarm sound pauses.
+
+An alarm that was stopped is saved as done for the day, so a power cut does not ring it again. If the power was off at the alarm time, the alarm rings at start up when it is up to 15 minutes late.
 
 ### Switch between 12 and 24 hour
 
@@ -183,6 +240,7 @@ https://github.com/user-attachments/assets/0466696c-467c-4d51-b680-a392c1aeb819
 | `0 SATS SEEN` | The antenna is not connected, or the clock is far from any window |
 | Upload fails | Nothing must be wired to D0 or D1 |
 | Wrong hour | Set your time zone in `src/config.h` |
+| No alarm sound | Use a passive buzzer, wired through the transistor ([Button and buzzer](#button-and-buzzer)). On the Nano the buzzer must be on D3 |
 
 ## Contributing
 
