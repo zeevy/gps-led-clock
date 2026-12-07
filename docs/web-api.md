@@ -67,7 +67,7 @@ Limits that keep one slow or large request from holding the clock (`include/core
 }
 ```
 
-- `ver`: firmware version. `board`: the PlatformIO env name (`esp32dev`, `lolin_s2_mini`, `esp32s3`, `esp32c3`, `esp32c6`, `d1_mini`).
+- `ver`: firmware version. `board`: the PlatformIO env name (`esp32dev`, `lolin_s2_mini`, `esp32s3`, `esp32s3_usb`, `esp32c3`, `esp32c6`, `d1_mini`).
 - `up`: seconds since the clock started. `heap`: free heap in bytes.
 - `utc`: UTC seconds since 1970, `0` while the clock has no time. `off`: local time minus UTC now, in seconds (daylight saving included).
 - `src`: where the time came from: `gps`, `ntp`, `phone`, `test` or `none`. `ago`: seconds since that source last set the clock, `-1` with `none`.

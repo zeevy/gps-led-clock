@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Install the GPS LED clock firmware on your board from the browser.">
+  <title>Install the GPS LED clock</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%23c2410c'/%3E%3Cg fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='7'/%3E%3Cpath d='M12 8v4l3 2'/%3E%3C/g%3E%3C/svg%3E">
+  <script>
+    // Light or dark before the first paint: the choice kept in this browser,
+    // else the device's own setting. The key has the project name because
+    // every project page of this GitHub user shares one origin.
+    (() => {
+      const KEY = 'gps-led-clock.theme';
+      const device = matchMedia('(prefers-color-scheme: dark)');
+      let kept = null;
+      try {
+        kept = localStorage.getItem(KEY);
+      } catch {
+        // Site data blocked: follow the device.
+      }
+      const apply = () => {
+        const dark = kept ? kept === 'Dark' : device.matches;
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        const button = document.getElementById('theme');
+        if (button) button.setAttribute('aria-label', dark ? 'Light theme' : 'Dark theme');
+      };
+      apply();
+      device.addEventListener('change', apply);
+      addEventListener('DOMContentLoaded', () => {
+        apply();
+        document.getElementById('theme').addEventListener('click', () => {
+          kept = document.documentElement.dataset.theme === 'dark' ? 'Light' : 'Dark';
+          try {
+            localStorage.setItem(KEY, kept);
+          } catch {
+            // Not kept: the choice lasts until the page closes.
+          }
+          apply();
+        });
+      });
+    })();
+  </script>
+  <script type="module" src="https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module"></script>
+  <style>
+    /* The tokens of the clock's own web page (web/src/styles.css).
+       light-dark() picks the value for the colour scheme. */
+    :root {
+      color-scheme: light dark;
+      --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+      --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      --bg: light-dark(#f2f3f5, #0e1013);
+      --surface: light-dark(#ffffff, #171a1f);
+      --raised: light-dark(#f2f3f5, #22262d);
+      --line: light-dark(#e6e8eb, #2c313a);
+      --edge: light-dark(transparent, #2c313a);
+      --ink: light-dark(#111418, #e9ebee);
+      --muted: light-dark(#646b76, #8d95a3);
+      --accent: light-dark(#c2410c, #ffb020);
+      --on-accent: light-dark(#ffffff, #1e1400);
+      --accent-ink: light-dark(#b03b0b, #ffb020);
+      --accent-soft: color-mix(in oklab, var(--accent) 15%, var(--surface));
+      --r-card: 10px;
+      --r-ctl: 8px;
+      --sh-card: 0 1px 2px rgb(16 24 40 / 0.06), 0 2px 8px rgb(16 24 40 / 0.06);
+      --tt-label: none;
+      --ls-label: 0;
+    }
+    :root[data-theme="light"] {
+      color-scheme: light;
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --sh-card: none;
+      --tt-label: uppercase;
+      --ls-label: 0.08em;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 1rem/1.5 var(--sans);
+      -webkit-text-size-adjust: 100%;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .page {
+      max-width: 44rem;
+      margin: 0 auto;
+      padding: 0 1rem 1.5rem;
+    }
+    a {
+      color: var(--accent-ink);
+      text-underline-offset: 2px;
+    }
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    svg {
+      display: block;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      gap: 0.625rem;
+      height: 3.5rem;
+    }
+    .logo {
+      display: grid;
+      place-items: center;
+      width: 2rem;
+      height: 2rem;
+      border-radius: var(--r-ctl);
+      background: var(--accent);
+      color: var(--on-accent);
+    }
+    h1 {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 600;
+    }
+    .version {
+      padding: 0 0.5rem;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--surface);
+      color: var(--muted);
+      font: 500 0.75rem/1.25rem var(--mono);
+    }
+    #theme {
+      display: grid;
+      place-items: center;
+      width: 2.75rem;
+      height: 2.75rem;
+      margin: 0 -0.5rem 0 auto;
+      border: 0;
+      border-radius: var(--r-ctl);
+      background: none;
+      color: var(--accent-ink);
+      cursor: pointer;
+    }
+    #theme:hover {
+      background: var(--raised);
+    }
+    /* The sun goes back to light, the moon goes to dark. */
+    :root[data-theme="dark"] .moon,
+    :root:not([data-theme="dark"]) .sun {
+      display: none;
+    }
+
+    .card {
+      margin-top: 1rem;
+      padding: 1.25rem;
+      border: 1px solid var(--edge);
+      border-radius: var(--r-card);
+      background: var(--surface);
+      box-shadow: var(--sh-card);
+    }
+    h2 {
+      margin: 0;
+      font-size: 1.0625rem;
+      font-weight: 600;
+    }
+    p {
+      margin: 0.5rem 0 0;
+    }
+    .muted {
+      color: var(--muted);
+      font-size: 0.875rem;
+    }
+
+    /* Until ESP Web Tools loads, its slots would all show at once. Keep the
+       button's room so nothing jumps when it comes. */
+    esp-web-install-button {
+      display: block;
+      min-height: 2.75rem;
+      margin: 1.25rem 0 1rem;
+    }
+    esp-web-install-button:not(:defined) > * {
+      display: none;
+    }
+    .install {
+      min-width: 12rem;
+      min-height: 2.75rem;
+      padding: 0 1.5rem;
+      border: 0;
+      border-radius: var(--r-ctl);
+      background: var(--accent);
+      color: var(--on-accent);
+      font: 700 1rem/1 var(--sans);
+      cursor: pointer;
+    }
+    .install:hover {
+      filter: brightness(1.08);
+    }
+    .install:active {
+      opacity: 0.7;
+    }
+    .notice {
+      margin: 0;
+      padding: 0.75rem 1rem;
+      border-radius: var(--r-ctl);
+      background: var(--accent-soft);
+      font-weight: 500;
+    }
+
+    .steps {
+      display: grid;
+      gap: 0.75rem;
+      margin: 1rem 0 0;
+      padding: 0;
+      list-style: none;
+      counter-reset: step;
+    }
+    .steps li {
+      display: grid;
+      grid-template-columns: 1.75rem 1fr;
+      gap: 0.75rem;
+      counter-increment: step;
+    }
+    .steps li::before {
+      content: counter(step);
+      display: grid;
+      place-items: center;
+      width: 1.75rem;
+      height: 1.75rem;
+      /* Centred on the first line of the step */
+      margin-top: -0.125rem;
+      border-radius: 50%;
+      background: var(--accent-soft);
+      color: var(--accent-ink);
+      font-size: 0.875rem;
+      font-weight: 700;
+    }
+    .steps + p {
+      margin-top: 1rem;
+    }
+
+    table {
+      width: 100%;
+      margin-top: 0.75rem;
+      border-collapse: collapse;
+    }
+    th {
+      padding: 0 1rem 0.5rem 0;
+      color: var(--muted);
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-align: left;
+      text-transform: var(--tt-label);
+      letter-spacing: var(--ls-label);
+    }
+    td {
+      padding: 0.625rem 1rem 0.625rem 0;
+      border-top: 1px solid var(--line);
+      vertical-align: top;
+    }
+    th:last-child,
+    td:last-child {
+      padding-right: 0;
+    }
+    td:first-child {
+      width: 38%;
+      font-weight: 500;
+    }
+    td:last-child {
+      color: var(--muted);
+    }
+    table + p {
+      margin-top: 1rem;
+    }
+
+    footer {
+      padding: 1.5rem 0 0;
+      text-align: center;
+    }
+
+    /* On a phone each board is one block: the name, then its note under it. */
+    @media (max-width: 30rem) {
+      .install {
+        width: 100%;
+      }
+      thead {
+        display: none;
+      }
+      tbody,
+      tr,
+      td {
+        display: block;
+      }
+      tr {
+        padding: 0.625rem 0;
+        border-top: 1px solid var(--line);
+      }
+      td,
+      td:first-child {
+        width: auto;
+        padding: 0;
+        border: 0;
+      }
+      td:last-child {
+        margin-top: 0.125rem;
+        font-size: 0.875rem;
+      }
+      td.none {
+        display: none;
+      }
+    }
+    @media (min-width: 40rem) {
+      .card {
+        padding: 1.5rem 1.75rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header>
+      <span class="logo" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+      </span>
+      <h1>GPS LED clock</h1>
+      <span class="version">@VERSION@</span>
+      <button id="theme" type="button" aria-label="Dark theme">
+        <svg class="moon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg>
+        <svg class="sun" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+      </button>
+    </header>
+
+    <main>
+      <section class="card">
+        <h2>Install on your board</h2>
+        <p>Plug the board into this computer with a USB data cable, then press Install. The page finds the chip and writes the right firmware.</p>
+        <esp-web-install-button manifest="manifest.json">
+          <button slot="activate" class="install" type="button">Install</button>
+          <p slot="unsupported" class="notice">This browser cannot reach USB ports. Open this page in Chrome or Edge on a computer.</p>
+          <p slot="not-allowed" class="notice">Open this page over https.</p>
+        </esp-web-install-button>
+        <p class="muted">Use Chrome or Edge on a computer. iPhones cannot do this.</p>
+        <p class="muted">Installing again over this firmware keeps the saved settings. When the page asks, do not erase the board.</p>
+      </section>
+
+      <section class="card">
+        <h2>After the install</h2>
+        <ol class="steps" role="list">
+          <li>Press Next, then Connect to Wi-Fi. Pick the network and type its password.</li>
+          <li>The clock joins and scrolls its address and its web PIN.</li>
+          <li>Open that address on your phone and type the PIN.</li>
+        </ol>
+        <p class="muted">No Wi-Fi setup on the page? The clock also opens its own setup hotspot. The <a href="https://github.com/zeevy/gps-led-clock#readme">README</a> explains it.</p>
+      </section>
+
+      <section class="card">
+        <h2>Boards</h2>
+        <table>
+          <thead>
+            <tr><th scope="col">Board</th><th scope="col">Note</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>ESP32 DevKit V1</td><td class="none">-</td></tr>
+            <tr><td>Lolin S2 mini</td><td>After the install, unplug it and plug it in again, then press Install once more to set up the Wi-Fi.</td></tr>
+            <tr><td>ESP32-S3 DevKitC-1</td><td>Use the USB port marked UART or COM.</td></tr>
+            <tr><td>ESP32-S3 super mini and zero</td><td>The one USB port.</td></tr>
+            <tr><td>ESP32-C3 super mini</td><td>If it does not connect, hold BOOT while you plug it in.</td></tr>
+            <tr><td>ESP32-C6 DevKitC-1</td><td>Use the USB port marked UART.</td></tr>
+            <tr><td>Wemos D1 mini</td><td class="none">-</td></tr>
+          </tbody>
+        </table>
+        <p class="muted">Arduino Nano: flash the .hex file from the <a href="https://github.com/zeevy/gps-led-clock/releases/latest">release page</a>. The <a href="https://github.com/zeevy/gps-led-clock#readme">README</a> has the wiring for every board.</p>
+      </section>
+    </main>
+
+    <footer class="muted">
+      <a href="https://github.com/zeevy/gps-led-clock">Source on GitHub</a>
+    </footer>
+  </div>
+</body>
+</html>

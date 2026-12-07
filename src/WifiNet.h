@@ -92,8 +92,14 @@ void netZoneChanged();
 /** @brief Power saving turned on or off in the web UI. On keeps the radio on for 10 minutes first. */
 void netPowerSaving(bool on, uint32_t nowMs);
 
-/** @brief The web UI saved a new network: it is tried once the reply is out */
-void netLoginChanged();
+/**
+ * @brief The web UI or the install page saved a new network: it is tried once the reply is out
+ * @param showPin the scroll after the join also shows the web PIN
+ */
+void netLoginChanged(bool showPin);
+
+/** @brief A new network is saved but not tried yet. Until then the board can still be on the old one. */
+bool netLoginPending();
 
 /** @brief The Wi-Fi part of the state: wifi, rssi, ip and host. ip points to a buffer here. */
 void netFillState(StateView* view);
