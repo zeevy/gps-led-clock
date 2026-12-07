@@ -11,7 +11,9 @@
  *
  * The button goes from its pin to GND and uses the internal pull-up. The
  * buzzer is a passive buzzer from 5 V to an NPN transistor, with 1k from the
- * pin to the base, so no pin carries the buzzer current.
+ * pin to the base, so no pin carries the buzzer current. The light sensor
+ * (LDR, only in BRIGHTNESS_LDR mode) goes from the board's supply (5 V on the
+ * Nano, 3.3 V on the others) to PIN_LDR, with 10k from PIN_LDR to GND.
  *
  * @license MIT
  */
@@ -30,9 +32,9 @@
 
 // Bytes of EEPROM the clock uses: the time format at address 0, the 4 byte
 // power cycle count at address 1, the done day of up to 4 alarms from
-// address 16 and the cleared day of up to 8 reminders from address 24
-// (see main.cpp).
-#define STORAGE_SIZE 40
+// address 16, the cleared day of up to 8 reminders from address 24 and the
+// position (2 floats) from address 40 (see main.cpp).
+#define STORAGE_SIZE 48
 
 // Every core block defines the same calls:
 //   gpsSerial()     the GPS port (a Stream)
@@ -43,6 +45,8 @@
 //   seedRandom()    seeds random() where the core needs it
 //   buzzerBegin()   sets up the buzzer pin, quiet
 //   buzzerTone(hz)  plays a tone until the next call; 0 is quiet
+//   ldrBegin()      sets up the light sensor pin
+//   ldrRead()       the light sensor reading, 0 to 1023
 
 #if defined(ARDUINO_ARCH_AVR)
 
@@ -72,6 +76,10 @@ static_assert(GPS_BAUD == 9600 || GPS_BAUD == 19200 || GPS_BAUD == 31250 || GPS_
 
 #ifndef PIN_BUZZER
 #define PIN_BUZZER 3
+#endif
+
+#ifndef PIN_LDR
+#define PIN_LDR A1         // not A0: seedRandom() reads its noise
 #endif
 
 // The buzzer tone comes from Timer2 in hardware, with no interrupt, so nothing
@@ -127,6 +135,12 @@ inline void buzzerTone(uint16_t hz) {
   TCCR2B = _BV(CS22);  // clock / 64
 }
 
+inline void ldrBegin() {}
+
+inline uint16_t ldrRead() {
+  return analogRead(PIN_LDR);
+}
+
 #elif defined(ARDUINO_ARCH_ESP8266)
 
 // Wemos D1 mini (ESP8266). The matrix is on hardware SPI:
@@ -151,6 +165,10 @@ inline void buzzerTone(uint16_t hz) {
 
 #ifndef PIN_BUZZER
 #define PIN_BUZZER 5       // D1
+#endif
+
+#ifndef PIN_LDR
+#define PIN_LDR A0         // the only analog pin. The D1 mini scales 3.3 V on it to 0 to 1023
 #endif
 
 inline SoftwareSerial& gpsSerial() {
@@ -189,11 +207,17 @@ inline void buzzerTone(uint16_t hz) {
   else tone(PIN_BUZZER, hz);
 }
 
+inline void ldrBegin() {}
+
+inline uint16_t ldrRead() {
+  return analogRead(PIN_LDR);
+}
+
 #elif defined(ARDUINO_ARCH_ESP32)
 
 // ESP32 family (classic, S2, S3, C3, C6). The matrix uses the board's
-// default SPI pins; each env in platformio.ini sets PIN_GPS_RX, PIN_BUTTON
-// and PIN_BUZZER, because one core block cannot tell the boards apart.
+// default SPI pins; each env in platformio.ini sets PIN_GPS_RX, PIN_BUTTON,
+// PIN_BUZZER and PIN_LDR, because one core block cannot tell the boards apart.
 
 #include <EEPROM.h>
 
@@ -205,8 +229,8 @@ inline void buzzerTone(uint16_t hz) {
 #error "Set PIN_GPS_RX for this board in platformio.ini, for example -D PIN_GPS_RX=16"
 #endif
 
-#if !defined(PIN_BUTTON) || !defined(PIN_BUZZER)
-#error "Set PIN_BUTTON and PIN_BUZZER for this board in platformio.ini, for example -D PIN_BUTTON=27 -D PIN_BUZZER=25"
+#if !defined(PIN_BUTTON) || !defined(PIN_BUZZER) || !defined(PIN_LDR)
+#error "Set PIN_BUTTON, PIN_BUZZER and PIN_LDR for this board in platformio.ini, for example -D PIN_BUTTON=27 -D PIN_BUZZER=25 -D PIN_LDR=34"
 #endif
 
 inline HardwareSerial& gpsSerial() {
@@ -245,6 +269,15 @@ inline void buzzerBegin() {
 // ledcWriteTone() with 0 sets the duty to 0, so the pin stays low.
 inline void buzzerTone(uint16_t hz) {
   ledcWriteTone(PIN_BUZZER, hz);
+}
+
+// 10 bits like the other boards. PIN_LDR is an ADC1 pin: ADC2 does not work with Wi-Fi on.
+inline void ldrBegin() {
+  analogReadResolution(10);
+}
+
+inline uint16_t ldrRead() {
+  return analogRead(PIN_LDR);
 }
 
 #else
