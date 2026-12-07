@@ -23,12 +23,16 @@
  * - Reminders from config.h: a beep and a scroll at their time. Then they scroll with
  *   the date until a short press clears them or the day ends.
  * - An hourly chime, off by default.
- * - 12 or 24 hour format: cut the power during the start up animation 5 times in a
- *   row, and the next start switches the format.
+ * - 12 or 24 hour format. Nano: cut the power during the start up animation 5 times in
+ *   a row, and the next start switches the format. Wi-Fi boards: the setup page.
+ * - Wi-Fi boards (ESP32, D1 mini): a setup hotspot to pick the Wi-Fi, the time from the
+ *   internet (NTP) while the GPS gives none, and a time zone rule with daylight saving.
+ *   A 5 second hold scrolls the address, a 10 second hold opens the hotspot. The Wi-Fi
+ *   code is in WifiNet.cpp.
  *
  * Settings are in config.h, pins in board.h, and the logic that needs no hardware
  * (date maths, moon, sun, light sensor, text, alarms, reminders, button, sounds, the rule
- * table) in lib/ClockLogic.
+ * table, Wi-Fi rules, saved settings, time zones) in lib/ClockLogic.
  * setup() and loop() are at the end of this file.
  *
  * @author zeevy
@@ -50,9 +54,13 @@
 #include <Sun.h>
 #include <LightSensor.h>
 #include <FlashTables.h>
+#include <Settings.h>
+#include <TimeZone.h>
+#include <WifiJoin.h>
 
 #include "config.h"
 #include "board.h"
+#include "WifiNet.h"
 
 // ============================================================================
 // FIXED VALUES (the settings are in config.h)
@@ -73,11 +81,22 @@ const int HOUR_ONES_X = 7;
 const int MINUTE_TENS_X = 18;
 const int MINUTE_ONES_X = 25;
 
-// Time zone offset in seconds
-const long UTC_OFFSET_SECONDS = (TIMEZONE_OFFSET_HOURS * 60L + TIMEZONE_OFFSET_MINUTES) * 60L;
-
 // EEPROM layout (board.h STORAGE_SIZE must cover it)
 const int EEPROM_TIME_FORMAT_ADDR = 0;    // 1 byte: 1 = 24 hour, anything else = 12 hour
+#if HAS_WIFI
+// The Wi-Fi boards keep everything else in one settings struct (lib/ClockLogic/Settings.h).
+// They have no start counter: the setup page switches 12/24 hour.
+const int EEPROM_SETTINGS_ADDR = 16;
+static_assert(EEPROM_SETTINGS_ADDR + sizeof(Settings) <= STORAGE_SIZE, "board.h: STORAGE_SIZE is too small");
+const uint8_t MAX_ALARMS = SETTINGS_MAX_ALARMS;
+static_assert(MAX_REMINDERS == SETTINGS_MAX_REMINDERS, "Settings.h: make room for every reminder");
+const unsigned long SETTINGS_SAVE_DELAY_MS = 3000;  // a change is saved this long after the last one, so a burst of changes writes the flash once
+const unsigned long GPS_TIME_FRESH_MS = 60000;      // the GPS gave the time this recently: NTP is not needed
+// NTP comes every NTP_WAKE_EVERY_MS: its time holds that much longer, so one failed try
+// does not lose the time
+const unsigned long NTP_HOLDOVER_MS = CLOCK_HOLDOVER_MS + NTP_WAKE_EVERY_MS;
+#else
+const long UTC_OFFSET_SECONDS = (TIMEZONE_OFFSET_HOURS * 60L + TIMEZONE_OFFSET_MINUTES) * 60L;
 const int EEPROM_POWER_CYCLE_ADDR = 1;    // 4 bytes: starts in a row that were cut short
 const uint32_t POWER_CYCLE_THRESHOLD = 5; // After this many cut short starts, the next start switches 12/24 hour
 const int EEPROM_ALARM_DONE_ADDR = 16;    // 2 bytes per alarm: the local day it was last stopped
@@ -85,6 +104,7 @@ const uint8_t MAX_ALARMS = 4;
 const int EEPROM_REMINDER_CLEARED_ADDR = EEPROM_ALARM_DONE_ADDR + 2 * MAX_ALARMS;  // 2 bytes per reminder: the local day it was last cleared
 const int EEPROM_POSITION_ADDR = EEPROM_REMINDER_CLEARED_ADDR + 2 * MAX_REMINDERS;  // 8 bytes: the latitude and longitude, 2 floats (see Position)
 static_assert(EEPROM_POSITION_ADDR + 8 <= STORAGE_SIZE, "board.h: STORAGE_SIZE is too small");
+#endif
 
 // The sun code is left out when nothing uses it
 #define USE_SUN (ENABLE_SUN_TIMES || BRIGHTNESS_MODE == BRIGHTNESS_SUN)
@@ -97,7 +117,7 @@ const uint8_t ALARM_COUNT = sizeof(ALARMS) / sizeof(ALARMS[0]);
 const AlarmSetting* const ALARMS = nullptr;
 const uint8_t ALARM_COUNT = 0;
 #endif
-static_assert(ALARM_COUNT <= MAX_ALARMS, "config.h: ALARM_LIST has room for 4 alarms");
+static_assert(ALARM_COUNT <= MAX_ALARMS, "config.h: ALARM_LIST has room for 4 alarms, 8 on the Wi-Fi boards");
 
 // Reminders from config.h, kept in flash
 #ifdef REMINDER_LIST
@@ -165,6 +185,16 @@ uint8_t lightLevel = LED_BRIGHTNESS_LOW;  // The brightness from the light senso
 // stops when it changes.
 uint8_t scrollBreaks = 0;
 
+#if HAS_WIFI
+Settings settings;                 // everything the Wi-Fi boards save, except the time format
+bool settingsDirty = false;        // a change waits for SETTINGS_SAVE_DELAY_MS
+uint32_t settingsChangedMs = 0;
+bool formatScrollDue = false;      // the setup page changed 12/24 hour: loop() scrolls the new format
+bool gpsTimeFresh = false;         // the GPS set the clock in the last GPS_TIME_FRESH_MS
+uint32_t lastGpsTimeMs = 0;        // when the GPS last set the clock
+bool ntpTimeSeen = false;          // NTP set the clock at least once, for the serial monitor
+#endif
+
 // ============================================================================
 // GPS
 // ============================================================================
@@ -217,10 +247,37 @@ void syncClockFromGps() {
   if (testTime || !gps.date.isUpdated()) return;
   uint16_t year = gps.date.year();  // reading it clears isUpdated()
   if (!gps.date.isValid() || !gps.time.isValid() || year < MIN_VALID_GPS_YEAR) return;
-  ownClock.set(secondsSince2000(year, gps.date.month(), gps.date.day(),
-                                gps.time.hour(), gps.time.minute(), gps.time.second()),
-               millis(), CLOCK_HOLDOVER_MS);
+  uint32_t seconds = secondsSince2000(year, gps.date.month(), gps.date.day(),
+                                      gps.time.hour(), gps.time.minute(), gps.time.second());
+  ownClock.set(seconds, millis(), CLOCK_HOLDOVER_MS);
+  #if HAS_WIFI
+  gpsTimeFresh = true;
+  lastGpsTimeMs = millis();
+  netGpsTime(seconds, lastGpsTimeMs);
+  #endif
 }
+
+#if HAS_WIFI
+/**
+ * True while the GPS gives the time. Then NTP is stopped. The flag clears once the time
+ * is old, so the millis() wrap after 49.7 days cannot make an old time look new.
+ */
+bool gpsHasTime() {
+  if (gpsTimeFresh && millis() - lastGpsTimeMs >= GPS_TIME_FRESH_MS) gpsTimeFresh = false;
+  return gpsTimeFresh;
+}
+
+/**
+ * Sets the own clock from NTP, while the GPS gives no time. NTP runs every 30
+ * minutes, so the clock stays valid for as long as the network works.
+ */
+void syncClockFromNtp() {
+  uint32_t seconds, secondStartMs;
+  if (!netTakeNtpTime(&seconds, &secondStartMs) || testTime || gpsHasTime()) return;
+  ownClock.set(seconds, secondStartMs, NTP_HOLDOVER_MS);
+  ntpTimeSeen = true;
+}
+#endif
 
 /**
  * True if sentences with a good checksum arrived in the last GPS_NO_DATA_TIMEOUT_MS.
@@ -254,6 +311,8 @@ int countSatsInView() {
  * bad keeps going up: the GPS sends at another baud rate than GPS_BAUD.
  * sats is the satellites used for a position fix. Indoors it is often 0, and that is fine.
  * In BRIGHTNESS_LDR mode the line ends with the light sensor reading, for LDR_DARK and LDR_BRIGHT.
+ * On the Wi-Fi boards it also shows the Wi-Fi state and where the time comes from: gps, ntp,
+ * test or none.
  */
 void printGpsStatus() {
   Serial.print(F("GPS chars="));
@@ -267,6 +326,12 @@ void printGpsStatus() {
   #if BRIGHTNESS_MODE == BRIGHTNESS_LDR
   Serial.print(F(" ldr="));
   Serial.print(ldrRead());
+  #endif
+  #if HAS_WIFI
+  Serial.print(F(" wifi="));
+  Serial.print(netStateName());
+  Serial.print(F(" time="));
+  Serial.print(testTime ? F("test") : gpsHasTime() ? F("gps") : ntpTimeSeen && timeValid ? F("ntp") : F("none"));
   #endif
   Serial.println();
 }
@@ -360,16 +425,82 @@ void scrollWaitingForTime() {
 // TIME
 // ============================================================================
 
+/** Local time minus UTC, in seconds, at a moment in UTC. The Wi-Fi boards use the zone rule. */
+long utcOffsetSeconds(uint32_t utc) {
+  #if HAS_WIFI
+  return zoneOffsetSeconds(utc);
+  #else
+  (void)utc;
+  return UTC_OFFSET_SECONDS;
+  #endif
+}
+
+/** UTC from a local time, for the test commands. */
+uint32_t utcFromLocal(uint32_t local) {
+  #if HAS_WIFI
+  // The offset at about that moment, then again at the moment it gives
+  return local - zoneOffsetSeconds(local - zoneOffsetSeconds(local));
+  #else
+  return local - UTC_OFFSET_SECONDS;
+  #endif
+}
+
 /** Local time in seconds from 2000-01-01, from the own clock. */
 uint32_t localSecondsNow() {
-  return ownClock.seconds() + UTC_OFFSET_SECONDS;
+  return ownClock.seconds() + utcOffsetSeconds(ownClock.seconds());
 }
 
 /** Turns the own clock (UTC) into utcSeconds and localTime. */
 void updateLocalTime() {
   utcSeconds = ownClock.seconds();
-  localTime = dateTimeFromSeconds(utcSeconds + UTC_OFFSET_SECONDS);
+  localTime = dateTimeFromSeconds(utcSeconds + utcOffsetSeconds(utcSeconds));
 }
+
+// ============================================================================
+// SETTINGS (Wi-Fi boards)
+// ============================================================================
+
+#if HAS_WIFI
+/** Reads the settings struct. Blank or old bytes give the defaults. */
+void loadSettings() {
+  uint8_t bytes[STORAGE_SIZE - EEPROM_SETTINGS_ADDR];
+  for (size_t i = 0; i < sizeof(bytes); i++) bytes[i] = EEPROM.read(EEPROM_SETTINGS_ADDR + i);
+  settingsFromBytes(bytes, sizeof(bytes), &settings);
+}
+
+/**
+ * Writes the settings. EEPROM.write() marks a byte as changed only when it differs,
+ * and the commit writes the flash only when one did. (EEPROM.put() on the ESP32 marks
+ * every byte as changed.)
+ */
+void saveSettings() {
+  settingsDirty = false;
+  settingsStamp(&settings);
+  const uint8_t* bytes = reinterpret_cast<const uint8_t*>(&settings);
+  for (size_t i = 0; i < sizeof(Settings); i++) EEPROM.write(EEPROM_SETTINGS_ADDR + i, bytes[i]);
+  storageCommit();
+}
+
+/** Saves SETTINGS_SAVE_DELAY_MS after the last change. */
+void settingsChanged() {
+  settingsDirty = true;
+  settingsChangedMs = millis();
+}
+
+bool timeFormatIs24Hour() {
+  return is24Hour;
+}
+
+/** The setup page saved a network and the time format. */
+void setupSaved(bool format24) {
+  if (format24 != is24Hour) {
+    is24Hour = format24;
+    EEPROM.write(EEPROM_TIME_FORMAT_ADDR, is24Hour ? 1 : 0);
+    formatScrollDue = true;
+  }
+  settingsChanged();
+}
+#endif
 
 // ============================================================================
 // POSITION, SUN AND BRIGHTNESS
@@ -378,7 +509,11 @@ void updateLocalTime() {
 #if USE_SUN
 /** Reads the saved position. A blank EEPROM reads as NAN, which means no position yet. */
 void loadPosition() {
+  #if HAS_WIFI
+  saved = { settings.latitude, settings.longitude };
+  #else
   EEPROM.get(EEPROM_POSITION_ADDR, saved);
+  #endif
 }
 
 /**
@@ -395,8 +530,14 @@ void updatePosition() {
       !movedOver1Km(saved.latitude, saved.longitude, latitude, longitude)) return;
 
   saved = { latitude, longitude };
+  #if HAS_WIFI
+  settings.latitude = latitude;
+  settings.longitude = longitude;
+  settingsChanged();
+  #else
   EEPROM.put(EEPROM_POSITION_ADDR, saved);
   storageCommit();
+  #endif
   sunDay = NO_DAY;  // the sun times change with the place
   debugLine(F("POSITION SAVED"));
 }
@@ -406,7 +547,13 @@ const SunTimes* todaysSun() {
   if (!validPosition(saved.latitude, saved.longitude)) return nullptr;
   uint16_t today = localSecondsNow() / 86400UL;
   if (today != sunDay) {
-    sunToday = sunTimes(today, saved.latitude, saved.longitude, UTC_OFFSET_SECONDS / 60);
+    #if HAS_WIFI
+    // The offset at noon, so a daylight saving change in the night does not move the day's times
+    long offset = zoneOffsetSeconds(utcFromLocal(today * 86400UL + 43200UL));
+    #else
+    long offset = UTC_OFFSET_SECONDS;
+    #endif
+    sunToday = sunTimes(today, saved.latitude, saved.longitude, offset / 60);
     sunDay = today;
   }
   return &sunToday;
@@ -673,17 +820,30 @@ void debugLine(const __FlashStringHelper* text) {
  * restart does not ring or show them again. A blank EEPROM reads NO_DAY.
  */
 void loadEventDays() {
+  #if HAS_WIFI
+  for (uint8_t i = 0; i < ALARM_COUNT; i++) alarmStates[i].doneDay = settings.alarmDoneDays[i];
+  for (uint8_t i = 0; i < REMINDER_COUNT; i++) reminderClearedDays[i] = settings.reminderClearedDays[i];
+  #else
   for (uint8_t i = 0; i < ALARM_COUNT; i++) {
     EEPROM.get(EEPROM_ALARM_DONE_ADDR + 2 * i, alarmStates[i].doneDay);
   }
   for (uint8_t i = 0; i < REMINDER_COUNT; i++) {
     EEPROM.get(EEPROM_REMINDER_CLEARED_ADDR + 2 * i, reminderClearedDays[i]);
   }
+  #endif
 }
 
-/** Saves the days of loadEventDays(). Called only when one changed. */
+/**
+ * Saves the days of loadEventDays(). Called only when one changed. Saved at once, so
+ * a power cut right after does not ring or show it again.
+ */
 void saveEventDays() {
   if (testTime) return;  // a stop or clear under a test time must not hide the real one on that day
+  #if HAS_WIFI
+  for (uint8_t i = 0; i < ALARM_COUNT; i++) settings.alarmDoneDays[i] = alarmStates[i].doneDay;
+  for (uint8_t i = 0; i < REMINDER_COUNT; i++) settings.reminderClearedDays[i] = reminderClearedDays[i];
+  saveSettings();
+  #else
   for (uint8_t i = 0; i < ALARM_COUNT; i++) {
     EEPROM.put(EEPROM_ALARM_DONE_ADDR + 2 * i, alarmStates[i].doneDay);
   }
@@ -691,6 +851,7 @@ void saveEventDays() {
     EEPROM.put(EEPROM_REMINDER_CLEARED_ADDR + 2 * i, reminderClearedDays[i]);
   }
   storageCommit();
+  #endif
 }
 
 /** Scrolls when a snoozed alarm rings again, for example "SNOOZE 06:39". */
@@ -722,6 +883,9 @@ bool runClockCommand(const char* line) {
   if (command.type == 'g') {
     testTime = false;
     ownClock.clear();  // the next GPS sentence sets it
+    #if HAS_WIFI
+    netSyncNow();      // or NTP, without GPS time
+    #endif
     loadEventDays();
     debugLine(F("BACK TO GPS TIME"));
     return true;
@@ -736,7 +900,7 @@ bool runClockCommand(const char* line) {
     local = secondsSince2000(command.year, command.month, command.day, 0, 0, 0) + secondOfDay;
   }
   testTime = true;
-  ownClock.set(local - UTC_OFFSET_SECONDS, millis(), 0);  // no time limit
+  ownClock.set(utcFromLocal(local), millis(), 0);  // no time limit
   events.timeJumped();  // alarms passed by the jump do not ring, as after a start
   debugLine(F("TEST TIME SET"));
   return true;
@@ -775,6 +939,11 @@ void serviceEvents() {
   uint32_t now = millis();
 
   syncClockFromGps();
+  #if HAS_WIFI
+  netUpdate(now, gpsHasTime());
+  syncClockFromNtp();
+  if (settingsDirty && now - settingsChangedMs >= SETTINGS_SAVE_DELAY_MS) saveSettings();
+  #endif
   timeValid = ownClock.update(now);
   #if USE_SUN
   updatePosition();
@@ -818,6 +987,7 @@ void serviceEvents() {
   state.reminderDue = reminderDue;
   state.remindersToday = REMINDER_COUNT > 0 && reminders.showing() != 0;
   state.chimeDue = happened & EVENT_CHIME;
+  state.hasWifi = HAS_WIFI;
   RuleResult rules = rulesFor(state, press);
 
   if (rules.holdSound != SOUND_NONE) {
@@ -846,6 +1016,16 @@ void serviceEvents() {
     case ACTION_SCROLL_INFO:
       pendingAction = rules.action;
       break;
+    #if HAS_WIFI
+    case ACTION_SHOW_ADDRESS:
+      netWake(now);
+      pendingAction = rules.action;
+      break;
+    case ACTION_OPEN_HOTSPOT:
+      netOpenHotspot(now);
+      debugLine(F("HOTSPOT ASKED"));
+      break;
+    #endif
     default:
       break;
   }
@@ -862,9 +1042,10 @@ void serviceEvents() {
 }
 
 // ============================================================================
-// 12 / 24 HOUR SWITCH
+// 12 / 24 HOUR SWITCH (Nano; the Wi-Fi boards use the setup page)
 // ============================================================================
 
+#if !HAS_WIFI
 /** Switches between 12 and 24 hour format, saves it in EEPROM and scrolls the new format. */
 void toggleTimeFormat() {
   is24Hour = !is24Hour;
@@ -894,6 +1075,36 @@ void checkPowerCycles() {
     storageCommit();
   }
 }
+#endif
+
+#if HAS_WIFI
+/**
+ * Scrolls the Wi-Fi texts: the hotspot name and password when it opens, the address
+ * after joining, the answer to the 5 second hold, and the new time format from the
+ * setup page. They wait while an alarm rings.
+ * @return true when something scrolled
+ */
+bool scrollWifiTexts(PressAction action) {
+  if (events.ringing()) return false;
+  bool scrolled = false;
+  char text[72];
+  if (action == ACTION_SHOW_ADDRESS) {
+    netStatusText(text, sizeof(text));
+    scrollText(text);
+    scrolled = true;
+  }
+  if (netTakeScroll(text, sizeof(text))) {
+    scrollText(text);
+    scrolled = true;
+  }
+  if (formatScrollDue) {
+    formatScrollDue = false;
+    scrollText(is24Hour ? F("24H FORMAT") : F("12H FORMAT"));
+    scrolled = true;
+  }
+  return scrolled;
+}
+#endif
 
 // ============================================================================
 // SETUP AND LOOP
@@ -908,6 +1119,10 @@ void setup() {
   pinMode(PIN_BUTTON, INPUT_PULLUP);
   buzzerBegin();
   ldrBegin();
+  #if HAS_WIFI
+  if (ENABLE_POWER_SAVING) cpuSlow();
+  loadSettings();
+  #endif
   loadEventDays();
   #if USE_SUN
   loadPosition();
@@ -922,7 +1137,11 @@ void setup() {
   }
 
   is24Hour = EEPROM.read(EEPROM_TIME_FORMAT_ADDR) == 1;
+  #if HAS_WIFI
+  netBegin(&settings, timeFormatIs24Hour, setupSaved);
+  #else
   checkPowerCycles();
+  #endif
 
   // Start up animation: random pixels light up. It also gives time to cut the power
   // again for the 12/24 hour switch.
@@ -934,8 +1153,10 @@ void setup() {
   }
 
   scrollText(F(WELCOME_MESSAGE));
+  #if !HAS_WIFI
   EEPROM.put(EEPROM_POWER_CYCLE_ADDR, (uint32_t)0);  // this start was not cut short
   storageCommit();
+  #endif
 }
 
 void loop() {
@@ -953,6 +1174,10 @@ void loop() {
   // A press while the clock has no time is dropped: there is no date to show
   PressAction action = pendingAction;
   pendingAction = ACTION_NONE;
+
+  #if HAS_WIFI
+  bool wifiScrolled = scrollWifiTexts(action);
+  #endif
 
   if (timeValid) {
     // A reminder at its time beeps and scrolls. It waits while an alarm rings.
@@ -980,6 +1205,15 @@ void loop() {
   } else if (gpsSendingData()) {
     // The GPS works but has no time yet
     scrollWaitingForTime();
+  #if HAS_WIFI
+  } else if (netHotspotOpen()) {
+    // No time and the hotspot is open: how to set the clock up helps most
+    if (!wifiScrolled) {
+      char text[72];
+      netHotspotText(text, sizeof(text));
+      scrollText(text);
+    }
+  #endif
   } else {
     // The GPS sends nothing useful: wiring, power or baud rate problem
     scrollText(F(NO_GPS_DATA_MESSAGE));

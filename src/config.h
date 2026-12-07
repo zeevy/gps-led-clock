@@ -16,12 +16,24 @@
 // TIME ZONE
 // ============================================================================
 //
-// Your offset from UTC. West of UTC, make both values negative.
+// The Nano: your offset from UTC. West of UTC, make both values negative.
 // Examples: India +5:30 is 5, 30. New York -5:00 is -5, 0. Newfoundland -3:30 is -3, -30.
 // There is no daylight saving switch. Change the values by hand when it starts or ends.
 
 #define TIMEZONE_OFFSET_HOURS    5
 #define TIMEZONE_OFFSET_MINUTES  30
+
+// The Wi-Fi boards (ESP32, D1 mini): a time zone rule, which also switches daylight
+// saving on and off by itself. Find the rule for your city in the list at
+// https://github.com/nayarsystems/posix_tz_db/blob/master/zones.csv
+// Examples:
+//   India              "IST-5:30"
+//   Australia/Sydney   "AEST-10AEDT,M10.1.0,M4.1.0/3"
+//   Europe/London      "GMT0BST,M3.5.0/1,M10.5.0"
+//   America/New_York   "EST5EDT,M3.2.0,M11.1.0"
+// The sign is the other way round from the usual one: India, east of UTC, is -5:30.
+
+#define TIME_ZONE  "IST-5:30"
 
 // ============================================================================
 // BRIGHTNESS
@@ -84,7 +96,7 @@
 // ALARMS AND CHIME
 // ============================================================================
 //
-// Up to 4 alarms in local time: { hour, minute, days }. Days are EVERY_DAY,
+// Up to 4 alarms in local time (8 on the Wi-Fi boards): { hour, minute, days }. Days are EVERY_DAY,
 // MONDAY_TO_FRIDAY, WEEKEND, or days joined with |, for example MONDAY | THURSDAY.
 // Remove the // in front of ALARM_LIST to use them. The buzzer and the button
 // are in board.h.
@@ -125,6 +137,22 @@
 #define GPS_NO_DATA_TIMEOUT_MS   3000UL   // No good GPS sentence for this long means the GPS sends nothing
 #define SATS_IN_VIEW_MAX_AGE_MS  5000UL   // Satellite counts older than this are ignored
 #define MIN_VALID_GPS_YEAR       2024     // Earlier dates mean the GPS has no time yet (it sends empty fields, read as 2000)
+
+// ============================================================================
+// WI-FI (ESP32 and D1 mini)
+// ============================================================================
+//
+// The first start opens the setup hotspot gps-clock-setup-XXXX. The matrix scrolls its
+// name and password. Join it from a phone, pick your Wi-Fi on the page that opens and
+// save. With no GPS time, the clock then takes the time from the internet (NTP).
+
+#define NTP_SERVER_1  "pool.ntp.org"
+#define NTP_SERVER_2  "time.google.com"
+
+// Power saving keeps the Wi-Fi off. Without GPS time it comes on every 30 minutes to
+// get the time from the internet. A 5 or 10 second hold of the button turns it on for
+// 10 minutes. The ESP32 boards also run at 80 MHz.
+#define ENABLE_POWER_SAVING  false
 
 // ============================================================================
 // DEBUG
