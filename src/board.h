@@ -30,11 +30,13 @@
 #define GPS_BAUD 9600
 #endif
 
-// Bytes of EEPROM the clock uses: the time format at address 0, the 4 byte
-// power cycle count at address 1, the done day of up to 4 alarms from
-// address 16, the cleared day of up to 8 reminders from address 24 and the
-// position (2 floats) from address 40 (see main.cpp).
-#define STORAGE_SIZE 48
+// HAS_WIFI: 1 on the boards with Wi-Fi (ESP8266 and ESP32), 0 on the Nano.
+// STORAGE_SIZE: bytes of EEPROM the clock uses (see main.cpp).
+//   Nano: the time format at address 0, the 4 byte power cycle count at address 1,
+//   the done day of up to 4 alarms from address 16, the cleared day of up to 8
+//   reminders from address 24 and the position (2 floats) from address 40.
+//   Wi-Fi boards: the time format at address 0 and the settings struct from
+//   address 16 (lib/ClockLogic/Settings.h), with room to grow.
 
 // Every core block defines the same calls:
 //   gpsSerial()     the GPS port (a Stream)
@@ -47,6 +49,10 @@
 //   buzzerTone(hz)  plays a tone until the next call; 0 is quiet
 //   ldrBegin()      sets up the light sensor pin
 //   ldrRead()       the light sensor reading, 0 to 1023
+// The Wi-Fi boards also define:
+//   hardwareRandom()  a random number from the hardware, for the hotspot password.
+//                     Call it with the radio on, which feeds the random number generator.
+//   cpuSlow()         the CPU at 80 MHz, for power saving
 
 #if defined(ARDUINO_ARCH_AVR)
 
@@ -54,6 +60,9 @@
 // DIN = D11 (MOSI), CLK = D13 (SCK).
 
 #include <NeoSWSerial.h>
+
+#define HAS_WIFI 0
+#define STORAGE_SIZE 48
 
 static_assert(GPS_BAUD == 9600 || GPS_BAUD == 19200 || GPS_BAUD == 31250 || GPS_BAUD == 38400,
               "NeoSWSerial supports 9600, 19200, 31250 or 38400 baud only");
@@ -151,6 +160,9 @@ inline uint16_t ldrRead() {
 #include <EEPROM.h>
 #include <SoftwareSerial.h>
 
+#define HAS_WIFI 1
+#define STORAGE_SIZE 512
+
 #ifndef PIN_MATRIX_CS
 #define PIN_MATRIX_CS SS   // D8 / GPIO15
 #endif
@@ -176,8 +188,13 @@ inline SoftwareSerial& gpsSerial() {
   return port;
 }
 
+// Receive only, with the pin's pull-up on (the default), so a clock with no GPS module
+// reads a quiet line and not noise. The interrupt keeps the time of each level change
+// in a buffer of 4 bytes per change until readGps() turns them into characters: 2048
+// changes hold about 400 ms of GPS data at 9600 baud, longer than the Wi-Fi and web
+// work blocks the loop. Left at 0, its size would be 10 times the 512 characters: 20 KB.
 inline void gpsBegin() {
-  gpsSerial().begin(GPS_BAUD);
+  gpsSerial().begin(GPS_BAUD, SWSERIAL_8N1, PIN_GPS_RX, -1, false, 512, 2048);
 }
 
 inline void spiBegin() {
@@ -195,6 +212,12 @@ inline void storageCommit() {
 
 // random() uses the hardware random number generator until randomSeed() is called.
 inline void seedRandom() {}
+
+inline uint32_t hardwareRandom() {
+  return RANDOM_REG32;
+}
+
+inline void cpuSlow() {}  // the D1 mini runs at 80 MHz already
 
 inline void buzzerBegin() {
   pinMode(PIN_BUZZER, OUTPUT);
@@ -221,6 +244,9 @@ inline uint16_t ldrRead() {
 
 #include <EEPROM.h>
 
+#define HAS_WIFI 1
+#define STORAGE_SIZE 512
+
 #ifndef PIN_MATRIX_CS
 #define PIN_MATRIX_CS SS
 #endif
@@ -237,8 +263,13 @@ inline HardwareSerial& gpsSerial() {
   return Serial1;
 }
 
-// Receive only: TX -1 leaves the UART TX pin unassigned.
+// Receive only: TX -1 leaves the UART TX pin unassigned. The pull-up on the RX pin
+// gives a quiet line when no GPS module is plugged in. 1024 bytes hold about 1 second
+// of GPS data at 9600 baud, longer than the Wi-Fi and web work blocks the loop. Both
+// must be set before begin().
 inline void gpsBegin() {
+  Serial1.setRxBufferSize(1024);
+  Serial1.enableRxInternalPull(true);
   Serial1.begin(GPS_BAUD, SERIAL_8N1, PIN_GPS_RX, -1);
 }
 
@@ -258,6 +289,14 @@ inline void storageCommit() {
 
 // random() uses the hardware random number generator until randomSeed() is called.
 inline void seedRandom() {}
+
+inline uint32_t hardwareRandom() {
+  return esp_random();
+}
+
+inline void cpuSlow() {
+  setCpuFrequencyMhz(80);
+}
 
 // LEDC in hardware. On the S2 mini, C3 and C6 the buzzer pin is the board's
 // SPI MISO pin, which is free because spiBegin() passes -1 for MISO.

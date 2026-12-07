@@ -38,13 +38,13 @@ At its time a reminder beeps and scrolls, for example `PAY THE RENT`. After that
 
 ### Waiting for GPS time
 
-When the GPS stops sending the time, the clock keeps counting on its own for 1 hour, and the colon keeps blinking. While the GPS has no time after that, for example after a long power cut, the clock scrolls how many satellites it sees.
+When the GPS stops sending the time, the clock keeps counting on its own for 1 hour, and the colon keeps blinking. While the GPS has no time after that, for example after a long power cut, the clock scrolls how many satellites it sees. The Wi-Fi boards take the time from the internet meanwhile, see [Wi-Fi](#wi-fi-esp32-and-d1-mini).
 
 <img src="docs/images/scroll-waiting.svg" alt="Scroll: WAITING FOR GPS TIME  11 SATS SEEN" width="800">
 
 ### No GPS data
 
-When the GPS sends nothing, the clock scrolls `NO GPS DATA - CHECK WIRING` again and again.
+When the GPS sends nothing and the clock has no time, it scrolls `NO GPS DATA - CHECK WIRING` again and again. A Wi-Fi board with the time from the internet shows the clock instead, so it also works with no GPS module.
 
 <img src="docs/images/scroll-nodata.svg" alt="Scroll: NO GPS DATA - CHECK WIRING" width="800">
 
@@ -59,10 +59,11 @@ These are all the moon pictures the clock can draw. The phase is worked out from
 - Time from GPS, shifted to your time zone (IST by default).
 - Works indoors. The clock needs only the GPS time, not a position fix.
 - Keeps the time on its own for 1 hour when the GPS time stops.
-- Up to 4 alarms with weekdays, snooze and auto stop, with a buzzer and one button.
+- Wi-Fi on the ESP32 boards and the D1 mini: set up from a phone, time from the internet when the GPS has none, and daylight saving from a time zone rule. A power saving mode, off by default.
+- Up to 4 alarms with weekdays, snooze and auto stop, with a buzzer and one button. 8 on the Wi-Fi boards.
 - Up to 8 reminders: once, every day, on chosen weekdays, monthly or yearly, with a countdown like `12 DAYS TO CHRISTMAS`.
 - An hourly chime, off by default and quiet at night.
-- 12 or 24 hour format, switched by power cycling at start up.
+- 12 or 24 hour format, switched by power cycling at start up, or on the setup page on the Wi-Fi boards.
 - Dims at night, from sunset to sunrise or from 21:00 to 06:59. Or a light sensor sets the brightness.
 - Date, moon phase, sunrise and sunset, and satellite count every 2 minutes 30 seconds.
 - Clear screens when something is wrong: waiting for GPS time, or no GPS data at all.
@@ -190,13 +191,46 @@ To change it, wire GPS RX to D9 through the divider, then send the GPS its "set 
 - Real u-blox chips: use u-center, or the UBX `CFG-PRT` and `CFG-CFG` messages.
 - CASIC clones (they send `$GN` and `$BD` lines and times like `123519.000`): send `$PCAS01,1*1D` at the old speed, then `$PCAS00*01` at 9600 to save.
 
+## Wi-Fi (ESP32 and D1 mini)
+
+The Nano has no Wi-Fi. On the other boards:
+
+1. On the first start the clock opens its setup hotspot. The matrix scrolls its name and password, for example `WIFI SETUP gps-clock-setup-1A2B PASSWORD 04817265`, every minute.
+2. Join that hotspot from a phone with that password. The setup page opens by itself. If it does not, open `http://192.168.4.1` in the browser.
+3. Pick your Wi-Fi, type its password, pick 12 or 24 hour and tap Save.
+4. The clock joins your Wi-Fi and closes the hotspot. The matrix scrolls its address once, for example `WIFI OK 192.168.1.42`. On the network it is also `gps-clock-1a2b.local`.
+
+If the password was wrong, the hotspot opens again after about 20 seconds. The hotspot password is new after each restart.
+
+After a router restart the clock joins again by itself. Only when it cannot join for 3 minutes does the hotspot open, and then it tries your Wi-Fi every 5 minutes. While a phone is on the hotspot it waits, for up to 30 minutes.
+
+| Hold the button | What it does |
+|---|---|
+| 5 seconds (double beep) | Scrolls the name and the address, or the hotspot and its password |
+| 10 seconds | Opens the setup hotspot, to change the Wi-Fi or the time format |
+
+### Time from the internet
+
+While the GPS gives the time, the clock uses it and the internet time (NTP) is off. Without GPS time, for example with no GPS module or far from a window, the clock asks NTP every 30 minutes. The NTP time holds for 1 hour after the next try, so one failed try changes nothing. With the GPS plugged in again, it goes back to the GPS. The serial monitor shows where the time comes from, for example `wifi=online time=ntp`.
+
+The Wi-Fi boards use the `TIME_ZONE` rule in `src/config.h`, which also switches daylight saving on and off. The comments there have examples, and the [list of rules](https://github.com/nayarsystems/posix_tz_db/blob/master/zones.csv) has every city. India is `IST-5:30`, Sydney is `AEST-10AEDT,M10.1.0,M4.1.0/3`.
+
+A clock with no GPS module works too. The GPS pin has its pull-up on, so an empty pin reads as a quiet line.
+
+### Power saving
+
+Set `ENABLE_POWER_SAVING` to true to keep the Wi-Fi off. Without GPS time, the Wi-Fi comes on every 30 minutes to get the time, for at most 2 minutes. A 5 or 10 second hold turns it on for 10 minutes. The ESP32 boards also run at 80 MHz. Until a Wi-Fi is saved, the setup hotspot stays on.
+
 ## Settings
 
 The settings are in [`src/config.h`](src/config.h). The pins are in [`src/board.h`](src/board.h).
 
 | Setting | Default | What it does |
 |---|---|---|
-| `TIMEZONE_OFFSET_HOURS`, `TIMEZONE_OFFSET_MINUTES` | 5, 30 | Your time zone. West of UTC, make both values negative, for example -3, -30 |
+| `TIMEZONE_OFFSET_HOURS`, `TIMEZONE_OFFSET_MINUTES` | 5, 30 | The Nano's time zone. West of UTC, make both values negative, for example -3, -30 |
+| `TIME_ZONE` | `IST-5:30` | The time zone rule of the Wi-Fi boards, with daylight saving, see [Time from the internet](#time-from-the-internet) |
+| `NTP_SERVER_1`, `NTP_SERVER_2` | `pool.ntp.org`, `time.google.com` | Where the Wi-Fi boards get the time when the GPS gives none |
+| `ENABLE_POWER_SAVING` | false | Keeps the Wi-Fi off, see [Power saving](#power-saving) |
 | `BRIGHTNESS_MODE` | `BRIGHTNESS_SUN`, `BRIGHTNESS_HOURS` on the Nano | `BRIGHTNESS_SUN`: night brightness from sunset to sunrise. `BRIGHTNESS_HOURS`: from `NIGHT_START_HOUR` to `NIGHT_END_HOUR`. `BRIGHTNESS_LDR`: a [light sensor](#light-sensor) sets it |
 | `LED_BRIGHTNESS_HIGH`, `LED_BRIGHTNESS_LOW` | 10, 5 | Day and night brightness, 0 to 15 |
 | `NIGHT_START_HOUR`, `NIGHT_END_HOUR` | 21, 7 | Night brightness from 21:00 until 06:59. In `BRIGHTNESS_SUN` mode these hours are used until the GPS has had a position fix |
@@ -204,7 +238,7 @@ The settings are in [`src/config.h`](src/config.h). The pins are in [`src/board.
 | `DATE_DISPLAY_INTERVAL_MS` | 150000 | How often the info scroll comes: the date, today's reminders, then the moon, sunrise and sunset, the satellites or the countdowns (2 minutes 30 seconds) |
 | `ENABLE_SUN_TIMES` | true, false on the Nano | Sunrise and sunset in the info scroll, see [Sunrise and sunset](#sunrise-and-sunset) |
 | `WELCOME_MESSAGE` | `Arduino 32x8 GPS Clock` | Text that scrolls at start up |
-| `ALARM_LIST` | none | Up to 4 alarms, see [Alarms and the button](#alarms-and-the-button) |
+| `ALARM_LIST` | none | Up to 4 alarms, 8 on the Wi-Fi boards, see [Alarms and the button](#alarms-and-the-button) |
 | `ALARM_SNOOZE_MS`, `ALARM_AUTO_STOP_MS` | 9 minutes, 2 minutes | How long a snooze lasts, and when a ringing alarm stops by itself |
 | `REMINDER_LIST` | none | Up to 8 reminders, see [Reminders and countdowns](#reminders-and-countdowns) |
 | `ALARM_MISSED_MINUTES` | 15 | After a power cut, an alarm or reminder up to this many minutes late still sounds |
@@ -227,7 +261,7 @@ Each alarm is `{ hour, minute, days }` in your local time, 24 hour. The days are
 | Button | What it does |
 |---|---|
 | Short press, under 1 second | Alarm ringing: snooze for 9 minutes. Alarm snoozed: scroll when it rings again, for example `SNOOZE 06:39`. Reminders showing: clear them for today. Nothing going on: scroll the date and the info now |
-| Hold 2 seconds or longer | Stop the alarm for today, ringing or snoozed. A short beep at 2 seconds tells you to let go |
+| Hold 2 seconds or longer | Stop the alarm for today, ringing or snoozed. A short beep at 2 seconds tells you to let go. On the Wi-Fi boards, let go before 5 seconds: the 5 and 10 second holds are for the [Wi-Fi](#wi-fi-esp32-and-d1-mini) |
 
 A press counts when you let go. While you hold the button, the alarm sound pauses.
 
@@ -268,6 +302,8 @@ On the Nano they are off by default. The sun maths takes about 2.6 KB of the Nan
 
 ### Switch between 12 and 24 hour
 
+On the Wi-Fi boards, pick it on the setup page: hold the button for 10 seconds to open the hotspot. On the Nano:
+
 1. Power the clock on. Cut the power while the start up sparkle or the welcome message is still on screen, in about the first 7 seconds.
 2. Do this 5 times in a row. The reset button on the Nano works too.
 3. On the 6th start, let it run. It switches and scrolls `24H FORMAT` or `12H FORMAT`.
@@ -298,7 +334,9 @@ https://github.com/user-attachments/assets/0466696c-467c-4d51-b680-a392c1aeb819
 | `WAITING FOR GPS TIME` for a long time | The GPS sees satellites but has no time yet. Put the antenna near a window. After the first time, the GPS backup cell keeps the time over short power cuts |
 | `0 SATS SEEN` | The antenna is not connected, or the clock is far from any window |
 | Upload fails | Nothing must be wired to D0 or D1 |
-| Wrong hour | Set your time zone in `src/config.h` |
+| Wrong hour | Set your time zone in `src/config.h`: `TIMEZONE_OFFSET_HOURS` on the Nano, `TIME_ZONE` on the Wi-Fi boards |
+| The setup hotspot opens again and again | The clock cannot join the saved Wi-Fi. Check that the router is on and the password has not changed. Hold the button for 10 seconds to set it again |
+| No setup page on the phone | Open `http://192.168.4.1` while the phone is on the clock's hotspot. Turn off mobile data if the phone keeps leaving the hotspot |
 | Reminder on the wrong date | The order is `{ repeat, year, day, month, ... }`: the day comes before the month |
 | No alarm sound | Use a passive buzzer, wired through the transistor ([Button and buzzer](#button-and-buzzer)). On the Nano the buzzer must be on D3 |
 | No sunrise and sunset | The GPS has not had a position fix yet. Put the antenna near a window for a few minutes. On the Nano they are off by default ([Sunrise and sunset](#sunrise-and-sunset)) |

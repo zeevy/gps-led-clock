@@ -1,0 +1,32 @@
+/**
+ * @file TimeZone.h
+ * @brief Local time from a time zone rule with daylight saving, on the Wi-Fi boards
+ * (tested on the PC)
+ *
+ * The rule is a POSIX TZ string, for example "IST-5:30" for India or
+ * "AEST-10AEDT,M10.1.0,M4.1.0/3" for Sydney. The C library works it out, so the
+ * firmware carries no zone database. The Nano has no such library and uses the fixed
+ * offset in config.h.
+ *
+ * @license MIT
+ */
+
+#ifndef TIME_ZONE_H
+#define TIME_ZONE_H
+
+#include <stdint.h>
+
+#if !defined(__AVR__)
+
+/** @brief Sets the zone rule. An empty or broken rule counts as UTC. */
+void setZoneRule(const char* rule);
+
+/**
+ * @brief Local time minus UTC, in seconds, at a moment
+ * @param utcSeconds UTC seconds from 2000-01-01
+ */
+int32_t zoneOffsetSeconds(uint32_t utcSeconds);
+
+#endif
+
+#endif // TIME_ZONE_H
