@@ -36,8 +36,10 @@ export function kept(path) {
 
 const settings = kept('/api/settings');
 export const wifi = kept('/api/wifi');
-// The chip, its memory and sensors, the GPS counts and the pins.
+// The chip, its memory and sensors, and the GPS counts.
 export const system = kept('/api/system');
+// The pins in use, the board's own and the ones each job may move to.
+export const pins = kept('/api/pins');
 
 // The changes sent and not yet answered, drawn over the settings read, so a
 // control shows its new value at once.

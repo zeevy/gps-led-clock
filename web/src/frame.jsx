@@ -42,7 +42,7 @@ export function Frame({ screens, here, children }) {
               cls="-mb-px flex h-11 shrink-0 items-center gap-2 border-b-2 px-3 text-sm"
               on="border-accent font-semibold text-accent-ink"
               off="border-transparent text-muted hover:text-ink"
-              icon={{ size: 18 }}
+              icon={{ size: 18, class: 'hidden lg:block' }}
             />
           </div>
         </nav>

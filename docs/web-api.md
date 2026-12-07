@@ -4,7 +4,7 @@ The clock serves the page and the API on port 80 while it is on the home Wi-Fi. 
 
 JSON replies: `application/json`, `Cache-Control: no-store`. Refusals: `text/plain`, one short line, with the status code.
 
-Every GET needs no PIN. Every POST except `/api/auth` needs the session cookie (`gcsid`, `HttpOnly; SameSite=Strict; Path=/; Max-Age=1800`), else `403` with the text `Enter the PIN first.`. POST bodies are `application/x-www-form-urlencoded`. Plain and url-encoded bodies over 2048 bytes are refused with `413`, and so is a `POST /api/settings`, `/api/alarms` or `/api/reminders` with more than 16 fields.
+Every GET needs no PIN. Every POST except `/api/auth` needs the session cookie (`gcsid`, `HttpOnly; SameSite=Strict; Path=/; Max-Age=1800`), else `403` with the text `Enter the PIN first.`. POST bodies are `application/x-www-form-urlencoded`. Plain and url-encoded bodies over 2048 bytes are refused with `413`, and so is a `POST /api/settings`, `/api/alarms`, `/api/reminders` or `/api/pins` with more than 16 fields.
 
 Limits that keep one slow or large request from holding the clock (`include/core/web_limits.h`, `tools/patch_webserver.py`):
 
@@ -20,13 +20,15 @@ Limits that keep one slow or large request from holding the clock (`include/core
 | `GET /api/settings` | the settings, below |
 | `GET /api/wifi` | the Wi-Fi status and the networks found, below |
 | `GET /api/session` | `{"in":true}` when this browser is signed in, else `{"in":false}` |
-| `GET /api/system` | the board: chip, memory, firmware, pins and GPS counts, below |
+| `GET /api/system` | the board: chip, memory, firmware and GPS counts, below |
+| `GET /api/pins` | the pin of each part, the board's own and the ones it may move to, below |
 | `POST /api/auth` | `pin=123456`. `200` `Signed in.` and the cookie. `400` `A PIN is 6 digits.` `403` `That PIN is not right.` `429` with `Retry-After: <seconds>` and `Too many wrong PINs. Try again later.` 5 wrong tries lock it for 1 minute. Each lock in a row is twice as long, up to 1 hour, until a right PIN |
 | `POST /api/settings` | any of the settings fields below. `200` `Saved.` `400` with the reason; then nothing was changed |
 | `POST /api/time` | `t=<Date.now()>` (ms since 1970, UTC). `200` `Time set.` It lasts until GPS or NTP time comes |
 | `POST /api/wifi/scan` | starts a scan in the background. `200` `Scanning.` `GET /api/wifi` shows `"scan":"busy"` until it is done |
 | `POST /api/wifi` | `ssid=<name>` and, only when typed, `pass=<password>`. No `pass` with the saved name keeps the saved password. A new name with no `pass` is an open network. `200` `Saved. The clock now joins <name>.` `400` with the reason |
 | `POST /api/pin` | `pin=<6 digits>`. `200` `PIN changed. Sign in again with the new PIN.` Every browser is signed out |
+| `POST /api/pins` | any of `din`, `clk`, `cs`, `gps`, `button`, `buzzer` and `ldr`, each a GPIO number. A part not sent keeps its pin. `200` `Saved. The clock restarts with the new pins.` The clock restarts about 1 s later. `400` with the reason; then nothing was changed. `409` while a new firmware is on trial. See [Pins](#pins-get-apipins-and-post-apipins) |
 | `POST /api/reboot` | `200` `Restarting.` The clock restarts about 1 s later. `409` while a new firmware is on trial: a restart then brings the old one back |
 | `POST /api/firmware` | a new firmware, the app file of a release for this board (`gps-led-clock-<tag>-<env>.bin`, not the `.factory.bin`). ESP32 boards: the file as the body (`Content-Type: application/octet-stream`, with `Content-Length`). D1 mini: a `multipart/form-data` form with the file. `200` `Written. The clock restarts into the new firmware.` The clock restarts about 1 s later. See [Firmware update](#firmware-update) for the checks and the refusals |
 | `GET /api/alarms` | the alarms, below |
@@ -158,8 +160,6 @@ POST field rules (a POST may carry any subset; all fields are checked before any
   "core": "3.3.0",
   "mac": "AA:BB:CC:DD:EE:FF",
   "reset": "power on",
-  "pins": { "din": 11, "clk": 12, "cs": 10, "gpsRx": 6, "button": 4, "buzzer": 5, "ldr": 1 },
-  "modules": 4,
   "gpsBaud": 9600,
   "gpsChars": 123456,
   "gpsGood": 1000,
@@ -177,10 +177,34 @@ POST field rules (a POST may carry any subset; all fields are checked before any
 - `slot`: the app slot the firmware runs from, `app0` or `app1`. `null` on the D1 mini. `trial`: a new firmware from the web page is on trial (ESP32). `rolledBack`: the last firmware from the web page did not pass its trial, so the clock went back to this one. It stays `true` until the next upload starts writing. `updateMax`: the largest firmware file `POST /api/firmware` takes, in bytes: the other app slot on the ESP32 boards, the free space after the firmware on the D1 mini. `0` when the board has no room for an update.
 - `sdk`: the Espressif SDK version. `core`: the Arduino core version. `mac`: the Wi-Fi MAC.
 - `reset`: why the chip last started: `power on`, `restart` (the firmware restarted it, as after `POST /api/reboot`), `panic` (a crash), `watchdog`, `brownout` (the supply dropped too low), `deep sleep`, `external pin`, `reset over USB` (as after an upload on the S3, C3 and C6) or `unknown`.
-- `pins`: the GPIO numbers this build uses: the matrix `din` (SPI MOSI), `clk` (SPI SCK) and `cs`, the GPS module's TX on `gpsRx`, the button, the buzzer and the light sensor. The GPS only sends to the clock, so it has no TX pin. On the D1 mini `ldr` is `17`, its only analog pin A0.
-- `modules`: 8x8 modules in the matrix.
 - `gpsBaud`: the GPS serial speed. `gpsChars`: characters the GPS sent since the start. `gpsGood` and `gpsBad`: sentences with a good and a bad checksum.
 - `light`: the light sensor reading, read at each request in any brightness mode, `0` (dark) to `lightMax` (`1023` on every board). `null` when the build has no sensor.
+
+## Pins (`GET /api/pins`, and `POST /api/pins`)
+
+```json
+{
+  "trial": false,
+  "modules": 4,
+  "pins": [
+    { "key": "din", "name": "Matrix DIN", "pin": 23, "board": 23, "options": [4, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33] },
+    { "key": "clk", "name": "Matrix CLK", "pin": 18, "board": 18, "options": [4, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33] },
+    { "key": "cs", "name": "Matrix CS", "pin": 4, "board": 5, "options": [4, 5, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33] },
+    { "key": "gps", "name": "GPS", "pin": 16, "board": 16, "options": [4, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33] },
+    { "key": "button", "name": "Button", "pin": 27, "board": 27, "options": [0, 4, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33] },
+    { "key": "buzzer", "name": "Buzzer", "pin": 25, "board": 25, "options": [4, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33] },
+    { "key": "ldr", "name": "Light sensor", "pin": 34, "board": 34, "options": [32, 33, 34, 35, 36, 39] }
+  ]
+}
+```
+
+- `pins`: the 7 parts, always in this order: the matrix `din` (data, SPI MOSI), `clk` (clock, SPI SCK) and `cs`, the `gps` (the GPS module's TX goes here; the GPS only sends, so it has no TX pin), the `button`, the `buzzer` and the `ldr` (light sensor). `name`: the part in words. `pin`: the GPIO it runs with now. `board`: the board's own pin. `options`: the GPIO numbers it may move to, sorted, with the board's own pin always in it. One option means it cannot move: on the D1 mini `din` 13, `clk` 14 and `ldr` 17 (its only analog pin, A0).
+- What `options` leaves out: the flash and PSRAM pins, the USB pins, the serial monitor pins, the strap pins and the LED pin. The light sensor gets ADC1 pins only, because ADC2 does not work with the Wi-Fi on. On the classic ESP32, GPIO 34 to 39 have no output and no pull-up, so only the light sensor gets them. The BOOT button pin (GPIO 0, or GPIO 9 on the C3 and C6) and GPIO 2 on the D1 mini are offered only for the button. On the D1 mini GPIO 15, a strap pin that the board holds low, is offered for the CS and the buzzer. `lib/ClockLogic/PinRules.cpp` has the lists.
+- `trial`: a new firmware is on trial (ESP32), so `POST /api/pins` answers `409` until it is kept. `modules`: 8x8 modules in the matrix, set when the firmware is built.
+
+`POST /api/pins` saves the pins and restarts the clock, because it starts its pins only at the start. A refusal says which part, for example `GPIO 11 cannot be the Light sensor pin on this board.` or `The GPS and the Buzzer are both on GPIO 6.`
+
+At each start the clock checks the saved pins again. A saved pin this board does not allow gives that part its board pin. Two parts on one pin, for example after a new release moved a board pin onto a saved one, give every part its board pin. A wrong pin that passes, such as a pin with nothing wired to it, only blanks the matrix or stops that part. The Wi-Fi and the page keep working, so it can be put right from the page.
 
 ## Alarms (`GET /api/alarms`, and `POST /api/alarms`)
 
@@ -242,6 +266,6 @@ POST field rules (a POST may carry any subset; all fields are checked before any
 
 Each build has a tag, `GPSCLK-FW:<env>:<version>`, for example `GPSCLK-FW:esp32s3:v2.1.0`. A file is taken only with the tag of the clock's own env, so a file for another board, or from another project, is refused before the clock starts from it.
 
-On the ESP32 boards the new firmware goes into the other app slot, and starts on trial. It is kept once it has been on the home Wi-Fi for 10 seconds. A crash, a hang, or no Wi-Fi for 10 minutes brings the old firmware back: the bootloader starts it at the next restart. While on trial, power saving keeps the Wi-Fi on, `POST /api/reboot` and `POST /api/firmware` answer `409`, and `GET /api/system` says `"trial": true`.
+On the ESP32 boards the new firmware goes into the other app slot, and starts on trial. It is kept once it has been on the home Wi-Fi for 10 seconds. A crash, a hang, or no Wi-Fi for 10 minutes brings the old firmware back: the bootloader starts it at the next restart. While on trial, power saving keeps the Wi-Fi on, `POST /api/reboot`, `POST /api/pins` and `POST /api/firmware` answer `409`, and `GET /api/system` says `"trial": true`.
 
 The D1 mini writes the new firmware after the running one, and copies it over at the next start. It has no rollback, so a firmware that does not start needs the USB cable.

@@ -25,6 +25,7 @@ void settingsDefaults(Settings* settings) {
   settings->nightStartHour = 21;
   settings->nightEndHour = 7;
   settings->infoEverySeconds = 150;
+  for (int8_t& pin : settings->pins) pin = PIN_DEFAULT;
   settingsStamp(settings);
 }
 
@@ -68,6 +69,10 @@ static void keepInRange(Settings* settings, const Settings& defaults) {
   for (Reminder& reminder : settings->reminders) {
     reminder.text[REMINDER_TEXT_SIZE - 1] = '\0';
     keepFontCharacters(reminder.text);
+  }
+  // Whether a pin suits the board is checked at start (pinsInUse()), which knows the chip
+  for (int8_t& pin : settings->pins) {
+    if (pin < PIN_DEFAULT || pin > 63) pin = PIN_DEFAULT;
   }
   if (settings->zoneRule[0] == '\0') {
     memcpy(settings->zoneName, defaults.zoneName, ZONE_NAME_SIZE);

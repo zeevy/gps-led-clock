@@ -153,7 +153,6 @@ int main(int argc, char** argv) {
   ok &= write(dir, "session.json", sessionOut);
 
   // An ESP32-S3 with PSRAM and a temperature sensor, so every row of the page has a value.
-  // The pins are the esp32s3 env's (platformio.ini).
   SystemView system = {};
   system.chip = "ESP32-S3";
   system.revision = 2;  // v0.2
@@ -177,8 +176,6 @@ int main(int argc, char** argv) {
   const uint8_t mac[6] = { 0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF };
   memcpy(system.mac, mac, sizeof(mac));
   system.reset = RESET_POWER_ON;
-  system.pins = { 11, 12, 10, 6, 4, 5, 1 };
-  system.modules = 4;
   system.gpsBaud = 9600;
   system.gpsChars = 123456;
   system.gpsGood = 1000;
@@ -188,5 +185,21 @@ int main(int argc, char** argv) {
   JsonOut systemOut(buffer, sizeof(buffer));
   writeSystemJson(systemOut, system);
   ok &= write(dir, "system.json", systemOut);
+
+  // The esp32dev env's own pins (platformio.ini and the board's SPI pins), with the
+  // matrix CS moved from GPIO 5 to GPIO 4 on the Hardware screen
+  static const int8_t board[PIN_ROLES] = { 23, 18, 5, 16, 27, 25, 34 };
+  static const int8_t inUse[PIN_ROLES] = { 23, 18, 4, 16, 27, 25, 34 };
+  PinsView pins = { CHIP_ESP32, inUse, board, false, 4 };
+  JsonOut pinsOut(buffer, sizeof(buffer));
+  writePinsJson(pinsOut, pins);
+  ok &= write(dir, "pins.json", pinsOut);
+
+  // A D1 mini with its own pins: DIN, CLK and the light sensor have one pin each
+  static const int8_t d1[PIN_ROLES] = { 13, 14, 15, 4, 0, 5, 17 };  // 17 is A0
+  PinsView d1Pins = { CHIP_ESP8266, d1, d1, false, 4 };
+  JsonOut d1Out(buffer, sizeof(buffer));
+  writePinsJson(d1Out, d1Pins);
+  ok &= write(dir, "pins-d1_mini.json", d1Out);
   return ok ? 0 : 1;
 }

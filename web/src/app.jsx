@@ -8,6 +8,7 @@ import { Reminders } from './screens/reminders.jsx';
 import { Message } from './screens/message.jsx';
 import { Settings } from './screens/settings.jsx';
 import { Wifi } from './screens/wifi.jsx';
+import { Hardware } from './screens/hardware.jsx';
 import { System } from './screens/system.jsx';
 import { Button, Card } from './ui/kit.jsx';
 import { withMotion } from './data/motion.js';
@@ -23,6 +24,7 @@ const SCREENS = [
   { id: 'message', name: 'Message', icon: 'message-square', tab: true, view: Message },
   { id: 'settings', name: 'Settings', icon: 'settings', view: Settings },
   { id: 'wifi', name: 'Wi-Fi', icon: 'wifi', view: Wifi },
+  { id: 'hardware', name: 'Hardware', icon: 'cable', view: Hardware },
   { id: 'system', name: 'System', icon: 'cpu', view: System },
 ];
 

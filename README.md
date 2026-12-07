@@ -122,6 +122,8 @@ The same firmware builds for these boards. Pick the env with `pio run -e <env> -
 | ESP32-C3 super mini | `esp32c3` | GPIO3 | GPIO6 | GPIO4 | GPIO7 | GPIO9 (BOOT button) | GPIO5 | GPIO1 |
 | ESP32-C6 DevKitC-1 | `esp32c6` | GPIO2 | GPIO19 | GPIO21 | GPIO18 | GPIO9 (BOOT button) | GPIO20 | GPIO1 |
 
+These are the board's own pins. On the Wi-Fi boards the Hardware screen of the [web page](#web-page) can move them, so the clock fits a board that is already wired another way. On the D1 mini DIN, CLK and the light sensor stay where they are.
+
 The D1 mini and ESP32 boards use 3.3 V logic, but the MAX7219 needs at least 3.5 V for a logic high at 5 V supply. Put a 74AHCT125 (or 74HCT125) powered from 5 V on DIN, CLK and CS, and power the matrix from 5 V. The GPS TX can go straight to the board. On these boards the GPS is receive only, so GPS RX stays unconnected.
 
 ### Button and buzzer
@@ -133,7 +135,7 @@ Both are optional. Without them the clock works as before. The pins are in the t
 
 On the Nano the buzzer must be on D3. The tone comes from the Nano's Timer2 hardware on that pin, so nothing extra runs next to the GPS serial.
 
-On the D1 mini (D3), the ESP32-C3 and the ESP32-C6 (GPIO9, the BOOT button) the button pin is also a boot pin. Do not hold the button while the power comes on, or the board starts in flash mode instead of the clock.
+On the D1 mini (D3), the ESP32-C3 and the ESP32-C6 (GPIO9, the BOOT button) the button pin is also a boot pin. Do not hold the button while the power comes on, or the board starts in flash mode instead of the clock. The same goes for GPIO0, and D4 on the D1 mini, when the Hardware screen puts the button there.
 
 ### Light sensor
 
@@ -240,19 +242,20 @@ The clock makes the PIN once and keeps it after a restart. A 5 second hold scrol
 | Alarms | Up to 8 alarms: the time, the days, and a switch to turn one off without deleting it |
 | Reminders | Up to 8 reminders: once, on weekdays, monthly or yearly, with the time, a countdown and the text |
 | Message | A text of up to 32 characters to scroll on the matrix, once or for up to 60 minutes, and a button to stop it |
-| System | Firmware version, board, uptime, why it last started, the core and SDK versions; the chip model, cores, CPU speed, flash, PSRAM and MAC; heap, PSRAM and firmware space used; the chip temperature (ESP32-S2, S3, C3 and C6, and classic ESP32 chips that have the sensor) and the light sensor reading; the GPS serial speed and sentence counts; the pins in use; a new PIN, a restart, and a [firmware update](#firmware-update) |
+| Hardware | The pin of each part: the matrix DIN, CLK and CS, the GPS, the button, the buzzer and the light sensor. Each list offers only the pins that are safe for that part on this board. Save restarts the clock with the new pins. Board pins puts them all back. A wrong pin only blanks the matrix or stops that part, and the page keeps working, so you can fix it from here |
+| System | Firmware version, board, uptime, why it last started, the core and SDK versions; the chip model, cores, CPU speed, flash, PSRAM and MAC; heap, PSRAM and firmware space used; the chip temperature (ESP32-S2, S3, C3 and C6, and classic ESP32 chips that have the sensor) and the light sensor reading; the GPS serial speed and sentence counts; a new PIN, a restart, and a [firmware update](#firmware-update) |
 
 On the ESP32 boards the clock face updates twice a second. The D1 mini updates it once a second.
 
 The page is built into the firmware, so it works with no internet. It runs on plain HTTP inside your home network, so do not open the clock to the internet from your router.
 
-The values on the Settings, Alarms and Reminders screens are saved on the clock. After the first start they take the place of the same values in `src/config.h`, so a later upload with a new `config.h` does not change them. Going back to an older release resets them, and the Wi-Fi must be set up again. The [web API](docs/web-api.md) lists every request the page makes.
+The values on the Settings, Alarms, Reminders and Hardware screens are saved on the clock. After the first start they take the place of the same values in `src/config.h`, so a later upload with a new `config.h` does not change them. Going back to an older release resets them, and the Wi-Fi must be set up again. The [web API](docs/web-api.md) lists every request the page makes.
 
 ### Firmware update
 
 On the System screen, Update takes the `.bin` file of a [release](https://github.com/zeevy/gps-led-clock/releases) for the clock's board: `gps-led-clock-<tag>-<board>.bin`, not the `.factory.bin`. The page checks the file before it sends it, and the clock checks it again as it comes in, so a file for another board is refused. The matrix shows a bar while the clock writes, then it restarts into the new firmware. The saved settings stay.
 
-On the ESP32 boards the new firmware starts on trial. It is kept once it has been on your Wi-Fi for 10 seconds. If it crashes, hangs, or does not join the Wi-Fi within 10 minutes, the clock goes back to the old firmware, and the System screen says so. While on trial, power saving keeps the Wi-Fi on, and a restart or a second update has to wait.
+On the ESP32 boards the new firmware starts on trial. It is kept once it has been on your Wi-Fi for 10 seconds. If it crashes, hangs, or does not join the Wi-Fi within 10 minutes, the clock goes back to the old firmware, and the System screen says so. While on trial, power saving keeps the Wi-Fi on, and a restart, new pins or a second update have to wait.
 
 The D1 mini has no trial. If a new firmware does not start, flash it again over USB.
 
@@ -282,7 +285,7 @@ The settings are in [`src/config.h`](src/config.h). On the Wi-Fi boards, the tim
 | `ENABLE_HOURLY_CHIME` | false | A ding dong at the start of each hour, quiet in the night hours |
 | `CLOCK_HOLDOVER_MS` | 1 hour | How long the clock keeps its own time when the GPS time stops |
 | `PIN_GPS_RX`, `PIN_GPS_TX`, `PIN_MATRIX_CS` | 8, 9, 10 on the Nano | Pins, in `src/board.h`. Set them at build time without editing the code, for example `PLATFORMIO_BUILD_FLAGS="-D PIN_GPS_RX=4 -D PIN_GPS_TX=2" pio run -t upload` |
-| `PIN_BUTTON`, `PIN_BUZZER`, `PIN_LDR` | 2, 3, A1 on the Nano | Button, buzzer and light sensor pins, in `src/board.h`. For the ESP32 boards they are in `platformio.ini` |
+| `PIN_BUTTON`, `PIN_BUZZER`, `PIN_LDR` | 2, 3, A1 on the Nano | Button, buzzer and light sensor pins, in `src/board.h`. For the ESP32 boards they are in `platformio.ini`. On the Wi-Fi boards these are the board's own pins, and the Hardware screen can move them without a new build, but for the light sensor on the D1 mini |
 | `ENABLE_SERIAL_DEBUG` | true | Status lines on the serial monitor at 115200 baud. On the Nano, set it to false to make room for the sun times next to alarms and reminders |
 
 ### Alarms and the button

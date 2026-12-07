@@ -1,7 +1,7 @@
 /**
  * @file WebForm.h
  * @brief Reads the forms the web UI posts: the settings, the alarms, the reminders, a
- * message, the Wi-Fi network and the time from the phone (tested on the PC)
+ * message, the Wi-Fi network, the pins and the time from the phone (tested on the PC)
  *
  * The web server gives the fields as name and value pairs. Each reader checks every
  * field before it changes anything, so a form with one bad field changes nothing.
@@ -91,6 +91,18 @@ bool messageForm(const char* text, const char* minutes, char* out, uint8_t* minu
  */
 bool wifiFormLogin(const char* ssid, const char* password, const Settings& saved, char* name, char* pass,
                    const char** error);
+
+/**
+ * @brief Reads a POST /api/pins form: din, clk, cs, gps, button, buzzer and ldr, each a
+ * GPIO number. A pin not sent stays as it is.
+ * @param inUse the pins the clock runs with now, in PinRole order
+ * @param board the board's own pins
+ * @param saved what to keep in Settings::pins: PIN_DEFAULT for each board pin
+ * @param error why the form was refused, as the page shows it
+ * @return false when a pin is wrong for its job or two jobs share a pin
+ */
+bool applyPinsForm(const FormField* fields, uint8_t count, PinChip chip, const int8_t* inUse, const int8_t* board,
+                   int8_t* saved, char* error, size_t errorSize);
 
 /**
  * @brief Reads the time a phone sent: Date.now(), milliseconds from 1970 in UTC

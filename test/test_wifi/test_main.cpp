@@ -379,7 +379,9 @@ static void test_settings_layout_never_moves() {
   TEST_ASSERT_EQUAL_UINT32(274, offsetof(Settings, alarms));
   TEST_ASSERT_EQUAL_UINT32(298, offsetof(Settings, reminders));
   TEST_ASSERT_EQUAL_UINT32(634, offsetof(Settings, spare4));
-  TEST_ASSERT_EQUAL_UINT32(636, sizeof(Settings));
+  TEST_ASSERT_EQUAL_UINT32(636, offsetof(Settings, pins));
+  TEST_ASSERT_EQUAL_UINT32(643, offsetof(Settings, spare5));
+  TEST_ASSERT_EQUAL_UINT32(644, sizeof(Settings));
 }
 
 static void test_settings_defaults_and_blank_storage() {
@@ -593,6 +595,39 @@ static Settings savedLists() {
   return saved;
 }
 
+// A version 3 copy: everything up to spare4. It had no pins, so each is the board's own.
+static void test_settings_version_3_keeps_the_board_pins() {
+  Settings v3 = savedLists();
+  strcpy(v3.wifiName, "Home");
+  settingsStamp(&v3);
+  const uint16_t V3_SIZE = 636;
+  uint8_t bytes[1008];
+  memset(bytes, 0x05, sizeof(bytes));  // what follows it is not read: 5 would be a pin
+  memcpy(bytes, &v3, V3_SIZE);
+  bytes[2] = V3_SIZE & 0xFF;
+  bytes[3] = V3_SIZE >> 8;
+  Settings s;
+  TEST_ASSERT_TRUE(settingsFromBytes(bytes, sizeof(bytes), configDefaults(), &s));
+  TEST_ASSERT_EQUAL_STRING("Home", s.wifiName);
+  TEST_ASSERT_EQUAL_UINT8(2, s.alarmCount);
+  for (int8_t pin : s.pins) TEST_ASSERT_EQUAL_INT8(PIN_DEFAULT, pin);
+}
+
+static void test_settings_pins_load_and_bad_ones_take_the_board_pin() {
+  Settings saved = configDefaults();
+  for (int8_t pin : saved.pins) TEST_ASSERT_EQUAL_INT8(PIN_DEFAULT, pin);
+  const int8_t pins[PIN_ROLES] = { 23, 18, 64, -2, 0, PIN_DEFAULT, 34 };
+  memcpy(saved.pins, pins, sizeof(pins));
+  Settings s = loadCopy(saved);
+  TEST_ASSERT_EQUAL_INT8(23, s.pins[ROLE_DIN]);
+  TEST_ASSERT_EQUAL_INT8(18, s.pins[ROLE_CLK]);
+  TEST_ASSERT_EQUAL_INT8(PIN_DEFAULT, s.pins[ROLE_CS]);   // 64 is past the last GPIO
+  TEST_ASSERT_EQUAL_INT8(PIN_DEFAULT, s.pins[ROLE_GPS]);  // below PIN_DEFAULT
+  TEST_ASSERT_EQUAL_INT8(0, s.pins[ROLE_BUTTON]);
+  TEST_ASSERT_EQUAL_INT8(PIN_DEFAULT, s.pins[ROLE_BUZZER]);
+  TEST_ASSERT_EQUAL_INT8(34, s.pins[ROLE_LDR]);
+}
+
 static void test_settings_lists_load_and_bad_ones_take_the_defaults() {
   Settings s = loadCopy(savedLists());
   TEST_ASSERT_EQUAL_UINT8(2, s.alarmCount);
@@ -662,6 +697,8 @@ int main() {
   RUN_TEST(test_settings_values_out_of_range_take_the_defaults);
   RUN_TEST(test_settings_version_2_takes_the_default_lists);
   RUN_TEST(test_settings_lists_load_and_bad_ones_take_the_defaults);
+  RUN_TEST(test_settings_version_3_keeps_the_board_pins);
+  RUN_TEST(test_settings_pins_load_and_bad_ones_take_the_board_pin);
   RUN_TEST(test_valid_wifi_login);
   RUN_TEST(test_zone_without_daylight_saving);
   RUN_TEST(test_zones_with_daylight_saving);

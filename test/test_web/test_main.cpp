@@ -695,8 +695,6 @@ static SystemView sampleSystem() {
   const uint8_t mac[6] = { 0xAA, 0xBB, 0xCC, 0x0D, 0xEE, 0xFF };
   memcpy(v.mac, mac, sizeof(mac));
   v.reset = RESET_POWER_ON;
-  v.pins = { 11, 12, 10, 6, 4, 5, 1 };
-  v.modules = 4;
   v.gpsBaud = 9600;
   v.gpsChars = 123456;
   v.gpsGood = 1000;
@@ -717,8 +715,7 @@ static void test_system_json() {
     "\"heapBlock\":110000,\"app\":1142228,\"appSlot\":2031616,\"slot\":\"app1\",\"trial\":false,"
     "\"rolledBack\":false,\"updateMax\":2031616,\"sdk\":\"v5.5.1\",\"core\":\"3.3.0\","
     "\"mac\":\"AA:BB:CC:0D:EE:FF\",\"reset\":\"power on\","
-    "\"pins\":{\"din\":11,\"clk\":12,\"cs\":10,\"gpsRx\":6,\"button\":4,\"buzzer\":5,\"ldr\":1},"
-    "\"modules\":4,\"gpsBaud\":9600,\"gpsChars\":123456,\"gpsGood\":1000,\"gpsBad\":2,\"light\":512,\"lightMax\":1023}",
+    "\"gpsBaud\":9600,\"gpsChars\":123456,\"gpsGood\":1000,\"gpsBad\":2,\"light\":512,\"lightMax\":1023}",
     buffer);
 }
 
@@ -731,7 +728,6 @@ static void test_system_json_writes_null_for_what_the_board_cannot_tell() {
   v.heapSize = -1;
   v.heapMin = -1;
   v.light = -1;
-  v.pins.ldr = -1;
   char buffer[900];
   JsonOut out(buffer, sizeof(buffer));
   writeSystemJson(out, v);
@@ -739,7 +735,6 @@ static void test_system_json_writes_null_for_what_the_board_cannot_tell() {
   TEST_ASSERT_NOT_NULL(strstr(buffer, "{\"chip\":\"ESP8266EX\",\"rev\":\"\",\"cores\":2,\"mhz\":240,\"temp\":null,"));
   TEST_ASSERT_NOT_NULL(strstr(buffer, "\"heapSize\":null,\"heap\":182340,\"heapMin\":null,\"heapBlock\":110000,"));
   TEST_ASSERT_NOT_NULL(strstr(buffer, "\"slot\":null,\"trial\":false,\"rolledBack\":false,"));
-  TEST_ASSERT_NOT_NULL(strstr(buffer, "\"ldr\":-1},"));
   TEST_ASSERT_NOT_NULL(strstr(buffer, "\"light\":null,\"lightMax\":1023}"));
 }
 
@@ -807,13 +802,85 @@ static void test_system_json_fits_the_reply_with_long_texts_and_big_numbers() {
   v.flashMhz = v.lightMax = 65535;
   v.light = 32767;
   v.reset = RESET_PIN;
-  v.pins = { -128, -128, -128, -128, -128, -128, -128 };
-  v.modules = 255;
   char buffer[2048];  // the reply buffer of WebUi.cpp
   JsonOut out(buffer, sizeof(buffer));
   writeSystemJson(out, v);
   TEST_ASSERT_TRUE(out.ok());
   TEST_ASSERT_NOT_NULL(strstr(buffer, "\"gpsChars\":4294967295,"));
+}
+
+// The S3 board's own pins (platformio.ini and the variant's SPI pins), in PinRole order
+static const int8_t S3_PINS[PIN_ROLES] = { 11, 12, 10, 6, 4, 5, 1 };
+
+static void test_pins_json() {
+  const int8_t inUse[PIN_ROLES] = { 11, 13, 10, 6, 4, 5, 2 };
+  PinsView v = { CHIP_ESP32S3, inUse, S3_PINS, false, 4 };
+  char buffer[2048];  // the reply buffer of WebUi.cpp
+  JsonOut out(buffer, sizeof(buffer));
+  writePinsJson(out, v);
+  TEST_ASSERT_TRUE(out.ok());
+  TEST_ASSERT_NOT_NULL(strstr(buffer, "{\"trial\":false,\"modules\":4,\"pins\":[{\"key\":\"din\","
+                                      "\"name\":\"Matrix DIN\",\"pin\":11,\"board\":11,\"options\":[1,2,4,5,6,"));
+  TEST_ASSERT_NOT_NULL(strstr(buffer, "{\"key\":\"clk\",\"name\":\"Matrix CLK\",\"pin\":13,\"board\":12,"));
+  TEST_ASSERT_NOT_NULL(strstr(buffer, "{\"key\":\"ldr\",\"name\":\"Light sensor\",\"pin\":2,\"board\":1,"
+                                      "\"options\":[1,2,4,5,6,7,8,9,10]}]}"));
+}
+
+static void test_pins_json_fits_the_reply_on_every_chip() {
+  // The S2 offers the most pins
+  const int8_t s2[PIN_ROLES] = { 11, 7, 12, 4, 5, 9, 3 };
+  PinsView v = { CHIP_ESP32S2, s2, s2, true, 255 };
+  char buffer[2048];
+  JsonOut out(buffer, sizeof(buffer));
+  writePinsJson(out, v);
+  TEST_ASSERT_TRUE(out.ok());
+  TEST_ASSERT_LESS_THAN_UINT32(1400, out.length());
+  TEST_ASSERT_NOT_NULL(strstr(buffer, "{\"trial\":true,\"modules\":255,"));
+
+  // The D1 mini: one choice for the fixed ones
+  const int8_t d1[PIN_ROLES] = { 13, 14, 15, 4, 0, 5, 17 };
+  PinsView d = { CHIP_ESP8266, d1, d1, false, 4 };
+  JsonOut small(buffer, sizeof(buffer));
+  writePinsJson(small, d);
+  TEST_ASSERT_TRUE(small.ok());
+  TEST_ASSERT_NOT_NULL(strstr(buffer, "\"pin\":13,\"board\":13,\"options\":[13]}"));
+  TEST_ASSERT_NOT_NULL(strstr(buffer, "\"pin\":17,\"board\":17,\"options\":[17]}]}"));
+}
+
+static void test_pins_form_saves_only_what_moved() {
+  FormField fields[] = { { "clk", "13" }, { "ldr", "2" }, { "din", "11" } };
+  int8_t saved[PIN_ROLES] = { 0, 0, 0, 0, 0, 0, 0 };
+  char error[80] = "";
+  TEST_ASSERT_TRUE(applyPinsForm(fields, 3, CHIP_ESP32S3, S3_PINS, S3_PINS, saved, error, sizeof(error)));
+  const int8_t want[PIN_ROLES] = { -1, 13, -1, -1, -1, -1, 2 };
+  TEST_ASSERT_EQUAL_INT8_ARRAY(want, saved, PIN_ROLES);
+
+  // Pins not sent stay as they run now, here the CLK moved before
+  const int8_t inUse[PIN_ROLES] = { 11, 13, 10, 6, 4, 5, 1 };
+  FormField back[] = { { "buzzer", "15" } };
+  TEST_ASSERT_TRUE(applyPinsForm(back, 1, CHIP_ESP32S3, inUse, S3_PINS, saved, error, sizeof(error)));
+  const int8_t want2[PIN_ROLES] = { -1, 13, -1, -1, -1, 15, -1 };
+  TEST_ASSERT_EQUAL_INT8_ARRAY(want2, saved, PIN_ROLES);
+}
+
+static void test_pins_form_refuses_a_bad_set_and_says_which_job() {
+  int8_t saved[PIN_ROLES] = { 7, 7, 7, 7, 7, 7, 7 };
+  const int8_t untouched[PIN_ROLES] = { 7, 7, 7, 7, 7, 7, 7 };
+  char error[80] = "";
+  FormField word[] = { { "gps", "D2" } };
+  TEST_ASSERT_FALSE(applyPinsForm(word, 1, CHIP_ESP32S3, S3_PINS, S3_PINS, saved, error, sizeof(error)));
+  TEST_ASSERT_EQUAL_STRING("The GPS pin is a GPIO number.", error);
+  FormField big[] = { { "gps", "64" } };
+  TEST_ASSERT_FALSE(applyPinsForm(big, 1, CHIP_ESP32S3, S3_PINS, S3_PINS, saved, error, sizeof(error)));
+  FormField minus[] = { { "gps", "-1" } };
+  TEST_ASSERT_FALSE(applyPinsForm(minus, 1, CHIP_ESP32S3, S3_PINS, S3_PINS, saved, error, sizeof(error)));
+  FormField adc2[] = { { "ldr", "11" } };
+  TEST_ASSERT_FALSE(applyPinsForm(adc2, 1, CHIP_ESP32S3, S3_PINS, S3_PINS, saved, error, sizeof(error)));
+  TEST_ASSERT_EQUAL_STRING("GPIO 11 cannot be the Light sensor pin on this board.", error);
+  FormField twice[] = { { "buzzer", "6" } };
+  TEST_ASSERT_FALSE(applyPinsForm(twice, 1, CHIP_ESP32S3, S3_PINS, S3_PINS, saved, error, sizeof(error)));
+  TEST_ASSERT_EQUAL_STRING("The GPS and the Buzzer are both on GPIO 6.", error);
+  TEST_ASSERT_EQUAL_INT8_ARRAY(untouched, saved, PIN_ROLES);  // a refused form saves nothing
 }
 
 static void test_alarms_form_reads_the_whole_list() {
@@ -1015,6 +1082,10 @@ int main() {
   RUN_TEST(test_system_json_tells_the_firmware_trial);
   RUN_TEST(test_system_json_names_each_reset_and_rounds_the_temperature);
   RUN_TEST(test_system_json_fits_the_reply_with_long_texts_and_big_numbers);
+  RUN_TEST(test_pins_json);
+  RUN_TEST(test_pins_json_fits_the_reply_on_every_chip);
+  RUN_TEST(test_pins_form_saves_only_what_moved);
+  RUN_TEST(test_pins_form_refuses_a_bad_set_and_says_which_job);
   RUN_TEST(test_alarms_form_reads_the_whole_list);
   RUN_TEST(test_alarms_form_refuses_bad_lists_and_changes_nothing);
   RUN_TEST(test_reminders_form_reads_each_kind);
