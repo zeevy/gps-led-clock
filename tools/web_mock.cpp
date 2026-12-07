@@ -1,0 +1,137 @@
+// Writes the replies the web page's tests use (web/mock/*.json) with the firmware's own
+// JSON writers, so the page and the firmware cannot drift apart. tools/web_mock.py
+// builds and runs it.
+//
+// The clock in these replies: an ESP32 DevKit on the home Wi-Fi in India, 15:30 local
+// time from the GPS, one alarm tomorrow at 06:30, the matrix showing 15:30.
+
+#include <stdio.h>
+#include <string.h>
+
+#include "Settings.h"
+#include "WebJson.h"
+
+// The digits of the matrix font (Adafruit GFX glcdfont): 5 columns, the lowest bit at the top
+static const unsigned char DIGITS[10][5] = {
+  { 0x3E, 0x51, 0x49, 0x45, 0x3E }, { 0x00, 0x42, 0x7F, 0x40, 0x00 }, { 0x72, 0x49, 0x49, 0x49, 0x46 },
+  { 0x21, 0x41, 0x49, 0x4D, 0x33 }, { 0x18, 0x14, 0x12, 0x7F, 0x10 }, { 0x27, 0x45, 0x45, 0x45, 0x39 },
+  { 0x3C, 0x4A, 0x49, 0x49, 0x31 }, { 0x41, 0x21, 0x11, 0x09, 0x07 }, { 0x36, 0x49, 0x49, 0x49, 0x36 },
+  { 0x46, 0x49, 0x49, 0x29, 0x1E },
+};
+
+static void pixel(uint8_t* frame, int x, int y) {
+  frame[y * 4 + x / 8] |= 0x80 >> (x % 8);
+}
+
+static void digit(uint8_t* frame, int x, int value) {
+  for (int column = 0; column < 5; column++) {
+    for (int y = 0; y < 8; y++) {
+      if (DIGITS[value][column] & (1 << y)) pixel(frame, x + column, y);
+    }
+  }
+}
+
+static bool write(const char* dir, const char* name, const JsonOut& out) {
+  if (!out.ok()) {
+    fprintf(stderr, "%s did not fit\n", name);
+    return false;
+  }
+  char path[512];
+  snprintf(path, sizeof(path), "%s/%s", dir, name);
+  FILE* file = fopen(path, "w");
+  if (!file) {
+    fprintf(stderr, "cannot write %s\n", path);
+    return false;
+  }
+  fprintf(file, "%s\n", out.json());
+  fclose(file);
+  return true;
+}
+
+struct Net {
+  const char* ssid;
+  int rssi;
+  bool lock;
+};
+
+static const Net NETS[] = { { "Home", -58, true }, { "Home-5G", -66, true }, { "Cafe", -80, false } };
+
+static bool netAt(void*, uint8_t place, WifiNetView* net) {
+  net->ssid = NETS[place].ssid;
+  net->rssi = NETS[place].rssi;
+  net->lock = NETS[place].lock;
+  return true;
+}
+
+int main(int argc, char** argv) {
+  if (argc != 2) {
+    fprintf(stderr, "usage: web_mock <folder>\n");
+    return 2;
+  }
+  const char* dir = argv[1];
+  static char buffer[2048];
+  bool ok = true;
+
+  // The same places as the clock draws them (main.cpp): digits at 1, 7, 18 and 25, the colon at 14
+  StateView state = {};
+  state.version = "v2.1.0";
+  state.board = "esp32dev";
+  state.upSeconds = 86400;
+  state.freeHeap = 182340;
+  state.live = false;  // the mock server turns the WebSocket away, so the page polls
+  state.utc1970 = 1765101600;
+  state.offsetSeconds = 19800;
+  state.source = TIME_FROM_GPS;
+  state.agoSeconds = 3;
+  state.is24Hour = true;
+  state.gpsData = true;
+  state.satsSeen = 11;
+  state.satsUsed = 4;
+  state.gpsFix = true;
+  state.hasAlarm = true;
+  state.alarmHour = 6;
+  state.alarmMinute = 30;
+  state.alarmDays = 1;
+  state.ring = RING_IDLE;
+  state.wifi = "online";
+  state.rssi = -61;
+  state.ip = "192.168.1.23";
+  state.host = "gps-clock-1a2b";
+  state.brightness = 10;
+  digit(state.frame, 1, 1);
+  digit(state.frame, 7, 5);
+  digit(state.frame, 18, 3);
+  digit(state.frame, 25, 0);
+  for (int y = 3; y <= 4; y++) {
+    pixel(state.frame, 14, y);
+    pixel(state.frame, 15, y);
+  }
+  JsonOut stateOut(buffer, sizeof(buffer));
+  writeStateJson(stateOut, state);
+  ok &= write(dir, "state.json", stateOut);
+
+  Settings settings;
+  settingsDefaults(&settings);
+  strcpy(settings.zoneName, "Asia/Kolkata");
+  strcpy(settings.zoneRule, "IST-5:30");
+  strcpy(settings.welcomeText, "Arduino 32x8 GPS Clock");
+  strcpy(settings.wifiName, "Home");
+  strcpy(settings.wifiPassword, "never-sent");
+  settings.latitude = 17.385f;
+  settings.longitude = 78.4867f;
+  JsonOut settingsOut(buffer, sizeof(buffer));
+  writeSettingsJson(settingsOut, settings, true);
+  ok &= write(dir, "settings.json", settingsOut);
+
+  WifiView wifi = { "Home", "online", "192.168.1.23", "gps-clock-1a2b", -61, SCAN_DONE, 3, netAt, nullptr };
+  JsonOut wifiOut(buffer, sizeof(buffer));
+  writeWifiJson(wifiOut, wifi);
+  ok &= write(dir, "wifi.json", wifiOut);
+
+  JsonOut sessionOut(buffer, sizeof(buffer));
+  sessionOut.beginObject();
+  sessionOut.boolean("in", false);
+  sessionOut.endObject();
+  ok &= write(dir, "session.json", sessionOut);
+  return ok ? 0 : 1;
+}

@@ -107,7 +107,7 @@ void Max72xxPanel::fillScreen(uint16_t color) {
   memset(bitmap, color ? 0xff : 0, bitmapSize);
 }
 
-void Max72xxPanel::drawPixel(int16_t xx, int16_t yy, uint16_t color) {
+byte *Max72xxPanel::locate(int16_t xx, int16_t yy, byte *val) {
 	// Operating in bytes is faster and takes less code to run. We don't
 	// need values above 200, so switch from 16 bit ints to 8 bit unsigned
 	// ints (bytes).
@@ -133,7 +133,7 @@ void Max72xxPanel::drawPixel(int16_t xx, int16_t yy, uint16_t color) {
 
 	if ( x < 0 || x >= WIDTH || y < 0 || y >= HEIGHT ) {
 		// Ignore pixels outside the canvas.
-		return;
+		return NULL;
 	}
 
 	// Translate the x, y coordinate according to the layout of the
@@ -158,17 +158,30 @@ void Max72xxPanel::drawPixel(int16_t xx, int16_t yy, uint16_t color) {
 	x += (display - d * hDisplays) << 3; // x += (display % hDisplays) * 8
 	y += d << 3;												 // y += (display / hDisplays) * 8
 
+	*val = 1 << (y & 0b111);
+	return bitmap + x + WIDTH * (y >> 3);
+}
+
+void Max72xxPanel::drawPixel(int16_t xx, int16_t yy, uint16_t color) {
+	byte val;
+	byte *ptr = locate(xx, yy, &val);
+	if ( !ptr ) {
+		return;
+	}
+
 	// Update the color bit in our bitmap buffer.
-
-	byte *ptr = bitmap + x + WIDTH * (y >> 3);
-	byte val = 1 << (y & 0b111);
-
 	if ( color ) {
 		*ptr |= val;
 	}
 	else {
 		*ptr &= ~val;
 	}
+}
+
+bool Max72xxPanel::getPixel(int16_t x, int16_t y) {
+	byte val;
+	byte *ptr = locate(x, y, &val);
+	return ptr && (*ptr & val);
 }
 
 void Max72xxPanel::write() {

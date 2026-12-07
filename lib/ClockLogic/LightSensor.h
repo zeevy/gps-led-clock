@@ -30,6 +30,9 @@ class LightSensor {
    */
   uint8_t update(uint16_t reading);
 
+  /** @brief New lowest and highest brightness, from the web UI. The next update() uses them. */
+  void setRange(uint8_t low, uint8_t high);
+
  private:
   uint16_t dark_;
   uint16_t bright_;

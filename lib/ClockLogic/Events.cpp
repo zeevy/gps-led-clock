@@ -127,3 +127,26 @@ uint32_t TimedEvents::snoozeLeftMs(uint32_t nowMs) const {
   }
   return shortest;
 }
+
+bool nextAlarm(const AlarmSetting* alarms, const AlarmState* states, uint8_t count, uint32_t localSeconds,
+               NextAlarm* next) {
+  uint16_t today = localSeconds / SECONDS_PER_DAY;
+  uint32_t secondOfDay = localSeconds % SECONDS_PER_DAY;
+  uint32_t best = 0xFFFFFFFF;
+  for (uint8_t i = 0; i < count; i++) {
+    uint32_t at = alarms[i].hour * SECONDS_PER_HOUR + alarms[i].minute * 60UL;
+    for (uint8_t days = 0; days <= 7; days++) {
+      if (!(alarms[i].days & (1 << weekdayOf(today + days)))) continue;
+      if (days == 0 && (at <= secondOfDay || states[i].doneDay == today)) continue;
+      uint32_t wait = days * SECONDS_PER_DAY + at - secondOfDay;
+      if (wait < best) {
+        best = wait;
+        next->hour = alarms[i].hour;
+        next->minute = alarms[i].minute;
+        next->daysAhead = days;
+      }
+      break;  // the first day this alarm rings
+    }
+  }
+  return best != 0xFFFFFFFF;
+}

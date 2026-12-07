@@ -50,9 +50,12 @@
 //   ldrBegin()      sets up the light sensor pin
 //   ldrRead()       the light sensor reading, 0 to 1023
 // The Wi-Fi boards also define:
-//   hardwareRandom()  a random number from the hardware, for the hotspot password.
-//                     Call it with the radio on, which feeds the random number generator.
-//   cpuSlow()         the CPU at 80 MHz, for power saving
+//   hardwareRandom()  a random number from the hardware, for the hotspot password,
+//                     the web PIN and the web session. Call it with the radio on,
+//                     which feeds the random number generator.
+//   cpuSpeed(slow)    the CPU at 80 MHz for power saving, or back at its normal speed
+//   uptimeSeconds()   seconds since the start, for the web UI
+//   freeHeap()        free heap bytes, for the web UI
 
 #if defined(ARDUINO_ARCH_AVR)
 
@@ -217,7 +220,15 @@ inline uint32_t hardwareRandom() {
   return RANDOM_REG32;
 }
 
-inline void cpuSlow() {}  // the D1 mini runs at 80 MHz already
+inline void cpuSpeed(bool) {}  // the D1 mini runs at 80 MHz already
+
+inline uint32_t uptimeSeconds() {
+  return (uint32_t)(micros64() / 1000000ULL);
+}
+
+inline uint32_t freeHeap() {
+  return ESP.getFreeHeap();
+}
 
 inline void buzzerBegin() {
   pinMode(PIN_BUZZER, OUTPUT);
@@ -294,8 +305,18 @@ inline uint32_t hardwareRandom() {
   return esp_random();
 }
 
-inline void cpuSlow() {
-  setCpuFrequencyMhz(80);
+inline void cpuSpeed(bool slow) {
+  static uint32_t normalMhz = 0;  // the board's own speed, read before the first change
+  if (normalMhz == 0) normalMhz = getCpuFrequencyMhz();
+  setCpuFrequencyMhz(slow ? 80 : normalMhz);
+}
+
+inline uint32_t uptimeSeconds() {
+  return (uint32_t)(esp_timer_get_time() / 1000000LL);
+}
+
+inline uint32_t freeHeap() {
+  return ESP.getFreeHeap();
 }
 
 // LEDC in hardware. On the S2 mini, C3 and C6 the buzzer pin is the board's
@@ -321,6 +342,14 @@ inline uint16_t ldrRead() {
 
 #else
 #error "board.h has no block for this core yet"
+#endif
+
+// tools/build_info.py sets these: the release tag or the git commit, and the env name
+#ifndef FIRMWARE_VERSION
+#define FIRMWARE_VERSION "dev"
+#endif
+#ifndef FIRMWARE_BOARD
+#define FIRMWARE_BOARD "unknown"
 #endif
 
 #endif // BOARD_H

@@ -298,6 +298,30 @@ static const uint8_t STEP_4_LAYOUT[32] = {
   0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xAC, 0x8B, 0x4F, 0x41, 0x6F, 0x30, 0x9B, 0x42,
 };
 
+static void assertVersion2Defaults(const Settings& s) {
+  TEST_ASSERT_EQUAL_STRING("", s.zoneName);
+  TEST_ASSERT_EQUAL_STRING("IST-5:30", s.zoneRule);
+  TEST_ASSERT_EQUAL_UINT32(NO_PIN, s.webPin);
+  TEST_ASSERT_EQUAL_UINT8(10, s.dayBrightness);
+  TEST_ASSERT_EQUAL_UINT8(5, s.nightBrightness);
+  TEST_ASSERT_EQUAL_UINT8(1, s.brightnessMode);
+  TEST_ASSERT_EQUAL_UINT8(21, s.nightStartHour);
+  TEST_ASSERT_EQUAL_UINT8(7, s.nightEndHour);
+  TEST_ASSERT_EQUAL_UINT8(0, s.hourlyChime);
+  TEST_ASSERT_EQUAL_UINT8(0, s.powerSaving);
+  TEST_ASSERT_EQUAL_UINT16(150, s.infoEverySeconds);
+  TEST_ASSERT_EQUAL_STRING("HELLO", s.welcomeText);
+}
+
+// The defaults as main.cpp makes them: the built in ones and the config.h values
+static Settings configDefaults() {
+  Settings d;
+  settingsDefaults(&d);
+  strcpy(d.zoneRule, "IST-5:30");
+  strcpy(d.welcomeText, "HELLO");
+  return d;
+}
+
 static void assertDefaults(const Settings& s) {
   TEST_ASSERT_TRUE(isnan(s.latitude));
   TEST_ASSERT_TRUE(isnan(s.longitude));
@@ -307,6 +331,7 @@ static void assertDefaults(const Settings& s) {
   TEST_ASSERT_EQUAL_STRING("", s.wifiPassword);
   TEST_ASSERT_EQUAL_UINT16(SETTINGS_MAGIC, s.magic);
   TEST_ASSERT_EQUAL_UINT16(sizeof(Settings), s.size);
+  assertVersion2Defaults(s);
 }
 
 static void test_settings_layout_never_moves() {
@@ -319,25 +344,37 @@ static void test_settings_layout_never_moves() {
   TEST_ASSERT_EQUAL_UINT32(44, offsetof(Settings, wifiName));
   TEST_ASSERT_EQUAL_UINT32(77, offsetof(Settings, wifiPassword));
   TEST_ASSERT_EQUAL_UINT32(142, offsetof(Settings, spare1));
+  TEST_ASSERT_EQUAL_UINT32(144, offsetof(Settings, zoneName));
+  TEST_ASSERT_EQUAL_UINT32(176, offsetof(Settings, zoneRule));
+  TEST_ASSERT_EQUAL_UINT32(224, offsetof(Settings, webPin));
+  TEST_ASSERT_EQUAL_UINT32(228, offsetof(Settings, dayBrightness));
+  TEST_ASSERT_EQUAL_UINT32(229, offsetof(Settings, nightBrightness));
+  TEST_ASSERT_EQUAL_UINT32(230, offsetof(Settings, brightnessMode));
+  TEST_ASSERT_EQUAL_UINT32(231, offsetof(Settings, nightStartHour));
+  TEST_ASSERT_EQUAL_UINT32(232, offsetof(Settings, nightEndHour));
+  TEST_ASSERT_EQUAL_UINT32(233, offsetof(Settings, hourlyChime));
+  TEST_ASSERT_EQUAL_UINT32(234, offsetof(Settings, powerSaving));
+  TEST_ASSERT_EQUAL_UINT32(236, offsetof(Settings, infoEverySeconds));
+  TEST_ASSERT_EQUAL_UINT32(238, offsetof(Settings, welcomeText));
+  TEST_ASSERT_EQUAL_UINT32(271, offsetof(Settings, spare3));
 }
 
 static void test_settings_defaults_and_blank_storage() {
-  Settings s;
-  settingsDefaults(&s);
+  Settings s = configDefaults();
   assertDefaults(s);
 
   uint8_t blank[256];
   memset(blank, 0xFF, sizeof(blank));
-  TEST_ASSERT_FALSE(settingsFromBytes(blank, sizeof(blank), &s));
+  TEST_ASSERT_FALSE(settingsFromBytes(blank, sizeof(blank), configDefaults(), &s));
   assertDefaults(s);
 
-  TEST_ASSERT_FALSE(settingsFromBytes(STEP_4_LAYOUT, sizeof(STEP_4_LAYOUT), &s));
+  TEST_ASSERT_FALSE(settingsFromBytes(STEP_4_LAYOUT, sizeof(STEP_4_LAYOUT), configDefaults(), &s));
   assertDefaults(s);
 }
 
 static void test_settings_version_1_loads() {
   Settings s;
-  TEST_ASSERT_TRUE(settingsFromBytes(SETTINGS_V1, sizeof(SETTINGS_V1), &s));
+  TEST_ASSERT_TRUE(settingsFromBytes(SETTINGS_V1, sizeof(SETTINGS_V1), configDefaults(), &s));
   TEST_ASSERT_EQUAL_FLOAT(12.9716f, s.latitude);
   TEST_ASSERT_EQUAL_FLOAT(77.5946f, s.longitude);
   TEST_ASSERT_EQUAL_UINT16(9837, s.alarmDoneDays[0]);
@@ -347,9 +384,12 @@ static void test_settings_version_1_loads() {
   TEST_ASSERT_EQUAL_STRING("Home 2.4G", s.wifiName);
   TEST_ASSERT_EQUAL_STRING("secret123", s.wifiPassword);
 
-  // Saved again, it is the same bytes
+  assertVersion2Defaults(s);  // version 1 had none of these
+
+  // Saved again, the version 1 part is the same bytes. Only the size is new.
   settingsStamp(&s);
-  TEST_ASSERT_EQUAL_MEMORY(SETTINGS_V1, &s, sizeof(SETTINGS_V1));
+  TEST_ASSERT_EQUAL_UINT16(sizeof(Settings), s.size);
+  TEST_ASSERT_EQUAL_MEMORY(SETTINGS_V1 + 4, reinterpret_cast<const uint8_t*>(&s) + 4, sizeof(SETTINGS_V1) - 4);
 }
 
 static void test_settings_shorter_older_copy_keeps_new_defaults() {
@@ -360,7 +400,7 @@ static void test_settings_shorter_older_copy_keeps_new_defaults() {
   older[2] = 44;
   older[3] = 0;
   Settings s;
-  TEST_ASSERT_TRUE(settingsFromBytes(older, sizeof(older), &s));
+  TEST_ASSERT_TRUE(settingsFromBytes(older, sizeof(older), configDefaults(), &s));
   TEST_ASSERT_EQUAL_FLOAT(12.9716f, s.latitude);
   TEST_ASSERT_EQUAL_UINT16(9836, s.reminderClearedDays[0]);
   TEST_ASSERT_EQUAL_STRING("", s.wifiName);  // the 0xFF bytes after its end are not read
@@ -369,13 +409,13 @@ static void test_settings_shorter_older_copy_keeps_new_defaults() {
 
 static void test_settings_newer_longer_copy_loads_known_fields() {
   // After going back to older firmware: a newer, longer copy
-  uint8_t newer[256];
+  uint8_t newer[512];
   memset(newer, 0x5A, sizeof(newer));
   memcpy(newer, SETTINGS_V1, sizeof(SETTINGS_V1));
-  newer[2] = 200;
-  newer[3] = 0;
+  newer[2] = 300 & 0xFF;
+  newer[3] = 300 >> 8;
   Settings s;
-  TEST_ASSERT_TRUE(settingsFromBytes(newer, sizeof(newer), &s));
+  TEST_ASSERT_TRUE(settingsFromBytes(newer, sizeof(newer), configDefaults(), &s));
   TEST_ASSERT_EQUAL_STRING("Home 2.4G", s.wifiName);
   TEST_ASSERT_EQUAL_UINT16(sizeof(Settings), s.size);
 }
@@ -384,18 +424,55 @@ static void test_settings_bad_sizes_and_missing_end_marks() {
   Settings s;
   uint8_t copy[144];
   memcpy(copy, SETTINGS_V1, sizeof(copy));
-  TEST_ASSERT_FALSE(settingsFromBytes(copy, 100, &s));  // says 144, but only 100 bytes are there
+  TEST_ASSERT_FALSE(settingsFromBytes(copy, 100, configDefaults(), &s));  // says 144, but only 100 bytes are there
   assertDefaults(s);
   copy[2] = 3;
-  TEST_ASSERT_FALSE(settingsFromBytes(copy, sizeof(copy), &s));
-  TEST_ASSERT_FALSE(settingsFromBytes(copy, 2, &s));
+  TEST_ASSERT_FALSE(settingsFromBytes(copy, sizeof(copy), configDefaults(), &s));
+  TEST_ASSERT_FALSE(settingsFromBytes(copy, 2, configDefaults(), &s));
 
   memcpy(copy, SETTINGS_V1, sizeof(copy));
   for (size_t i = 0; i < WIFI_NAME_SIZE; i++) copy[offsetof(Settings, wifiName) + i] = 'A';
   for (size_t i = 0; i < WIFI_PASSWORD_SIZE; i++) copy[offsetof(Settings, wifiPassword) + i] = 'B';
-  TEST_ASSERT_TRUE(settingsFromBytes(copy, sizeof(copy), &s));
+  TEST_ASSERT_TRUE(settingsFromBytes(copy, sizeof(copy), configDefaults(), &s));
   TEST_ASSERT_EQUAL_UINT32(32, strlen(s.wifiName));
   TEST_ASSERT_EQUAL_UINT32(64, strlen(s.wifiPassword));
+}
+
+static void test_settings_values_out_of_range_take_the_defaults() {
+  Settings bad = configDefaults();
+  bad.webPin = 1000000;
+  bad.dayBrightness = 16;
+  bad.nightBrightness = 200;
+  bad.brightnessMode = 3;
+  bad.nightStartHour = 24;
+  bad.nightEndHour = 99;
+  bad.hourlyChime = 2;
+  bad.powerSaving = 7;
+  bad.infoEverySeconds = 29;
+  memset(bad.zoneName, 'Z', ZONE_NAME_SIZE);       // no end mark
+  memset(bad.welcomeText, 'W', WELCOME_TEXT_SIZE);  // no end mark
+  memset(bad.zoneRule, 0, ZONE_RULE_SIZE);          // empty rule
+  settingsStamp(&bad);
+  Settings s;
+  TEST_ASSERT_TRUE(settingsFromBytes(reinterpret_cast<const uint8_t*>(&bad), sizeof(bad), configDefaults(), &s));
+  TEST_ASSERT_EQUAL_UINT32(NO_PIN, s.webPin);
+  TEST_ASSERT_EQUAL_UINT8(10, s.dayBrightness);
+  TEST_ASSERT_EQUAL_UINT8(5, s.nightBrightness);
+  TEST_ASSERT_EQUAL_UINT8(1, s.brightnessMode);
+  TEST_ASSERT_EQUAL_UINT8(21, s.nightStartHour);
+  TEST_ASSERT_EQUAL_UINT8(7, s.nightEndHour);
+  TEST_ASSERT_EQUAL_UINT8(0, s.hourlyChime);
+  TEST_ASSERT_EQUAL_UINT8(0, s.powerSaving);
+  TEST_ASSERT_EQUAL_UINT16(150, s.infoEverySeconds);
+  TEST_ASSERT_EQUAL_STRING("", s.zoneName);  // an empty rule takes the default zone, name and rule
+  TEST_ASSERT_EQUAL_STRING("IST-5:30", s.zoneRule);
+  TEST_ASSERT_EQUAL_UINT32(32, strlen(s.welcomeText));
+
+  bad.infoEverySeconds = 3601;
+  bad.webPin = 999999;
+  TEST_ASSERT_TRUE(settingsFromBytes(reinterpret_cast<const uint8_t*>(&bad), sizeof(bad), configDefaults(), &s));
+  TEST_ASSERT_EQUAL_UINT16(150, s.infoEverySeconds);
+  TEST_ASSERT_EQUAL_UINT32(999999, s.webPin);
 }
 
 static void test_valid_wifi_login() {
@@ -480,6 +557,7 @@ int main() {
   RUN_TEST(test_settings_shorter_older_copy_keeps_new_defaults);
   RUN_TEST(test_settings_newer_longer_copy_loads_known_fields);
   RUN_TEST(test_settings_bad_sizes_and_missing_end_marks);
+  RUN_TEST(test_settings_values_out_of_range_take_the_defaults);
   RUN_TEST(test_valid_wifi_login);
   RUN_TEST(test_zone_without_daylight_saving);
   RUN_TEST(test_zones_with_daylight_saving);
