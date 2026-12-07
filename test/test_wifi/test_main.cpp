@@ -391,8 +391,8 @@ static void test_settings_bad_sizes_and_missing_end_marks() {
   TEST_ASSERT_FALSE(settingsFromBytes(copy, 2, &s));
 
   memcpy(copy, SETTINGS_V1, sizeof(copy));
-  memset(copy + offsetof(Settings, wifiName), 'A', WIFI_NAME_SIZE);
-  memset(copy + offsetof(Settings, wifiPassword), 'B', WIFI_PASSWORD_SIZE);
+  for (size_t i = 0; i < WIFI_NAME_SIZE; i++) copy[offsetof(Settings, wifiName) + i] = 'A';
+  for (size_t i = 0; i < WIFI_PASSWORD_SIZE; i++) copy[offsetof(Settings, wifiPassword) + i] = 'B';
   TEST_ASSERT_TRUE(settingsFromBytes(copy, sizeof(copy), &s));
   TEST_ASSERT_EQUAL_UINT32(32, strlen(s.wifiName));
   TEST_ASSERT_EQUAL_UINT32(64, strlen(s.wifiPassword));
