@@ -151,5 +151,40 @@ int main(int argc, char** argv) {
   sessionOut.boolean("in", false);
   sessionOut.endObject();
   ok &= write(dir, "session.json", sessionOut);
+
+  // An ESP32-S3 with PSRAM and a temperature sensor, so every row of the page has a value.
+  // The pins are the esp32s3 env's (platformio.ini).
+  SystemView system = {};
+  system.chip = "ESP32-S3";
+  system.revision = 2;  // v0.2
+  system.cores = 2;
+  system.cpuMhz = 240;
+  system.temperature = 41.5f;
+  system.flashSize = 4194304;
+  system.flashMhz = 80;
+  system.psramSize = 2097152;
+  system.psramFree = 2090000;
+  system.heapSize = 327680;
+  system.freeHeap = 182340;
+  system.heapMin = 150000;
+  system.heapBlock = 110000;
+  system.appSize = 1142228;
+  system.appSlot = 2031616;
+  system.sdk = "v5.5.1";
+  system.core = "3.3.0";
+  const uint8_t mac[6] = { 0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF };
+  memcpy(system.mac, mac, sizeof(mac));
+  system.reset = RESET_POWER_ON;
+  system.pins = { 11, 12, 10, 6, 4, 5, 1 };
+  system.modules = 4;
+  system.gpsBaud = 9600;
+  system.gpsChars = 123456;
+  system.gpsGood = 1000;
+  system.gpsBad = 2;
+  system.light = 512;
+  system.lightMax = 1023;  // ldrRead() reads 10 bits on every board (board.h)
+  JsonOut systemOut(buffer, sizeof(buffer));
+  writeSystemJson(systemOut, system);
+  ok &= write(dir, "system.json", systemOut);
   return ok ? 0 : 1;
 }

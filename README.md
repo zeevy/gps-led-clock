@@ -235,12 +235,12 @@ The clock makes the PIN once and keeps it after a restart. A 5 second hold scrol
 | Screen | What is on it |
 |---|---|
 | Home | The clock face as it is on the matrix, the time and where it comes from, the GPS, the next alarm and the Wi-Fi signal. A button sets the clock from the phone's time |
-| Settings | Time zone, 12 or 24 hour, day and night brightness, dim by sun, hours or light sensor, the hourly chime, how often the info scroll comes, the welcome text, power saving, and the place for the sun times |
+| Settings | In 6 groups, one at a time: Time (time zone, 12 or 24 hour), Brightness (day and night brightness, dim by sun, hours or light sensor, the night hours), Sound (the hourly chime), Scroll (how often the info scroll comes, the welcome text), Place (for the sun times) and Power (power saving) |
 | Wi-Fi | The networks nearby, and joining another one |
 | Alarms | Up to 8 alarms: the time, the days, and a switch to turn one off without deleting it |
 | Reminders | Up to 8 reminders: once, on weekdays, monthly or yearly, with the time, a countdown and the text |
 | Message | A text of up to 32 characters to scroll on the matrix, once or for up to 60 minutes, and a button to stop it |
-| System | Firmware version, board, uptime and free memory, a new PIN, and a restart |
+| System | Firmware version, board, uptime, why it last started, the core and SDK versions; the chip model, cores, CPU speed, flash, PSRAM and MAC; heap, PSRAM and firmware space used; the chip temperature (ESP32-S2, S3, C3 and C6, and classic ESP32 chips that have the sensor) and the light sensor reading; the GPS serial speed and sentence counts; the pins in use; a new PIN, and a restart |
 
 On the ESP32 boards the clock face updates twice a second. The D1 mini updates it once a second.
 

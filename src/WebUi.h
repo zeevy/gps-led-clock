@@ -45,6 +45,8 @@ void webCloseLive();
 // main.cpp gives these
 /** @brief The clock part of the state: the time, the GPS, the alarm, the brightness and the matrix */
 void clockStateView(StateView* view);
+/** @brief The clock part of GET /api/system: the matrix modules, the GPS counts and the light sensor */
+void clockSystemView(SystemView* view);
 /** @brief The time from the phone: it lasts until GPS or NTP time comes */
 void clockSetPhoneTime(uint32_t utc2000, uint32_t secondStartMs);
 /** @brief Saves a waiting settings change now, before a restart */

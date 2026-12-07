@@ -1,32 +1,129 @@
-// System: the firmware and the board, signed in or not, a new PIN, and a
-// restart asked first.
+// System: the firmware and the board, the hardware facts and how they are
+// read, signed in or not, a new PIN, and a restart asked first.
 import { expect, test } from '@playwright/test';
-import { card, clockState, nextPost } from './clock.js';
+import { card, clockState, clockSystem, nextPost, stopClock } from './clock.js';
 
-async function open(page, { signed = false, change } = {}) {
+async function open(page, { signed = false, change, facts } = {}) {
   const live = await clockState(page, change);
+  const reads = await clockSystem(page, facts);
   await page.route('**/api/session', (route) => route.fulfill({ json: { in: signed } }));
   await page.goto('/#system');
   await expect(card(page, 'Firmware')).toBeVisible();
-  return live;
+  return { live, reads };
 }
 
-test('the firmware version, the board, the up time and the free memory', async ({ page }) => {
+test('the firmware version, the board, the up time and the last start', async ({ page }) => {
   await open(page);
   const fw = card(page, 'Firmware');
   await expect(fw).toContainText('Version v2.1.0');
   await expect(fw).toContainText('ESP32 dev board');
   await expect(fw).toContainText('Boardesp32dev');
   await expect(fw).toContainText('Up for1 day 0 h');
-  await expect(fw).toContainText('Free memory178 KB');
+  await expect(fw).toContainText('Last startPower on');
+  await expect(fw).toContainText('Arduino core3.3.0');
+  await expect(fw).toContainText('SDKv5.5.1');
 });
 
-test('a D1 mini, up for an hour', async ({ page }) => {
-  await open(page, { change: (s) => Object.assign(s, { board: 'd1_mini', up: 3725, heap: 21000 }) });
+test('the chip, its memory, its sensors, the GPS and the wiring', async ({ page }) => {
+  await open(page);
+  const chip = card(page, 'Chip');
+  await expect(chip).toContainText('ModelESP32-S3, revision 0.2');
+  await expect(chip).toContainText('Processor2 cores at 240 MHz');
+  await expect(chip).toContainText('Flash4 MB at 80 MHz');
+  await expect(chip).toContainText('PSRAM2 MB');
+  await expect(chip).toContainText('Wi-Fi MACAA:BB:CC:DD:EE:FF');
+  const memory = card(page, 'Memory');
+  await expect(memory.getByRole('progressbar', { name: 'Heap' })).toHaveAttribute('aria-valuenow', '44');
+  await expect(memory).toContainText('178 KB free of 320 KB');
+  await expect(memory).toContainText('1.99 MB free of 2 MB');
+  await expect(memory.getByRole('progressbar', { name: 'Firmware space' })).toHaveAttribute('aria-valuenow', '56');
+  await expect(memory).toContainText('1.09 MB of 1.94 MB');
+  await expect(memory).toContainText('Lowest free heap146 KB');
+  await expect(memory).toContainText('Largest free block107 KB');
+  const sensors = card(page, 'Sensors');
+  await expect(sensors).toContainText('Chip temperature41.5 °C');
+  await expect(sensors.getByRole('progressbar', { name: 'Light sensor' })).toHaveAttribute('aria-valuenow', '50');
+  await expect(sensors).toContainText('512 of 1023');
+  const gps = card(page, 'GPS');
+  await expect(gps).toContainText('Serial speed9600 baud');
+  await expect(gps).toContainText('Satellites4 used of 11 seen');
+  await expect(gps).toContainText('Position fixYes');
+  await expect(gps).toContainText('Characters read123,456');
+  await expect(gps).toContainText('Good sentences1,000');
+  await expect(gps).toContainText('Bad checksums2');
+  const wiring = card(page, 'Wiring');
+  await expect(wiring).toContainText('Matrix DINGPIO 11');
+  await expect(wiring).toContainText('Matrix CSGPIO 10');
+  await expect(wiring).toContainText('Matrix modules4');
+  await expect(wiring).toContainText('GPS TX wireGPIO 6');
+  await expect(wiring).toContainText('Light sensorGPIO 1');
+});
+
+test('a D1 mini: pin names, no temperature sensor, no PSRAM and no heap size', async ({ page }) => {
+  await open(page, {
+    change: (s) => Object.assign(s, { board: 'd1_mini', up: 3725 }),
+    facts: (h) =>
+      Object.assign(h, {
+        chip: 'ESP8266EX',
+        rev: '',
+        cores: 1,
+        mhz: 80,
+        temp: null,
+        psram: 0,
+        psramFree: 0,
+        heapSize: null,
+        heap: 21000,
+        heapMin: null,
+        light: 300,
+        pins: { din: 13, clk: 14, cs: 15, gpsRx: 4, button: 0, buzzer: 5, ldr: 17 },
+      }),
+  });
   const fw = card(page, 'Firmware');
   await expect(fw).toContainText('D1 mini (ESP8266)');
   await expect(fw).toContainText('Up for1 h 2 min');
-  await expect(fw).toContainText('Free memory21 KB');
+  const chip = card(page, 'Chip');
+  await expect(chip).toContainText('ModelESP8266EX');
+  await expect(chip).toContainText('Processor1 core at 80 MHz');
+  await expect(chip).toContainText('PSRAMNone');
+  const memory = card(page, 'Memory');
+  await expect(memory.getByRole('progressbar')).toHaveCount(1);
+  await expect(memory).toContainText('Free heap21 KB');
+  await expect(memory).not.toContainText('Lowest free heap');
+  await expect(card(page, 'Sensors')).toContainText('Chip temperatureNo sensor on this chip');
+  const wiring = card(page, 'Wiring');
+  await expect(wiring).toContainText('Matrix DINGPIO 13 (D7)');
+  await expect(wiring).toContainText('ButtonGPIO 0 (D3)');
+  await expect(wiring).toContainText('Light sensorGPIO 17 (A0)');
+});
+
+test('no light sensor, and the temperature to 1 decimal', async ({ page }) => {
+  await open(page, { facts: (h) => Object.assign(h, { light: null, temp: 82.25, pins: { ...h.pins, ldr: -1 } }) });
+  await expect(card(page, 'Sensors')).toContainText('Light sensorNot fitted');
+  await expect(card(page, 'Sensors')).toContainText('Chip temperature82.3 °C');
+  await expect(card(page, 'Wiring')).toContainText('Light sensorNot used');
+});
+
+test('the facts are read again every 5 s, and a failed read says so with a retry', async ({ page }) => {
+  await stopClock(page);
+  const { reads } = await open(page);
+  await expect(card(page, 'Chip')).toContainText('ESP32-S3');
+  expect(reads()).toBe(1);
+  await page.clock.runFor(5000);
+  await expect.poll(reads).toBe(2);
+  await page.unroute('**/api/system');
+  await page.route('**/api/system', (route) => route.fulfill({ status: 404, contentType: 'text/plain', body: 'Not found' }));
+  await page.reload();
+  const hardware = card(page, 'Hardware');
+  await expect(hardware).toContainText('The hardware facts could not be read.');
+  await expect(card(page, 'Chip')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(1);
+  await expect(card(page, 'Firmware')).toContainText('Last start---');
+  await page.unroute('**/api/system');
+  const again = await clockSystem(page);
+  await hardware.getByRole('button', { name: 'Try again' }).click();
+  await expect(card(page, 'Chip')).toContainText('ESP32-S3');
+  expect(again()).toBe(1);
+  await expect(card(page, 'Hardware')).toHaveCount(0);
 });
 
 test('signed in', async ({ page }) => {
@@ -87,7 +184,7 @@ test('a new PIN is typed twice, sent, and the page asks for it', async ({ page }
 });
 
 test('Restart is asked first, and the page says when the clock is back', async ({ page }) => {
-  const live = await open(page, { signed: true });
+  const { live } = await open(page, { signed: true });
   await page.route('**/api/reboot', (route) => route.fulfill({ contentType: 'text/plain', body: 'Restarting.' }));
   await page.getByRole('button', { name: 'Restart' }).click();
   const ask = page.getByRole('dialog');

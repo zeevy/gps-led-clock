@@ -20,7 +20,7 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LIB = ROOT / "lib" / "ClockLogic"
 MOCK = ROOT / "web" / "mock"
-FILES = ["state.json", "settings.json", "wifi.json", "session.json", "alarms.json", "reminders.json"]
+FILES = ["state.json", "settings.json", "wifi.json", "session.json", "alarms.json", "reminders.json", "system.json"]
 
 
 def build(folder: pathlib.Path) -> pathlib.Path:

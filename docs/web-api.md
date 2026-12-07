@@ -14,6 +14,7 @@ Every GET needs no PIN. Every POST except `/api/auth` needs the session cookie (
 | `GET /api/settings` | the settings, below |
 | `GET /api/wifi` | the Wi-Fi status and the networks found, below |
 | `GET /api/session` | `{"in":true}` when this browser is signed in, else `{"in":false}` |
+| `GET /api/system` | the board: chip, memory, firmware, pins and GPS counts, below |
 | `POST /api/auth` | `pin=123456`. `200` `Signed in.` and the cookie. `400` `A PIN is 6 digits.` `403` `That PIN is not right.` `429` with `Retry-After: <seconds>` and `Too many wrong PINs. Try again later.` 5 wrong tries lock it for 1 minute. Each lock in a row is twice as long, up to 1 hour, until a right PIN |
 | `POST /api/settings` | any of the settings fields below. `200` `Saved.` `400` with the reason; then nothing was changed |
 | `POST /api/time` | `t=<Date.now()>` (ms since 1970, UTC). `200` `Time set.` It lasts until GPS or NTP time comes |
@@ -122,6 +123,52 @@ POST field rules (a POST may carry any subset; all fields are checked before any
 
 - `ssid`: the saved network, `""` for none. The saved password is never sent.
 - `scan`: `none` (no scan yet), `busy` or `done`. `nets`: the last scan, strongest first, each name once, at most 20. Fewer when the names do not fit in the 2048 byte reply.
+
+## System (`GET /api/system`)
+
+```json
+{
+  "chip": "ESP32-S3",
+  "rev": "0.2",
+  "cores": 2,
+  "mhz": 240,
+  "temp": 41.5,
+  "flash": 4194304,
+  "flashMhz": 80,
+  "psram": 2097152,
+  "psramFree": 2090000,
+  "heapSize": 327680,
+  "heap": 182340,
+  "heapMin": 150000,
+  "heapBlock": 110000,
+  "app": 1142228,
+  "appSlot": 2031616,
+  "sdk": "v5.5.1",
+  "core": "3.3.0",
+  "mac": "AA:BB:CC:DD:EE:FF",
+  "reset": "power on",
+  "pins": { "din": 11, "clk": 12, "cs": 10, "gpsRx": 6, "button": 4, "buzzer": 5, "ldr": 1 },
+  "modules": 4,
+  "gpsBaud": 9600,
+  "gpsChars": 123456,
+  "gpsGood": 1000,
+  "gpsBad": 2,
+  "light": 512,
+  "lightMax": 1023
+}
+```
+
+- `chip`: the chip model, for example `ESP32-D0WD-V3`, `ESP32-S3`, `ESP32-C3` or `ESP8266EX`. `rev`: its revision as `major.minor`, `""` on the D1 mini. `cores`: CPU cores. `mhz`: CPU speed now (80 with power saving on the ESP32 boards).
+- `temp`: the chip's own temperature in C, 1 decimal. It runs warmer than the room. `null` when the chip has no sensor: the D1 mini, and classic ESP32 chips made without one.
+- `flash`: flash size in bytes. `flashMhz`: flash speed. `psram` and `psramFree`: PSRAM in bytes, `0` when there is none.
+- `heapSize`: heap in all, `heap`: free heap now (as in the state), `heapMin`: the least free heap since the start, `heapBlock`: the biggest free block. All in bytes. `heapSize` and `heapMin` are `null` on the D1 mini.
+- `app`: the firmware's size in bytes. `appSlot`: the most it can be: the app partition on the ESP32 boards, the 1 MB code area on the D1 mini (1044464 bytes).
+- `sdk`: the Espressif SDK version. `core`: the Arduino core version. `mac`: the Wi-Fi MAC.
+- `reset`: why the chip last started: `power on`, `restart` (the firmware restarted it, as after `POST /api/reboot`), `panic` (a crash), `watchdog`, `brownout` (the supply dropped too low), `deep sleep`, `external pin`, `reset over USB` (as after an upload on the S3, C3 and C6) or `unknown`.
+- `pins`: the GPIO numbers this build uses: the matrix `din` (SPI MOSI), `clk` (SPI SCK) and `cs`, the GPS module's TX on `gpsRx`, the button, the buzzer and the light sensor. The GPS only sends to the clock, so it has no TX pin. On the D1 mini `ldr` is `17`, its only analog pin A0.
+- `modules`: 8x8 modules in the matrix.
+- `gpsBaud`: the GPS serial speed. `gpsChars`: characters the GPS sent since the start. `gpsGood` and `gpsBad`: sentences with a good and a bad checksum.
+- `light`: the light sensor reading, read at each request in any brightness mode, `0` (dark) to `lightMax` (`1023` on every board). `null` when the build has no sensor.
 
 ## Alarms (`GET /api/alarms`, and `POST /api/alarms`)
 

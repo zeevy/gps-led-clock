@@ -4,6 +4,7 @@
 
 #include <math.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 #include <unity.h>
 
@@ -666,6 +667,137 @@ static void test_eight_long_reminders_fit_the_reply() {
   TEST_ASSERT_TRUE(out.ok());
 }
 
+// ---------------------------------------------------------------------------
+// The board (GET /api/system)
+// ---------------------------------------------------------------------------
+
+static SystemView sampleSystem() {
+  SystemView v = {};
+  v.chip = "ESP32-S3";
+  v.revision = 2;  // v0.2
+  v.cores = 2;
+  v.cpuMhz = 240;
+  v.temperature = 41.46f;
+  v.flashSize = 4194304;
+  v.flashMhz = 80;
+  v.psramSize = 2097152;
+  v.psramFree = 2090000;
+  v.heapSize = 327680;
+  v.freeHeap = 182340;
+  v.heapMin = 150000;
+  v.heapBlock = 110000;
+  v.appSize = 1142228;
+  v.appSlot = 2031616;
+  v.sdk = "v5.5.1";
+  v.core = "3.3.0";
+  const uint8_t mac[6] = { 0xAA, 0xBB, 0xCC, 0x0D, 0xEE, 0xFF };
+  memcpy(v.mac, mac, sizeof(mac));
+  v.reset = RESET_POWER_ON;
+  v.pins = { 11, 12, 10, 6, 4, 5, 1 };
+  v.modules = 4;
+  v.gpsBaud = 9600;
+  v.gpsChars = 123456;
+  v.gpsGood = 1000;
+  v.gpsBad = 2;
+  v.light = 512;
+  v.lightMax = 1023;
+  return v;
+}
+
+static void test_system_json() {
+  char buffer[900];
+  JsonOut out(buffer, sizeof(buffer));
+  writeSystemJson(out, sampleSystem());
+  TEST_ASSERT_TRUE(out.ok());
+  TEST_ASSERT_EQUAL_STRING(
+    "{\"chip\":\"ESP32-S3\",\"rev\":\"0.2\",\"cores\":2,\"mhz\":240,\"temp\":41.5,\"flash\":4194304,\"flashMhz\":80,"
+    "\"psram\":2097152,\"psramFree\":2090000,\"heapSize\":327680,\"heap\":182340,\"heapMin\":150000,"
+    "\"heapBlock\":110000,\"app\":1142228,\"appSlot\":2031616,\"sdk\":\"v5.5.1\",\"core\":\"3.3.0\","
+    "\"mac\":\"AA:BB:CC:0D:EE:FF\",\"reset\":\"power on\","
+    "\"pins\":{\"din\":11,\"clk\":12,\"cs\":10,\"gpsRx\":6,\"button\":4,\"buzzer\":5,\"ldr\":1},"
+    "\"modules\":4,\"gpsBaud\":9600,\"gpsChars\":123456,\"gpsGood\":1000,\"gpsBad\":2,\"light\":512,\"lightMax\":1023}",
+    buffer);
+}
+
+static void test_system_json_writes_null_for_what_the_board_cannot_tell() {
+  SystemView v = sampleSystem();
+  v.chip = "ESP8266EX";
+  v.revision = NO_REVISION;
+  v.temperature = NAN;
+  v.heapSize = -1;
+  v.heapMin = -1;
+  v.light = -1;
+  v.pins.ldr = -1;
+  char buffer[900];
+  JsonOut out(buffer, sizeof(buffer));
+  writeSystemJson(out, v);
+  TEST_ASSERT_TRUE(out.ok());
+  TEST_ASSERT_NOT_NULL(strstr(buffer, "{\"chip\":\"ESP8266EX\",\"rev\":\"\",\"cores\":2,\"mhz\":240,\"temp\":null,"));
+  TEST_ASSERT_NOT_NULL(strstr(buffer, "\"heapSize\":null,\"heap\":182340,\"heapMin\":null,\"heapBlock\":110000,"));
+  TEST_ASSERT_NOT_NULL(strstr(buffer, "\"ldr\":-1},"));
+  TEST_ASSERT_NOT_NULL(strstr(buffer, "\"light\":null,\"lightMax\":1023}"));
+}
+
+static void test_system_json_names_each_reset_and_rounds_the_temperature() {
+  const char* const names[] = {
+    "unknown",  "power on",   "restart",      "panic",          "watchdog",
+    "brownout", "deep sleep", "external pin", "reset over USB", "unknown",
+  };
+  char buffer[900];
+  char expected[40];
+  for (uint8_t reset = RESET_UNKNOWN; reset <= RESET_USB + 1; reset++) {
+    SystemView v = sampleSystem();
+    v.reset = reset;
+    JsonOut out(buffer, sizeof(buffer));
+    writeSystemJson(out, v);
+    snprintf(expected, sizeof(expected), "\"reset\":\"%s\",", names[reset]);
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(buffer, expected), expected);
+  }
+
+  const float temps[] = { 53.333f, -5.04f, 0.0f, 120.0f };
+  const char* const written[] = { "\"temp\":53.3,", "\"temp\":-5,", "\"temp\":0,", "\"temp\":120," };
+  for (uint8_t i = 0; i < 4; i++) {
+    SystemView v = sampleSystem();
+    v.temperature = temps[i];
+    JsonOut out(buffer, sizeof(buffer));
+    writeSystemJson(out, v);
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(buffer, written[i]), written[i]);
+  }
+
+  SystemView v = sampleSystem();
+  v.revision = 301;  // v3.1
+  JsonOut out(buffer, sizeof(buffer));
+  writeSystemJson(out, v);
+  TEST_ASSERT_NOT_NULL(strstr(buffer, "\"rev\":\"3.1\","));
+}
+
+static void test_system_json_fits_the_reply_with_long_texts_and_big_numbers() {
+  static char longText[65];
+  memset(longText, '"', 64);  // each one doubles in the JSON
+  longText[64] = '\0';
+  SystemView v = sampleSystem();
+  v.chip = longText;
+  v.sdk = longText;
+  v.core = longText;
+  v.revision = 65534;
+  v.cores = 255;
+  v.cpuMhz = 65535;
+  v.temperature = -12345.6f;
+  v.flashSize = v.psramSize = v.psramFree = v.freeHeap = v.heapBlock = 4294967295UL;
+  v.appSize = v.appSlot = v.gpsBaud = v.gpsChars = v.gpsGood = v.gpsBad = 4294967295UL;
+  v.heapSize = v.heapMin = 2147483647L;
+  v.flashMhz = v.lightMax = 65535;
+  v.light = 32767;
+  v.reset = RESET_PIN;
+  v.pins = { -128, -128, -128, -128, -128, -128, -128 };
+  v.modules = 255;
+  char buffer[2048];  // the reply buffer of WebUi.cpp
+  JsonOut out(buffer, sizeof(buffer));
+  writeSystemJson(out, v);
+  TEST_ASSERT_TRUE(out.ok());
+  TEST_ASSERT_NOT_NULL(strstr(buffer, "\"gpsChars\":4294967295,"));
+}
+
 static void test_alarms_form_reads_the_whole_list() {
   FormField fields[] = { { "n", "2" }, { "a1", "23,59,65,0" }, { "a0", "6,30,62,1" } };
   AlarmSetting alarms[SETTINGS_MAX_ALARMS];
@@ -860,6 +992,10 @@ int main() {
   RUN_TEST(test_alarms_json);
   RUN_TEST(test_reminders_json);
   RUN_TEST(test_eight_long_reminders_fit_the_reply);
+  RUN_TEST(test_system_json);
+  RUN_TEST(test_system_json_writes_null_for_what_the_board_cannot_tell);
+  RUN_TEST(test_system_json_names_each_reset_and_rounds_the_temperature);
+  RUN_TEST(test_system_json_fits_the_reply_with_long_texts_and_big_numbers);
   RUN_TEST(test_alarms_form_reads_the_whole_list);
   RUN_TEST(test_alarms_form_refuses_bad_lists_and_changes_nothing);
   RUN_TEST(test_reminders_form_reads_each_kind);

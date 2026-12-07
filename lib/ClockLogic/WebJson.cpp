@@ -297,6 +297,71 @@ void writeWifiJson(JsonOut& out, const WifiView& view) {
   out.endObject();
 }
 
+static const char* resetName(uint8_t reset) {
+  static const char* const NAMES[] = {
+    "unknown",  "power on",   "restart",      "panic",          "watchdog",
+    "brownout", "deep sleep", "external pin", "reset over USB",
+  };
+  return reset < sizeof(NAMES) / sizeof(NAMES[0]) ? NAMES[reset] : "unknown";
+}
+
+/** A value below 0 is one the board cannot tell */
+static void numberOrNull(JsonOut& out, const char* name, long value) {
+  if (value < 0) out.null(name);
+  else out.number(name, value);
+}
+
+void writeSystemJson(JsonOut& out, const SystemView& view) {
+  char revision[12] = "";
+  if (view.revision != NO_REVISION) {
+    snprintf(revision, sizeof(revision), "%u.%u", (unsigned)(view.revision / 100), (unsigned)(view.revision % 100));
+  }
+  char mac[18];
+  snprintf(mac, sizeof(mac), "%02X:%02X:%02X:%02X:%02X:%02X", view.mac[0], view.mac[1], view.mac[2], view.mac[3],
+           view.mac[4], view.mac[5]);
+
+  out.beginObject();
+  out.text("chip", view.chip);
+  out.text("rev", revision);
+  out.number("cores", view.cores);
+  out.number("mhz", view.cpuMhz);
+  // 1 decimal: the sensor is not more exact than that
+  out.decimal("temp", roundf(view.temperature * 10.0f) / 10.0f);  // still NAN, so null, for NAN
+  out.unsignedNumber("flash", view.flashSize);
+  out.number("flashMhz", view.flashMhz);
+  out.unsignedNumber("psram", view.psramSize);
+  out.unsignedNumber("psramFree", view.psramFree);
+  numberOrNull(out, "heapSize", view.heapSize);
+  out.unsignedNumber("heap", view.freeHeap);
+  numberOrNull(out, "heapMin", view.heapMin);
+  out.unsignedNumber("heapBlock", view.heapBlock);
+  out.unsignedNumber("app", view.appSize);
+  out.unsignedNumber("appSlot", view.appSlot);
+  out.text("sdk", view.sdk);
+  out.text("core", view.core);
+  out.text("mac", mac);
+  out.text("reset", resetName(view.reset));
+
+  out.beginObject("pins");
+  out.number("din", view.pins.din);
+  out.number("clk", view.pins.clk);
+  out.number("cs", view.pins.cs);
+  out.number("gpsRx", view.pins.gpsRx);
+  out.number("button", view.pins.button);
+  out.number("buzzer", view.pins.buzzer);
+  out.number("ldr", view.pins.ldr);
+  out.endObject();
+
+  out.number("modules", view.modules);
+  out.unsignedNumber("gpsBaud", view.gpsBaud);
+  out.unsignedNumber("gpsChars", view.gpsChars);
+  out.unsignedNumber("gpsGood", view.gpsGood);
+  out.unsignedNumber("gpsBad", view.gpsBad);
+  numberOrNull(out, "light", view.light);
+  out.number("lightMax", view.lightMax);
+  out.endObject();
+}
+
 uint8_t orderNetworks(const NetworkList& list, uint8_t* order, uint8_t max) {
   uint8_t chosen = 0;
   while (chosen < max) {

@@ -121,6 +121,23 @@ export function offsetText(off) {
 // Free memory in KB.
 export const kb = (bytes) => (bytes == null ? '---' : `${Math.round(bytes / 1024)} KB`);
 
+// A size in KB under 1 MB, else in MB with up to 2 decimals: 4 MB, 1.09 MB.
+export const size = (bytes) => (bytes == null ? '---' : bytes < 1048576 ? kb(bytes) : `${+(bytes / 1048576).toFixed(2)} MB`);
+
+// A count with commas: 123,456.
+export const count = (n) => (n == null ? '---' : n.toLocaleString('en-US'));
+
+// The D1 mini's pin names, by GPIO number. A0 is 17.
+const D1_PINS = { 16: 'D0', 5: 'D1', 4: 'D2', 0: 'D3', 2: 'D4', 14: 'D5', 12: 'D6', 13: 'D7', 15: 'D8', 3: 'RX', 1: 'TX', 17: 'A0' };
+
+// A pin as GPIO 4, with its name on the D1 mini: GPIO 4 (D2). -1 is a pin
+// the build does not use.
+export function pinText(gpio, board) {
+  if (gpio == null || gpio < 0) return 'Not used';
+  const name = board === 'd1_mini' && D1_PINS[gpio];
+  return name ? `GPIO ${gpio} (${name})` : `GPIO ${gpio}`;
+}
+
 // The PlatformIO board names, in words.
 export const BOARDS = {
   esp32dev: 'ESP32 dev board',

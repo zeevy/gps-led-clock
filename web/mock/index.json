@@ -22,5 +22,9 @@
   "/api/reminders": {
     "file": "reminders.json",
     "type": "application/json"
+  },
+  "/api/system": {
+    "file": "system.json",
+    "type": "application/json"
   }
 }
