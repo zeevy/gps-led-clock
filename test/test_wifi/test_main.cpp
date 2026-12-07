@@ -349,6 +349,9 @@ static void assertDefaults(const Settings& s) {
   TEST_ASSERT_EQUAL_UINT16(SETTINGS_MAGIC, s.magic);
   TEST_ASSERT_EQUAL_UINT16(sizeof(Settings), s.size);
   assertVersion2Defaults(s);
+  TEST_ASSERT_EQUAL_UINT8(0, s.haOn);
+  TEST_ASSERT_EQUAL_UINT16(HA_DEFAULT_PORT, s.haPort);
+  TEST_ASSERT_EQUAL_STRING("", s.haHost);
 }
 
 static void test_settings_layout_never_moves() {
@@ -381,7 +384,13 @@ static void test_settings_layout_never_moves() {
   TEST_ASSERT_EQUAL_UINT32(634, offsetof(Settings, spare4));
   TEST_ASSERT_EQUAL_UINT32(636, offsetof(Settings, pins));
   TEST_ASSERT_EQUAL_UINT32(643, offsetof(Settings, spare5));
-  TEST_ASSERT_EQUAL_UINT32(644, sizeof(Settings));
+  TEST_ASSERT_EQUAL_UINT32(644, offsetof(Settings, haOn));
+  TEST_ASSERT_EQUAL_UINT32(645, offsetof(Settings, spare6));
+  TEST_ASSERT_EQUAL_UINT32(646, offsetof(Settings, haPort));
+  TEST_ASSERT_EQUAL_UINT32(648, offsetof(Settings, haHost));
+  TEST_ASSERT_EQUAL_UINT32(712, offsetof(Settings, haUser));
+  TEST_ASSERT_EQUAL_UINT32(776, offsetof(Settings, haPassword));
+  TEST_ASSERT_EQUAL_UINT32(840, sizeof(Settings));
 }
 
 static void test_settings_defaults_and_blank_storage() {
@@ -628,6 +637,60 @@ static void test_settings_pins_load_and_bad_ones_take_the_board_pin() {
   TEST_ASSERT_EQUAL_INT8(34, s.pins[ROLE_LDR]);
 }
 
+static void test_settings_version_4_has_home_assistant_off() {
+  Settings v4 = savedLists();
+  v4.powerSaving = 1;
+  settingsStamp(&v4);
+  const uint16_t V4_SIZE = 644;
+  uint8_t bytes[1008];
+  memset(bytes, 0x01, sizeof(bytes));  // what follows it is not read: 1 would turn Home Assistant on
+  memcpy(bytes, &v4, V4_SIZE);
+  bytes[2] = V4_SIZE & 0xFF;
+  bytes[3] = V4_SIZE >> 8;
+  Settings s;
+  TEST_ASSERT_TRUE(settingsFromBytes(bytes, sizeof(bytes), configDefaults(), &s));
+  TEST_ASSERT_EQUAL_UINT8(0, s.haOn);
+  TEST_ASSERT_EQUAL_UINT16(HA_DEFAULT_PORT, s.haPort);
+  TEST_ASSERT_EQUAL_STRING("", s.haHost);
+  TEST_ASSERT_EQUAL_STRING("", s.haUser);
+  TEST_ASSERT_EQUAL_STRING("", s.haPassword);
+  TEST_ASSERT_EQUAL_UINT8(1, s.powerSaving);  // kept: Home Assistant is off
+}
+
+static void test_settings_home_assistant_loads_and_bad_values_are_fixed() {
+  Settings saved = configDefaults();
+  saved.haOn = 1;
+  saved.haPort = 8883;
+  strcpy(saved.haHost, "homeassistant.lan");
+  strcpy(saved.haUser, "clock");
+  strcpy(saved.haPassword, "pass word");
+  saved.powerSaving = 1;  // cannot be on with Home Assistant
+  Settings s = loadCopy(saved);
+  TEST_ASSERT_EQUAL_UINT8(1, s.haOn);
+  TEST_ASSERT_EQUAL_UINT16(8883, s.haPort);
+  TEST_ASSERT_EQUAL_STRING("homeassistant.lan", s.haHost);
+  TEST_ASSERT_EQUAL_STRING("clock", s.haUser);
+  TEST_ASSERT_EQUAL_STRING("pass word", s.haPassword);
+  TEST_ASSERT_EQUAL_UINT8(0, s.powerSaving);
+
+  saved.haOn = 7;
+  saved.haPort = 0;
+  memset(saved.haHost, 'h', HA_HOST_SIZE);
+  memset(saved.haUser, 'u', HA_LOGIN_SIZE);
+  memset(saved.haPassword, 'p', HA_LOGIN_SIZE);
+  s = loadCopy(saved);
+  TEST_ASSERT_EQUAL_UINT8(0, s.haOn);
+  TEST_ASSERT_EQUAL_UINT16(HA_DEFAULT_PORT, s.haPort);
+  TEST_ASSERT_EQUAL_UINT32(HA_HOST_SIZE - 1, strlen(s.haHost));
+  TEST_ASSERT_EQUAL_UINT32(HA_LOGIN_SIZE - 1, strlen(s.haUser));
+  TEST_ASSERT_EQUAL_UINT32(HA_LOGIN_SIZE - 1, strlen(s.haPassword));
+
+  saved.haOn = 1;
+  saved.haHost[0] = '\0';  // on with no broker: off
+  s = loadCopy(saved);
+  TEST_ASSERT_EQUAL_UINT8(0, s.haOn);
+}
+
 static void test_settings_lists_load_and_bad_ones_take_the_defaults() {
   Settings s = loadCopy(savedLists());
   TEST_ASSERT_EQUAL_UINT8(2, s.alarmCount);
@@ -699,6 +762,8 @@ int main() {
   RUN_TEST(test_settings_lists_load_and_bad_ones_take_the_defaults);
   RUN_TEST(test_settings_version_3_keeps_the_board_pins);
   RUN_TEST(test_settings_pins_load_and_bad_ones_take_the_board_pin);
+  RUN_TEST(test_settings_version_4_has_home_assistant_off);
+  RUN_TEST(test_settings_home_assistant_loads_and_bad_values_are_fixed);
   RUN_TEST(test_valid_wifi_login);
   RUN_TEST(test_zone_without_daylight_saving);
   RUN_TEST(test_zones_with_daylight_saving);

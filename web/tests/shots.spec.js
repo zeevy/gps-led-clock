@@ -2,7 +2,7 @@
 // run in, into test-results/shots, for a person to look over. They check
 // nothing themselves.
 import { expect, test } from '@playwright/test';
-import { card, clockState } from './clock.js';
+import { card, clockState, sample } from './clock.js';
 
 const SHOTS = 'test-results/shots';
 
@@ -38,6 +38,16 @@ for (const theme of ['light', 'dark']) {
       await wholePage(page, `${SHOTS}/${testInfo.project.name}-${name}-${theme}.png`);
     });
   }
+
+  test(`picture of the Home Assistant group, waiting with an error, ${theme}`, async ({ page }, testInfo) => {
+    await clockState(page);
+    await page.route('**/api/ha', (route) => route.fulfill({ json: sample('ha-waiting') }));
+    await page.emulateMedia({ colorScheme: theme });
+    await page.goto('/#settings');
+    await page.getByRole('navigation', { name: 'Groups' }).getByRole('button', { name: 'Home Assistant', exact: true }).click();
+    await expect(page.getByRole('switch', { name: 'Home Assistant' })).toBeVisible();
+    await wholePage(page, `${SHOTS}/${testInfo.project.name}-homeassistant-${theme}.png`);
+  });
 
   test(`picture of the PIN dialog and the zone list, ${theme}`, async ({ page }, testInfo) => {
     await clockState(page);

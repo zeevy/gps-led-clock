@@ -70,6 +70,7 @@
 #include "WifiNet.h"
 #include "WebUi.h"
 #include "Firmware.h"
+#include "HaClient.h"
 
 // ============================================================================
 // FIXED VALUES (the settings are in config.h)
@@ -1066,6 +1067,7 @@ void serviceEvents() {
   syncClockFromGps();
   #if HAS_WIFI
   netUpdate(now, gpsHasTime());
+  haUpdate(now, netOnline());
   fwUpdate(now, netOnline());
   syncClockFromNtp();
   if (settingsDirty && now - settingsChangedMs >= SETTINGS_SAVE_DELAY_MS) saveSettings();
@@ -1326,6 +1328,53 @@ void clockStopMessage() {
   if (messageScrolling) scrollBreaks++;
 }
 
+/** What Home Assistant shows */
+void clockHaStates(HaStates* states) {
+  states->day = settings.dayBrightness;
+  states->night = settings.nightBrightness;
+  states->mode = settings.brightnessMode;
+  states->chime = settings.hourlyChime != 0;
+  states->ringing = events.ringing();
+  states->source = timeValid ? timeSource : (uint8_t)TIME_FROM_NONE;
+  states->sats = (uint8_t)countSatsInView();
+  memcpy(states->text, message.text(), sizeof(states->text));  // "" when none shows
+}
+
+/** A command from Home Assistant, as the web UI would do it */
+void clockHaCommand(const HaCommand& command) {
+  uint16_t changed = 0;
+  switch (command.kind) {
+    case HA_COMMAND_TEXT:
+      clockShowMessage(command.text, 0);
+      return;
+    case HA_COMMAND_STOP:
+      if (events.ringing() || events.snoozed()) {
+        if (events.stop()) saveEventDays();
+        debugLine(F("ALARM STOPPED BY HOME ASSISTANT"));
+      }
+      return;
+    case HA_COMMAND_DAY:
+      settings.dayBrightness = command.value;
+      changed = CHANGED_BRIGHTNESS;
+      break;
+    case HA_COMMAND_NIGHT:
+      settings.nightBrightness = command.value;
+      changed = CHANGED_BRIGHTNESS;
+      break;
+    case HA_COMMAND_MODE:
+      settings.brightnessMode = command.value;
+      changed = CHANGED_BRIGHTNESS;
+      break;
+    case HA_COMMAND_CHIME:
+      settings.hourlyChime = command.value;
+      changed = CHANGED_CHIME;
+      break;
+    default:
+      return;
+  }
+  clockSettingsChanged(changed, is24Hour);
+}
+
 /** Beeps and scrolls the message when it is due. Called from loop() when no alarm rings and no reminder waits. */
 void showMessage() {
   if (!message.due(millis())) return;
@@ -1477,6 +1526,7 @@ void setup() {
   is24Hour = EEPROM.read(EEPROM_TIME_FORMAT_ADDR) == 1;
   #if HAS_WIFI
   netBegin(&settings);
+  haBegin(&settings, netHostName());
   #else
   checkPowerCycles();
   #endif

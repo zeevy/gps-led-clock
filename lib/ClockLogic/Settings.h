@@ -31,6 +31,9 @@ const size_t WIFI_PASSWORD_SIZE = 65;  // 63 characters or 64 hex digits, and th
 const size_t ZONE_NAME_SIZE = 32;      // "America/Argentina/Rio_Gallegos" is 30, and the end mark
 const size_t ZONE_RULE_SIZE = 48;      // the longest rule in posix_tz_db is 44, and the end mark
 const size_t WELCOME_TEXT_SIZE = 33;   // 32 characters and the end mark
+const size_t HA_HOST_SIZE = 64;        // a broker name of 63 characters, and the end mark
+const size_t HA_LOGIN_SIZE = 64;       // the MQTT user or password: 63 characters and the end mark
+const uint16_t HA_DEFAULT_PORT = 1883;
 const uint32_t NO_PIN = 0xFFFFFFFF;    // Settings::webPin before the first PIN is made
 const uint8_t BRIGHTNESS_MODES = 3;    // BRIGHTNESS_HOURS, BRIGHTNESS_SUN and BRIGHTNESS_LDR (config.h)
 const uint16_t INFO_EVERY_MIN_SECONDS = 30;
@@ -77,13 +80,21 @@ struct Settings {
   int8_t pins[PIN_ROLES];
   uint8_t spare5[1];  // keeps the size a multiple of 4
 
+  // Version 5: Home Assistant over MQTT
+  uint8_t haOn;                          // 1: on. Power saving stays off while it is on.
+  uint8_t spare6;
+  uint16_t haPort;                       // the broker's port, 1883 by default
+  char haHost[HA_HOST_SIZE];             // the broker: a name or an IPv4 address
+  char haUser[HA_LOGIN_SIZE];            // empty: no login
+  char haPassword[HA_LOGIN_SIZE];        // never sent to the page or the serial monitor
+
   // New fields go here, at the end
 };
 
 // Only the Wi-Fi boards save settings. AVR packs a Reminder in 41 bytes, so the Nano skips the check.
 #if !defined(__AVR__)
 static_assert(sizeof(AlarmSetting) == 3 && sizeof(Reminder) == 42, "Settings: the alarm and reminder layout is saved");
-static_assert(sizeof(Settings) == 644, "Settings: version 4 is 644 bytes; add new fields at the end only");
+static_assert(sizeof(Settings) == 840, "Settings: version 5 is 840 bytes; add new fields at the end only");
 #endif
 
 /**

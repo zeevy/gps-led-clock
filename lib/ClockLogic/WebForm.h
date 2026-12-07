@@ -44,6 +44,7 @@ const uint16_t CHANGED_INFO = 0x10;
 const uint16_t CHANGED_WELCOME = 0x20;
 const uint16_t CHANGED_POWER = 0x40;
 const uint16_t CHANGED_POSITION = 0x80;
+const uint16_t CHANGED_HA = 0x100;         // Home Assistant: on or off, the broker or its login
 
 /**
  * @brief Applies a POST /api/settings form (docs/web-api.md lists the fields)
@@ -53,6 +54,14 @@ const uint16_t CHANGED_POSITION = 0x80;
  */
 bool applySettingsForm(const FormField* fields, uint8_t count, Settings* settings, bool* is24Hour,
                        uint16_t* changed, const char** error);
+
+/**
+ * @brief Applies a POST /api/ha form: on, host, port, user and password, each only when
+ * sent. An empty password means none. Turning Home Assistant on turns power saving off.
+ * @param changed CHANGED_HA, and CHANGED_POWER when power saving went off
+ * @return false when a field is wrong: then nothing changed
+ */
+bool applyHaForm(const FormField* fields, uint8_t count, Settings* settings, uint16_t* changed, const char** error);
 
 /**
  * @brief Reads a POST /api/alarms form, the whole list: n, then a0 to a(n-1), each

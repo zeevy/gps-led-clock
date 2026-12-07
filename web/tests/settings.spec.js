@@ -21,7 +21,7 @@ async function group(page, name) {
 
 test('the groups: Time first, one at a time, each tile shows its group', async ({ page }) => {
   await open(page);
-  await expect(tiles(page).getByRole('button')).toHaveText(['Time', 'Brightness', 'Sound', 'Scroll', 'Place', 'Power']);
+  await expect(tiles(page).getByRole('button')).toHaveText(['Time', 'Brightness', 'Sound', 'Scroll', 'Place', 'Power', 'Home Assistant']);
   await expect(tiles(page).getByRole('button', { name: 'Time' })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('slider', { name: 'Day brightness' })).toHaveCount(0);
   // Each group: the line under its name, its first control, and how a change is sent.
@@ -32,6 +32,7 @@ test('the groups: Time first, one at a time, each tile shows its group', async (
     ['Scroll', '2 settings · Info scroll, Welcome text', page.getByLabel('Welcome text'), 'Typed text goes with its Save button'],
     ['Place', '1 setting · Place for sun times', page.getByLabel('Latitude'), 'Typed text goes with its Save button'],
     ['Power', '1 setting · Power saving', page.getByRole('switch', { name: 'Power saving' }), 'A change goes to the clock at once'],
+    ['Home Assistant', '3 settings · Home Assistant, Broker, Login', page.getByRole('switch', { name: 'Home Assistant' }), 'Typed text goes with its Save button'],
   ];
   for (const [name, sub, control, how] of GROUPS) {
     await group(page, name);

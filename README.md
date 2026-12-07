@@ -65,6 +65,7 @@ These are all the moon pictures the clock can draw. The phase is worked out from
 - Keeps the time on its own for 1 hour when the GPS time stops.
 - Wi-Fi on the ESP32 boards and the D1 mini: set up from a phone, time from the internet when the GPS has none, and daylight saving from a time zone rule. A power saving mode, off by default.
 - A web page on the Wi-Fi boards, behind a 6 digit PIN: see the clock face live, set the alarms and reminders, send a message to the matrix, and change the time zone, brightness, chime, info scroll and welcome text with no new upload.
+- Home Assistant on the Wi-Fi boards: it finds the clock by itself over MQTT. Send a text to scroll, set the brightness and the chime, see a ringing alarm and stop it.
 - Up to 4 alarms with weekdays, snooze and auto stop, with a buzzer and one button. 8 on the Wi-Fi boards.
 - Up to 8 reminders: once, every day, on chosen weekdays, monthly or yearly, with a countdown like `12 DAYS TO CHRISTMAS`.
 - An hourly chime, off by default and quiet at night.
@@ -237,7 +238,7 @@ The clock makes the PIN once and keeps it after a restart. A 5 second hold scrol
 | Screen | What is on it |
 |---|---|
 | Home | The clock face as it is on the matrix, the time and where it comes from, the GPS, the next alarm and the Wi-Fi signal. A button sets the clock from the phone's time |
-| Settings | In 6 groups, one at a time: Time (time zone, 12 or 24 hour), Brightness (day and night brightness, dim by sun, hours or light sensor, the night hours), Sound (the hourly chime), Scroll (how often the info scroll comes, the welcome text), Place (for the sun times) and Power (power saving) |
+| Settings | In 7 groups, one at a time: Time (time zone, 12 or 24 hour), Brightness (day and night brightness, dim by sun, hours or light sensor, the night hours), Sound (the hourly chime), Scroll (how often the info scroll comes, the welcome text), Place (for the sun times), Power (power saving) and Home Assistant (the MQTT broker and its login) |
 | Wi-Fi | The networks nearby, and joining another one |
 | Alarms | Up to 8 alarms: the time, the days, and a switch to turn one off without deleting it |
 | Reminders | Up to 8 reminders: once, on weekdays, monthly or yearly, with the time, a countdown and the text |
@@ -258,6 +259,29 @@ On the System screen, Update takes the `.bin` file of a [release](https://github
 On the ESP32 boards the new firmware starts on trial. It is kept once it has been on your Wi-Fi for 10 seconds. If it crashes, hangs, or does not join the Wi-Fi within 10 minutes, the clock goes back to the old firmware, and the System screen says so. While on trial, power saving keeps the Wi-Fi on, and a restart, new pins or a second update have to wait.
 
 The D1 mini has no trial. If a new firmware does not start, flash it again over USB.
+
+### Home Assistant
+
+The clock talks to Home Assistant over MQTT, and Home Assistant finds it by itself (MQTT discovery). You need an MQTT broker, for example the Mosquitto broker add-on, and the MQTT integration in Home Assistant.
+
+1. Make a user for the clock on the broker. For the Mosquitto add-on, a Home Assistant user works.
+2. On the clock's web page, open Settings, Home Assistant. Type the broker's IP address or name, the port (1883) and the clock's user and password, then turn it on.
+3. In Home Assistant the device `GPS Clock` shows up under the MQTT integration.
+
+What Home Assistant gets:
+
+| Entity | What it does |
+|---|---|
+| Scroll text | Type up to 32 characters: the clock beeps once and scrolls it once |
+| Day brightness, Night brightness | 0 to 15 |
+| Dim by | Sun, Hours or Light sensor |
+| Hourly chime | On or off |
+| Stop alarm | Stops a ringing or snoozed alarm for today |
+| Alarm ringing | On while an alarm rings, for your automations |
+| Time source | GPS, NTP, Phone or None |
+| Satellites | Satellites the GPS sees, updated at most once a minute |
+
+If the broker is off, the clock keeps running as normal and tries again after 30 s, then less often, up to every 5 minutes. The Home Assistant group on the web page shows the state and why the last try failed. On the D1 mini, use the broker's IP address: it cannot look up `.local` names. Power saving stays off while Home Assistant is on, because the clock must stay on the Wi-Fi. The MQTT password is saved on the clock and never shown on the page. The [web API](docs/web-api.md#home-assistant-get-apiha-and-post-apiha) lists the topics.
 
 After a web update an ESP32 may run from its second app slot. `pio run -t upload` sets it back to the first slot by itself. A bare esptool write of the app file at 0x10000 does not, so then flash the factory file of a release, or clear the slot choice first with `esptool --port <port> erase-region 0xe000 0x2000`. The saved settings stay.
 

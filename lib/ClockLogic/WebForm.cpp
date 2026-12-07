@@ -240,6 +240,10 @@ bool applySettingsForm(const FormField* fields, uint8_t count, Settings* setting
       *error = "Power saving is 1 for on or 0 for off.";
       return false;
     }
+    if (on && next.haOn) {
+      *error = "Power saving stays off while Home Assistant is on.";
+      return false;
+    }
     note(&bits, CHANGED_POWER, on != (next.powerSaving != 0));
     next.powerSaving = on ? 1 : 0;
   }
@@ -274,6 +278,87 @@ bool applySettingsForm(const FormField* fields, uint8_t count, Settings* setting
 // ----------------------------------------------------------------------------
 // Wi-Fi and time
 // ----------------------------------------------------------------------------
+
+// A broker name or an IPv4 address: letters, digits, dots, dashes and underscores
+static bool validHost(const char* host) {
+  size_t length = strlen(host);
+  if (length == 0 || length >= HA_HOST_SIZE) return false;
+  for (const char* c = host; *c; c++) {
+    bool letter = (*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z');
+    if (!letter && !(*c >= '0' && *c <= '9') && *c != '.' && *c != '-' && *c != '_') return false;
+  }
+  return host[0] != '.' && host[0] != '-';
+}
+
+// Printable ASCII only, so the login is the same bytes whatever the phone keyboard sends
+static bool validLogin(const char* text) {
+  if (strlen(text) >= HA_LOGIN_SIZE) return false;
+  for (const char* c = text; *c; c++) {
+    if (*c < 0x20 || *c > 0x7E) return false;
+  }
+  return true;
+}
+
+bool applyHaForm(const FormField* fields, uint8_t count, Settings* settings, uint16_t* changed, const char** error) {
+  Settings next = *settings;
+  const char* value;
+  uint32_t number;
+  bool on;
+  if ((value = formValue(fields, count, "host"))) {
+    if (!validHost(value)) {
+      *error = "The broker is a name or an IP address of up to 63 letters, digits, dots, dashes and underscores, not starting with a dot or a dash.";
+      return false;
+    }
+    memset(next.haHost, 0, HA_HOST_SIZE);
+    strcpy(next.haHost, value);
+  }
+  if ((value = formValue(fields, count, "port"))) {
+    if (!readNumber(value, 65535, &number) || number == 0) {
+      *error = "The port is 1 to 65535.";
+      return false;
+    }
+    next.haPort = (uint16_t)number;
+  }
+  if ((value = formValue(fields, count, "user"))) {
+    if (!validLogin(value)) {
+      *error = "The user is up to 63 letters, digits and plain symbols.";
+      return false;
+    }
+    memset(next.haUser, 0, HA_LOGIN_SIZE);
+    strcpy(next.haUser, value);
+  }
+  if ((value = formValue(fields, count, "password"))) {
+    if (!validLogin(value)) {
+      *error = "The password is up to 63 letters, digits and plain symbols.";
+      return false;
+    }
+    memset(next.haPassword, 0, HA_LOGIN_SIZE);
+    strcpy(next.haPassword, value);
+  }
+  if ((value = formValue(fields, count, "on"))) {
+    if (!readSwitch(value, &on)) {
+      *error = "Home Assistant is 1 for on or 0 for off.";
+      return false;
+    }
+    next.haOn = on ? 1 : 0;
+  }
+  if (next.haOn && next.haHost[0] == '\0') {
+    *error = "Set the broker first.";
+    return false;
+  }
+
+  uint16_t bits = 0;
+  note(&bits, CHANGED_HA,
+       next.haOn != settings->haOn || next.haPort != settings->haPort || strcmp(next.haHost, settings->haHost) != 0 ||
+           strcmp(next.haUser, settings->haUser) != 0 || strcmp(next.haPassword, settings->haPassword) != 0);
+  if (next.haOn && next.powerSaving) {
+    next.powerSaving = 0;
+    bits |= CHANGED_POWER;
+  }
+  *settings = next;
+  *changed = bits;
+  return true;
+}
 
 bool wifiFormLogin(const char* ssid, const char* password, const Settings& saved, char* name, char* pass,
                    const char** error) {

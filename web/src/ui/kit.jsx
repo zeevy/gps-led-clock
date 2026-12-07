@@ -73,15 +73,17 @@ export function IconButton({ icon, label, kind = 'secondary', small, class: cls 
 // words on the left, a round switch on the right, the box tinted while on.
 // The whole box toggles. `text` is the words shown when they are not the
 // setting's name, such as On or Off in a row that already names it.
-export function Switch({ on, onChange, label, text = label }) {
+// `disabled` greys it out and stops a tap.
+export function Switch({ on, onChange, label, text = label, disabled }) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={on}
       aria-label={label}
+      disabled={disabled}
       onClick={() => onChange(!on)}
-      class={`flex min-h-11 w-full items-center justify-between gap-2 rounded-ctl px-4 text-left font-medium transition-colors ${on ? 'bg-accent-soft text-accent-ink' : 'bg-raised'}`}
+      class={`flex min-h-11 w-full items-center justify-between gap-2 rounded-ctl px-4 text-left font-medium transition-colors disabled:opacity-40 ${on ? 'bg-accent-soft text-accent-ink' : 'bg-raised'}`}
     >
       <span class="truncate">{text}</span>
       <span class={`relative h-6 w-10 shrink-0 rounded-full transition-colors ${on ? 'bg-accent' : 'bg-muted/85'}`}>
@@ -315,7 +317,7 @@ export function StatusHead({ icon, title, sub }) {
         {typeof icon === 'string' ? <Icon name={icon} size={28} /> : icon}
       </div>
       <div class="min-w-0 flex-1">
-        <p class="truncate text-2xl font-semibold">{title}</p>
+        <p class="line-clamp-2 text-2xl font-semibold wrap-anywhere">{title}</p>
         {sub && <p class="truncate text-sm text-muted">{sub}</p>}
       </div>
     </div>

@@ -514,6 +514,10 @@ bool netOnline() {
   return join.state() == WIFI_STATE_ONLINE;
 }
 
+const char* netHostName() {
+  return hostName;
+}
+
 void netStayAwake(bool awake) {
 #if defined(ARDUINO_ARCH_ESP8266)
   (void)awake;

@@ -1,6 +1,6 @@
 // What the page reads from the clock besides its state: the settings, the
-// Wi-Fi and the hardware facts here, the alarms and the reminders in
-// lists.js. Each is read when a screen that shows it opens, and kept, so a
+// Wi-Fi, Home Assistant and the hardware facts here, the alarms and the
+// reminders in lists.js. Each is read when a screen that shows it opens, and kept, so a
 // screen opened again shows it straight away.
 import { signal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
@@ -36,6 +36,9 @@ export function kept(path) {
 
 const settings = kept('/api/settings');
 export const wifi = kept('/api/wifi');
+// Home Assistant: on or off, the broker and its login, and what the link is
+// doing. The saved password never comes, only whether there is one.
+export const ha = kept('/api/ha');
 // The chip, its memory and sensors, and the GPS counts.
 export const system = kept('/api/system');
 // The pins in use, the board's own and the ones each job may move to.

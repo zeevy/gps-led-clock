@@ -1,0 +1,1 @@
+{"on":true,"host":"192.168.1.20","port":1883,"user":"clock","password":true,"state":"waiting","retry":45,"error":"The broker did not answer.","device":"gps_clock_1a2b"}
