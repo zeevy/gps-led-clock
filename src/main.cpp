@@ -24,11 +24,14 @@
  *   the date until a short press clears them or the day ends.
  * - An hourly chime, off by default.
  * - 12 or 24 hour format. Nano: cut the power during the start up animation 5 times in
- *   a row, and the next start switches the format. Wi-Fi boards: the setup page.
+ *   a row, and the next start switches the format. Wi-Fi boards: the setup page or the web UI.
  * - Wi-Fi boards (ESP32, D1 mini): a setup hotspot to pick the Wi-Fi, the time from the
  *   internet (NTP) while the GPS gives none, and a time zone rule with daylight saving.
- *   A 5 second hold scrolls the address, a 10 second hold opens the hotspot. The Wi-Fi
- *   code is in WifiNet.cpp.
+ *   A 5 second hold scrolls the address and the web PIN, a 10 second hold opens the
+ *   hotspot. The Wi-Fi code is in WifiNet.cpp.
+ * - Wi-Fi boards: a web UI on the home network (WebUi.cpp) with the live matrix, the
+ *   settings, the Wi-Fi network, the time from the phone and the PIN. Its settings
+ *   replace the config.h values below; config.h gives their first values.
  *
  * Settings are in config.h, pins in board.h, and the logic that needs no hardware
  * (date maths, moon, sun, light sensor, text, alarms, reminders, button, sounds, the rule
@@ -57,10 +60,13 @@
 #include <Settings.h>
 #include <TimeZone.h>
 #include <WifiJoin.h>
+#include <WebForm.h>
+#include <WebJson.h>
 
 #include "config.h"
 #include "board.h"
 #include "WifiNet.h"
+#include "WebUi.h"
 
 // ============================================================================
 // FIXED VALUES (the settings are in config.h)
@@ -106,8 +112,10 @@ const int EEPROM_POSITION_ADDR = EEPROM_REMINDER_CLEARED_ADDR + 2 * MAX_REMINDER
 static_assert(EEPROM_POSITION_ADDR + 8 <= STORAGE_SIZE, "board.h: STORAGE_SIZE is too small");
 #endif
 
-// The sun code is left out when nothing uses it
-#define USE_SUN (ENABLE_SUN_TIMES || BRIGHTNESS_MODE == BRIGHTNESS_SUN)
+// The sun and light sensor code is left out when nothing uses it. The Wi-Fi boards
+// always have both, because the brightness mode can change in the web UI.
+#define USE_SUN (ENABLE_SUN_TIMES || BRIGHTNESS_MODE == BRIGHTNESS_SUN || HAS_WIFI)
+#define USE_LDR (BRIGHTNESS_MODE == BRIGHTNESS_LDR || HAS_WIFI)
 
 // Alarms from config.h
 #ifdef ALARM_LIST
@@ -176,10 +184,11 @@ uint16_t sunDay = NO_DAY;       // The local day of sunToday. NO_DAY: work it ou
 SunTimes sunToday;
 #endif
 
-#if BRIGHTNESS_MODE == BRIGHTNESS_LDR
+#if USE_LDR
 LightSensor lightSensor(LDR_DARK, LDR_BRIGHT, LED_BRIGHTNESS_LOW, LED_BRIGHTNESS_HIGH);
 uint8_t lightLevel = LED_BRIGHTNESS_LOW;  // The brightness from the light sensor
 #endif
+uint8_t matrixBrightness = LED_BRIGHTNESS_LOW;  // The brightness the matrix shows now
 
 // Goes up when an alarm or a reminder starts, or the reminders are cleared. A scroll
 // stops when it changes.
@@ -193,6 +202,25 @@ bool formatScrollDue = false;      // the setup page changed 12/24 hour: loop() 
 bool gpsTimeFresh = false;         // the GPS set the clock in the last GPS_TIME_FRESH_MS
 uint32_t lastGpsTimeMs = 0;        // when the GPS last set the clock
 bool ntpTimeSeen = false;          // NTP set the clock at least once, for the serial monitor
+uint8_t timeSource = TIME_FROM_NONE;  // where the own clock got its time, for the web UI
+uint32_t timeSetMs = 0;               // when
+#endif
+
+// The values the web UI changes on the Wi-Fi boards. The Nano has the config.h values.
+#if HAS_WIFI
+inline uint8_t dayBrightness() { return settings.dayBrightness; }
+inline uint8_t nightBrightness() { return settings.nightBrightness; }
+inline uint8_t brightnessMode() { return settings.brightnessMode; }
+inline uint8_t nightStartHour() { return settings.nightStartHour; }
+inline uint8_t nightEndHour() { return settings.nightEndHour; }
+inline uint32_t infoEveryMs() { return settings.infoEverySeconds * 1000UL; }
+#else
+inline uint8_t dayBrightness() { return LED_BRIGHTNESS_HIGH; }
+inline uint8_t nightBrightness() { return LED_BRIGHTNESS_LOW; }
+inline uint8_t brightnessMode() { return BRIGHTNESS_MODE; }
+inline uint8_t nightStartHour() { return NIGHT_START_HOUR; }
+inline uint8_t nightEndHour() { return NIGHT_END_HOUR; }
+inline uint32_t infoEveryMs() { return DATE_DISPLAY_INTERVAL_MS; }
 #endif
 
 // ============================================================================
@@ -253,6 +281,8 @@ void syncClockFromGps() {
   #if HAS_WIFI
   gpsTimeFresh = true;
   lastGpsTimeMs = millis();
+  timeSource = TIME_FROM_GPS;
+  timeSetMs = lastGpsTimeMs;
   netGpsTime(seconds, lastGpsTimeMs);
   #endif
 }
@@ -276,6 +306,8 @@ void syncClockFromNtp() {
   if (!netTakeNtpTime(&seconds, &secondStartMs) || testTime || gpsHasTime()) return;
   ownClock.set(seconds, secondStartMs, NTP_HOLDOVER_MS);
   ntpTimeSeen = true;
+  timeSource = TIME_FROM_NTP;
+  timeSetMs = millis();
 }
 #endif
 
@@ -323,15 +355,18 @@ void printGpsStatus() {
   Serial.print(gps.failedChecksum());
   Serial.print(F(" sats="));
   Serial.print(gps.satellites.isValid() ? gps.satellites.value() : 0);
-  #if BRIGHTNESS_MODE == BRIGHTNESS_LDR
-  Serial.print(F(" ldr="));
-  Serial.print(ldrRead());
+  #if USE_LDR
+  if (brightnessMode() == BRIGHTNESS_LDR) {
+    Serial.print(F(" ldr="));
+    Serial.print(ldrRead());
+  }
   #endif
   #if HAS_WIFI
   Serial.print(F(" wifi="));
   Serial.print(netStateName());
   Serial.print(F(" time="));
-  Serial.print(testTime ? F("test") : gpsHasTime() ? F("gps") : ntpTimeSeen && timeValid ? F("ntp") : F("none"));
+  Serial.print(testTime ? F("test") : gpsHasTime() ? F("gps") : ntpTimeSeen && timeValid ? F("ntp")
+               : timeSource == TIME_FROM_PHONE && timeValid ? F("phone") : F("none"));
   #endif
   Serial.println();
 }
@@ -354,12 +389,41 @@ void printGpsStatus() {
  *                     left of it. With a picture the text must be in RAM. The picture must
  *                     be in RAM and not const: drawBitmap() reads a const array from flash.
  */
+#if ENABLE_SERIAL_DEBUG && HAS_WIFI
+/**
+ * Prints a scroll text to the serial log with the digits after "PIN" and "PASSWORD"
+ * as stars, so a log pasted into an issue does not give away the web PIN or the
+ * hotspot password.
+ */
+static void printScrollText(const char* text) {
+  const char* p = text;
+  while (*p) {
+    const char* digits = nullptr;
+    if (p == text || p[-1] == ' ') {
+      if (strncmp(p, "PIN ", 4) == 0) digits = p + 4;
+      else if (strncmp(p, "PASSWORD ", 9) == 0) digits = p + 9;
+    }
+    if (digits) {
+      Serial.write(p, digits - p);
+      for (p = digits; *p >= '0' && *p <= '9'; p++) Serial.write('*');
+    } else {
+      Serial.write(*p++);
+    }
+  }
+  Serial.println();
+}
+#endif
+
 void scrollTextAndIcon(const char* text, bool textInFlash, uint8_t* icon) {
   const __FlashStringHelper* flashText = reinterpret_cast<const __FlashStringHelper*>(text);
 
   #if ENABLE_SERIAL_DEBUG
   if (textInFlash) Serial.println(flashText);
+  #if HAS_WIFI
+  else printScrollText(text);
+  #else
   else Serial.println(text);
+  #endif
   #endif
 
   int textWidth = (textInFlash ? strlen_P(text) : strlen(text)) * CHAR_WIDTH;
@@ -461,11 +525,27 @@ void updateLocalTime() {
 // ============================================================================
 
 #if HAS_WIFI
-/** Reads the settings struct. Blank or old bytes give the defaults. */
+/**
+ * Reads the settings struct. Blank bytes give the defaults, and an older, shorter struct
+ * keeps its fields. The defaults of the web UI settings are the config.h values.
+ */
 void loadSettings() {
+  Settings defaults;
+  settingsDefaults(&defaults);
+  strlcpy(defaults.zoneRule, TIME_ZONE, ZONE_RULE_SIZE);
+  defaults.dayBrightness = LED_BRIGHTNESS_HIGH;
+  defaults.nightBrightness = LED_BRIGHTNESS_LOW;
+  defaults.brightnessMode = BRIGHTNESS_MODE;
+  defaults.nightStartHour = NIGHT_START_HOUR;
+  defaults.nightEndHour = NIGHT_END_HOUR;
+  defaults.hourlyChime = ENABLE_HOURLY_CHIME;
+  defaults.powerSaving = ENABLE_POWER_SAVING;
+  defaults.infoEverySeconds = DATE_DISPLAY_INTERVAL_MS / 1000;
+  fontSafeText(defaults.welcomeText, WELCOME_TEXT_SIZE, WELCOME_MESSAGE);
+
   uint8_t bytes[STORAGE_SIZE - EEPROM_SETTINGS_ADDR];
   for (size_t i = 0; i < sizeof(bytes); i++) bytes[i] = EEPROM.read(EEPROM_SETTINGS_ADDR + i);
-  settingsFromBytes(bytes, sizeof(bytes), &settings);
+  settingsFromBytes(bytes, sizeof(bytes), defaults, &settings);
 }
 
 /**
@@ -487,18 +567,12 @@ void settingsChanged() {
   settingsChangedMs = millis();
 }
 
-bool timeFormatIs24Hour() {
+bool clockIs24Hour() {
   return is24Hour;
 }
 
-/** The setup page saved a network and the time format. */
-void setupSaved(bool format24) {
-  if (format24 != is24Hour) {
-    is24Hour = format24;
-    EEPROM.write(EEPROM_TIME_FORMAT_ADDR, is24Hour ? 1 : 0);
-    formatScrollDue = true;
-  }
-  settingsChanged();
+void clockSaveSettingsNow() {
+  if (settingsDirty) saveSettings();
 }
 #endif
 
@@ -565,11 +639,13 @@ const SunTimes* todaysSun() {
  * from NIGHT_START_HOUR until NIGHT_END_HOUR.
  */
 bool isNight() {
-  #if BRIGHTNESS_MODE == BRIGHTNESS_SUN
-  const SunTimes* sun = todaysSun();
-  if (sun) return sunIsDown(*sun, localTime.hour * 60 + localTime.minute);
+  #if HAS_WIFI || BRIGHTNESS_MODE == BRIGHTNESS_SUN
+  if (brightnessMode() == BRIGHTNESS_SUN) {
+    const SunTimes* sun = todaysSun();
+    if (sun) return sunIsDown(*sun, localTime.hour * 60 + localTime.minute);
+  }
   #endif
-  return isNightHour(localTime.hour, NIGHT_START_HOUR, NIGHT_END_HOUR);
+  return isNightHour(localTime.hour, nightStartHour(), nightEndHour());
 }
 
 /**
@@ -578,26 +654,30 @@ bool isNight() {
  */
 void updateBrightness() {
   static int shownBrightness = -1;
-  #if BRIGHTNESS_MODE == BRIGHTNESS_LDR
+  #if HAS_WIFI
+  int brightness = brightnessMode() == BRIGHTNESS_LDR ? lightLevel : isNight() ? nightBrightness() : dayBrightness();
+  #elif BRIGHTNESS_MODE == BRIGHTNESS_LDR
   int brightness = lightLevel;
   #else
   int brightness = isNight() ? LED_BRIGHTNESS_LOW : LED_BRIGHTNESS_HIGH;
   #endif
-  if (events.ringing()) brightness = LED_BRIGHTNESS_HIGH;
+  if (events.ringing()) brightness = dayBrightness();
   if (brightness != shownBrightness) {
     ledMatrix.setIntensity(brightness);
     shownBrightness = brightness;
+    matrixBrightness = brightness;
   }
 }
 
-#if BRIGHTNESS_MODE == BRIGHTNESS_LDR
+#if USE_LDR
 /**
  * Reads the light sensor every LDR_READ_MS and sets the brightness. Called from
  * serviceEvents(), so the brightness also follows the light during a scroll.
  */
 void readLightSensor(unsigned long now) {
   static unsigned long lastReadMs = 0;
-  if (now - lastReadMs < LDR_READ_MS) return;
+  // Read only in the light sensor mode: on the D1 mini, frequent reads disturb the Wi-Fi
+  if (brightnessMode() != BRIGHTNESS_LDR || now - lastReadMs < LDR_READ_MS) return;
   lastReadMs = now;
   lightLevel = lightSensor.update(ldrRead());
   updateBrightness();
@@ -884,6 +964,7 @@ bool runClockCommand(const char* line) {
     testTime = false;
     ownClock.clear();  // the next GPS sentence sets it
     #if HAS_WIFI
+    timeSource = TIME_FROM_NONE;
     netSyncNow();      // or NTP, without GPS time
     #endif
     loadEventDays();
@@ -901,6 +982,10 @@ bool runClockCommand(const char* line) {
   }
   testTime = true;
   ownClock.set(utcFromLocal(local), millis(), 0);  // no time limit
+  #if HAS_WIFI
+  timeSource = TIME_FROM_TEST;
+  timeSetMs = millis();
+  #endif
   events.timeJumped();  // alarms passed by the jump do not ring, as after a start
   debugLine(F("TEST TIME SET"));
   return true;
@@ -948,7 +1033,7 @@ void serviceEvents() {
   #if USE_SUN
   updatePosition();
   #endif
-  #if BRIGHTNESS_MODE == BRIGHTNESS_LDR
+  #if USE_LDR
   readLightSensor(now);
   #endif
 
@@ -1106,6 +1191,94 @@ bool scrollWifiTexts(PressAction action) {
 }
 #endif
 
+#if HAS_WIFI
+// ============================================================================
+// WEB UI (Wi-Fi boards; the routes are in WebUi.cpp)
+// ============================================================================
+
+/**
+ * Applies what the setup page or the web UI changed, and saves it a few seconds later.
+ * @param changed CHANGED_ bits from WebForm.h, 0 when only the network or the PIN changed
+ */
+void clockSettingsChanged(uint16_t changed, bool format24) {
+  if (format24 != is24Hour) {
+    is24Hour = format24;
+    EEPROM.write(EEPROM_TIME_FORMAT_ADDR, is24Hour ? 1 : 0);
+    formatScrollDue = true;
+    shownDigits = TimeDigits();  // all digits are drawn again
+  }
+  if (changed & CHANGED_ZONE) {
+    netZoneChanged();
+    sunDay = NO_DAY;
+    shownDigits = TimeDigits();
+    events.timeJumped();  // alarms the new local time jumped over do not ring
+    reminders.timeJumped();
+  }
+  if (changed & CHANGED_POSITION) {
+    saved = { settings.latitude, settings.longitude };
+    sunDay = NO_DAY;
+  }
+  if (changed & CHANGED_BRIGHTNESS) {
+    lightSensor.setRange(nightBrightness(), dayBrightness());
+    updateBrightness();
+  }
+  if (changed & CHANGED_CHIME) events.setChime(settings.hourlyChime, nightStartHour(), nightEndHour());
+  if (changed & CHANGED_POWER) {
+    netPowerSaving(settings.powerSaving, millis());
+    cpuSpeed(settings.powerSaving);
+  }
+  settingsChanged();
+}
+
+/** The time from the phone. GPS and NTP take over when they give the time. */
+void clockSetPhoneTime(uint32_t utc2000, uint32_t secondStartMs) {
+  testTime = false;
+  ownClock.set(utc2000, secondStartMs, 0);  // no time limit
+  timeSource = TIME_FROM_PHONE;
+  timeSetMs = millis();
+  events.timeJumped();  // as after a start: alarms passed by the jump do not ring
+  reminders.timeJumped();
+  debugLine(F("TIME FROM THE PHONE"));
+}
+
+/** The clock part of the web UI state. */
+void clockStateView(StateView* view) {
+  uint32_t now = millis();
+  if (timeValid) {
+    uint32_t utc = ownClock.seconds();
+    view->utc1970 = utc + 946684800UL;
+    view->offsetSeconds = utcOffsetSeconds(utc);
+    view->source = timeSource;
+    view->agoSeconds = (now - timeSetMs) / 1000;
+  } else {
+    view->source = TIME_FROM_NONE;
+    view->agoSeconds = -1;
+  }
+  view->is24Hour = is24Hour;
+  view->gpsData = gpsSendingData();
+  view->satsSeen = countSatsInView();
+  view->satsUsed = gps.satellites.isValid() ? gps.satellites.value() : 0;
+  view->gpsFix = gps.location.isValid() && gps.location.age() < GPS_NO_DATA_TIMEOUT_MS;
+
+  NextAlarm next;
+  view->hasAlarm = timeValid && nextAlarm(ALARMS, alarmStates, ALARM_COUNT, localSecondsNow(), &next);
+  if (view->hasAlarm) {
+    view->alarmHour = next.hour;
+    view->alarmMinute = next.minute;
+    view->alarmDays = next.daysAhead;
+  }
+  view->ring = events.ringing() ? RING_RINGING : events.snoozed() ? RING_SNOOZED : RING_IDLE;
+  view->brightness = matrixBrightness;
+
+  // 8 rows of 32 pixels, 4 bytes a row, the left pixel in the top bit
+  for (uint8_t y = 0; y < 8; y++) {
+    for (uint8_t x = 0; x < 32; x++) {
+      if (ledMatrix.getPixel(x, y)) view->frame[y * 4 + x / 8] |= 0x80 >> (x % 8);
+    }
+  }
+}
+#endif
+
 // ============================================================================
 // SETUP AND LOOP
 // ============================================================================
@@ -1120,8 +1293,10 @@ void setup() {
   buzzerBegin();
   ldrBegin();
   #if HAS_WIFI
-  if (ENABLE_POWER_SAVING) cpuSlow();
   loadSettings();
+  if (settings.powerSaving) cpuSpeed(true);
+  events.setChime(settings.hourlyChime, nightStartHour(), nightEndHour());
+  lightSensor.setRange(nightBrightness(), dayBrightness());
   #endif
   loadEventDays();
   #if USE_SUN
@@ -1138,7 +1313,7 @@ void setup() {
 
   is24Hour = EEPROM.read(EEPROM_TIME_FORMAT_ADDR) == 1;
   #if HAS_WIFI
-  netBegin(&settings, timeFormatIs24Hour, setupSaved);
+  netBegin(&settings);
   #else
   checkPowerCycles();
   #endif
@@ -1152,7 +1327,11 @@ void setup() {
     waitMs(5);
   }
 
+  #if HAS_WIFI
+  if (settings.welcomeText[0] != '\0') scrollText(settings.welcomeText);
+  #else
   scrollText(F(WELCOME_MESSAGE));
+  #endif
   #if !HAS_WIFI
   EEPROM.put(EEPROM_POWER_CYCLE_ADDR, (uint32_t)0);  // this start was not cut short
   storageCommit();
@@ -1198,7 +1377,7 @@ void loop() {
 
     // The info scroll waits while an alarm rings
     static unsigned long lastDateMs = 0;
-    if (millis() - lastDateMs >= DATE_DISPLAY_INTERVAL_MS && !events.ringing()) {
+    if (millis() - lastDateMs >= infoEveryMs() && !events.ringing()) {
       lastDateMs = millis();
       scrollDateAndInfo();
     }

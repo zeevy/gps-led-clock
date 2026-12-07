@@ -110,6 +110,9 @@ class PowerSaver {
 
   bool on() const { return on_; }
 
+  /** @brief Power saving on or off, from the web UI */
+  void setOn(bool on) { on_ = on; }
+
  private:
   bool on_;
   bool woken_ = false;      // a button hold turned the radio on

@@ -25,6 +25,13 @@ const uint8_t SETTINGS_MAX_ALARMS = 8;
 const uint8_t SETTINGS_MAX_REMINDERS = 8;
 const size_t WIFI_NAME_SIZE = 33;      // 32 bytes and the end mark
 const size_t WIFI_PASSWORD_SIZE = 65;  // 63 characters or 64 hex digits, and the end mark
+const size_t ZONE_NAME_SIZE = 32;      // "America/Argentina/Rio_Gallegos" is 30, and the end mark
+const size_t ZONE_RULE_SIZE = 48;      // the longest rule in posix_tz_db is 44, and the end mark
+const size_t WELCOME_TEXT_SIZE = 33;   // 32 characters and the end mark
+const uint32_t NO_PIN = 0xFFFFFFFF;    // Settings::webPin before the first PIN is made
+const uint8_t BRIGHTNESS_MODES = 3;    // BRIGHTNESS_HOURS, BRIGHTNESS_SUN and BRIGHTNESS_LDR (config.h)
+const uint16_t INFO_EVERY_MIN_SECONDS = 30;
+const uint16_t INFO_EVERY_MAX_SECONDS = 3600;
 
 struct Settings {
   uint16_t magic;  // SETTINGS_MAGIC. Anything else, for example a blank EEPROM, means no settings
@@ -39,21 +46,42 @@ struct Settings {
   char wifiPassword[WIFI_PASSWORD_SIZE];                 // empty: an open network
   uint8_t spare1[2];                                     // keeps the size a multiple of 4
 
+  // Version 2: the web UI
+  char zoneName[ZONE_NAME_SIZE];   // "Asia/Kolkata". Empty: the zone came from config.h and has no name
+  char zoneRule[ZONE_RULE_SIZE];   // the POSIX rule of the zone, "IST-5:30"
+  uint32_t webPin;                 // 0 to 999999, NO_PIN until the first one is made
+  uint8_t dayBrightness;           // 0 to 15
+  uint8_t nightBrightness;         // 0 to 15
+  uint8_t brightnessMode;          // BRIGHTNESS_HOURS, BRIGHTNESS_SUN or BRIGHTNESS_LDR (config.h)
+  uint8_t nightStartHour;          // night brightness and a quiet chime from this hour...
+  uint8_t nightEndHour;            // ...until just before this one
+  uint8_t hourlyChime;             // 1: on
+  uint8_t powerSaving;             // 1: on
+  uint8_t spare2;
+  uint16_t infoEverySeconds;       // the info scroll comes this often
+  char welcomeText[WELCOME_TEXT_SIZE];  // scrolls once at start
+  uint8_t spare3[1];               // keeps the size a multiple of 4
+
   // New fields go here, at the end
 };
 
-static_assert(sizeof(Settings) == 144, "Settings: version 1 is 144 bytes; add new fields at the end only");
+static_assert(sizeof(Settings) == 272, "Settings: version 2 is 272 bytes; add new fields at the end only");
 
-/** @brief The settings of a board that has saved nothing yet */
+/**
+ * @brief The settings of a board that has saved nothing yet, without the values that
+ * come from config.h: the zone rule and the welcome text are empty. main.cpp fills them.
+ */
 void settingsDefaults(Settings* settings);
 
 /**
  * @brief Reads settings from their stored bytes
  * @param bytes what EEPROM holds from address 16
  * @param length how many bytes there are
+ * @param defaults the values for the fields an older copy does not have, and for a value
+ * out of its range
  * @return false when there are no settings (wrong magic number or size): then they are the defaults
  */
-bool settingsFromBytes(const uint8_t* bytes, size_t length, Settings* settings);
+bool settingsFromBytes(const uint8_t* bytes, size_t length, const Settings& defaults, Settings* settings);
 
 /** @brief Sets the magic number and the size, before a save */
 void settingsStamp(Settings* settings);

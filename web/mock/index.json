@@ -1,0 +1,18 @@
+{
+  "/api/state": {
+    "file": "state.json",
+    "type": "application/json"
+  },
+  "/api/settings": {
+    "file": "settings.json",
+    "type": "application/json"
+  },
+  "/api/wifi": {
+    "file": "wifi.json",
+    "type": "application/json"
+  },
+  "/api/session": {
+    "file": "session.json",
+    "type": "application/json"
+  }
+}

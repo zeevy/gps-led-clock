@@ -128,3 +128,47 @@ jobs:
 
       - name: Unit tests
         run: pio test -e native
+
+  web:
+    name: Web page
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install the page's tools and the test browser
+        working-directory: web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Build the page
+        run: npm --prefix web run build
+
+      # The firmware carries the page as src/web_page.h. A page change must come with it.
+      - name: Page header matches the page
+        run: python3 tools/web_page.py --check
+
+      # The tests use replies made by the firmware's own JSON writers
+      - name: Test replies match the firmware
+        run: python3 tools/web_mock.py --check
+
+      - name: Page tests on a phone and a laptop
+        run: npm --prefix web test
+
+      # The traces of a failed test, to replay with npx playwright show-trace
+      - name: Upload the test traces
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-test-results
+          path: web/test-results/
+          if-no-files-found: ignore

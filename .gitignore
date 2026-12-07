@@ -112,3 +112,9 @@ node_modules/
 # Build directories
 build/
 dist/
+
+# The web page (web/)
+web/node_modules/
+web/dist/
+web/test-results/
+web/playwright-report/

@@ -1,0 +1,309 @@
+/**
+ * @file WebForm.cpp
+ * @brief Reads the forms of the web UI (see WebForm.h)
+ *
+ * @license MIT
+ */
+
+#include "WebForm.h"
+
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "Sun.h"
+
+const char* formValue(const FormField* fields, uint8_t count, const char* name) {
+  for (uint8_t i = 0; i < count; i++) {
+    if (strcmp(fields[i].name, name) == 0) return fields[i].value;
+  }
+  return nullptr;
+}
+
+// ----------------------------------------------------------------------------
+// Text
+// ----------------------------------------------------------------------------
+
+/**
+ * What a character from a phone keyboard becomes, or nullptr to drop it. The page
+ * keeps the same list in web/src/data/format.js.
+ */
+static const char* plainFor(uint32_t code) {
+  switch (code) {
+    case 0x00A0: return " ";    // no-break space
+    case 0x2018: case 0x2019: case 0x201A: case 0x201B: case 0x2032: return "'";
+    case 0x201C: case 0x201D: case 0x201E: case 0x201F: case 0x2033: return "\"";
+    case 0x2010: case 0x2011: case 0x2012: case 0x2013: case 0x2014: case 0x2015: case 0x2212: return "-";
+    case 0x2026: return "...";
+    default: return nullptr;
+  }
+}
+
+size_t fontSafeText(char* out, size_t size, const char* text) {
+  size_t length = 0;
+  const unsigned char* p = (const unsigned char*)text;
+  while (*p) {
+    // Read one UTF-8 character. A broken one is one dropped byte.
+    uint32_t code = *p;
+    int more = code >= 0xF0 ? 3 : code >= 0xE0 ? 2 : code >= 0xC0 ? 1 : 0;
+    if (more) code &= 0x3F >> more;
+    p++;
+    for (int i = 0; i < more; i++) {
+      if ((*p & 0xC0) != 0x80) {
+        code = 0xFFFFFFFF;
+        break;
+      }
+      code = (code << 6) | (*p++ & 0x3F);
+    }
+    const char* add = nullptr;
+    char single[2] = { 0, 0 };
+    if (code >= 0x20 && code <= 0x7E) {
+      single[0] = (char)code;
+      add = single;
+    } else {
+      add = plainFor(code);
+    }
+    for (; add && *add; add++) {
+      if (length + 1 < size) out[length] = *add;
+      length++;
+    }
+  }
+  if (size > 0) out[length < size ? length : size - 1] = '\0';
+  return length;
+}
+
+// ----------------------------------------------------------------------------
+// Settings
+// ----------------------------------------------------------------------------
+
+/** Digits only, at most max. */
+static bool readNumber(const char* text, uint32_t max, uint32_t* out) {
+  if (!text || !*text || strlen(text) > 10) return false;
+  uint64_t value = 0;
+  for (const char* p = text; *p; p++) {
+    if (*p < '0' || *p > '9') return false;
+    value = value * 10 + (uint64_t)(*p - '0');
+  }
+  if (value > max) return false;
+  *out = (uint32_t)value;
+  return true;
+}
+
+/** "1" or "0". */
+static bool readSwitch(const char* text, bool* out) {
+  if (!text || (strcmp(text, "1") != 0 && strcmp(text, "0") != 0)) return false;
+  *out = text[0] == '1';
+  return true;
+}
+
+static bool readFloat(const char* text, float* out) {
+  if (!text || !*text) return false;
+  char* end = nullptr;
+  double value = strtod(text, &end);
+  if (*end != '\0' || isnan(value) || isinf(value)) return false;
+  *out = (float)value;
+  return true;
+}
+
+static bool zoneNameChar(char c) {
+  return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+         c == '/' || c == '_' || c == '+' || c == '-';
+}
+
+static bool validZone(const char* name, const char* rule) {
+  size_t nameLength = strlen(name);
+  size_t ruleLength = strlen(rule);
+  if (nameLength < 1 || nameLength > ZONE_NAME_SIZE - 1) return false;
+  if (ruleLength < 1 || ruleLength > ZONE_RULE_SIZE - 1) return false;
+  for (const char* p = name; *p; p++) {
+    if (!zoneNameChar(*p)) return false;
+  }
+  for (const char* p = rule; *p; p++) {
+    if (*p < 0x21 || *p > 0x7E) return false;
+  }
+  return true;
+}
+
+/** Marks bit in changed when the value differs from before. */
+static void note(uint16_t* changed, uint16_t bit, bool differs) {
+  if (differs) *changed |= bit;
+}
+
+bool applySettingsForm(const FormField* fields, uint8_t count, Settings* settings, bool* is24Hour,
+                       uint16_t* changed, const char** error) {
+  Settings next = *settings;
+  bool format24 = *is24Hour;
+  uint16_t bits = 0;
+  const char* value;
+  uint32_t number;
+  bool on;
+
+  const char* zone = formValue(fields, count, "zone");
+  const char* rule = formValue(fields, count, "rule");
+  if (zone || rule) {
+    if (!zone || !rule) {
+      *error = "Send the zone and its rule together.";
+      return false;
+    }
+    if (!validZone(zone, rule)) {
+      *error = "Pick a time zone from the list.";
+      return false;
+    }
+    note(&bits, CHANGED_ZONE, strcmp(zone, next.zoneName) != 0 || strcmp(rule, next.zoneRule) != 0);
+    memset(next.zoneName, 0, ZONE_NAME_SIZE);
+    memset(next.zoneRule, 0, ZONE_RULE_SIZE);
+    strcpy(next.zoneName, zone);
+    strcpy(next.zoneRule, rule);
+  }
+
+  if ((value = formValue(fields, count, "h24"))) {
+    if (!readSwitch(value, &on)) {
+      *error = "The time format is 1 for 24 hour or 0 for 12 hour.";
+      return false;
+    }
+    note(&bits, CHANGED_FORMAT, on != format24);
+    format24 = on;
+  }
+
+  static const char* const BRIGHTNESS_FIELDS[] = { "dayBri", "nightBri" };
+  uint8_t* brightness[] = { &next.dayBrightness, &next.nightBrightness };
+  for (uint8_t i = 0; i < 2; i++) {
+    if ((value = formValue(fields, count, BRIGHTNESS_FIELDS[i]))) {
+      if (!readNumber(value, 15, &number)) {
+        *error = "The brightness is 0 to 15.";
+        return false;
+      }
+      note(&bits, CHANGED_BRIGHTNESS, number != *brightness[i]);
+      *brightness[i] = (uint8_t)number;
+    }
+  }
+
+  if ((value = formValue(fields, count, "briMode"))) {
+    static const char* const MODES[] = { "hours", "sun", "ldr" };  // BRIGHTNESS_HOURS, _SUN, _LDR
+    uint8_t mode = BRIGHTNESS_MODES;
+    for (uint8_t i = 0; i < BRIGHTNESS_MODES; i++) {
+      if (strcmp(value, MODES[i]) == 0) mode = i;
+    }
+    if (mode == BRIGHTNESS_MODES) {
+      *error = "The brightness mode is sun, hours or ldr.";
+      return false;
+    }
+    note(&bits, CHANGED_BRIGHTNESS, mode != next.brightnessMode);
+    next.brightnessMode = mode;
+  }
+
+  static const char* const HOUR_FIELDS[] = { "nightFrom", "nightTo" };
+  uint8_t* hours[] = { &next.nightStartHour, &next.nightEndHour };
+  for (uint8_t i = 0; i < 2; i++) {
+    if ((value = formValue(fields, count, HOUR_FIELDS[i]))) {
+      if (!readNumber(value, 23, &number)) {
+        *error = "The night hours are 0 to 23.";
+        return false;
+      }
+      note(&bits, CHANGED_BRIGHTNESS | CHANGED_CHIME, number != *hours[i]);
+      *hours[i] = (uint8_t)number;
+    }
+  }
+
+  if ((value = formValue(fields, count, "chime"))) {
+    if (!readSwitch(value, &on)) {
+      *error = "The chime is 1 for on or 0 for off.";
+      return false;
+    }
+    note(&bits, CHANGED_CHIME, on != (next.hourlyChime != 0));
+    next.hourlyChime = on ? 1 : 0;
+  }
+
+  if ((value = formValue(fields, count, "infoEvery"))) {
+    if (!readNumber(value, INFO_EVERY_MAX_SECONDS, &number) || number < INFO_EVERY_MIN_SECONDS) {
+      *error = "The info scroll comes every 30 to 3600 seconds.";
+      return false;
+    }
+    note(&bits, CHANGED_INFO, number != next.infoEverySeconds);
+    next.infoEverySeconds = (uint16_t)number;
+  }
+
+  if ((value = formValue(fields, count, "welcome"))) {
+    char text[WELCOME_TEXT_SIZE];
+    if (fontSafeText(text, sizeof(text), value) > WELCOME_TEXT_SIZE - 1) {
+      *error = "The welcome text is at most 32 characters.";
+      return false;
+    }
+    note(&bits, CHANGED_WELCOME, strcmp(text, next.welcomeText) != 0);
+    memset(next.welcomeText, 0, WELCOME_TEXT_SIZE);
+    strcpy(next.welcomeText, text);
+  }
+
+  if ((value = formValue(fields, count, "saving"))) {
+    if (!readSwitch(value, &on)) {
+      *error = "Power saving is 1 for on or 0 for off.";
+      return false;
+    }
+    note(&bits, CHANGED_POWER, on != (next.powerSaving != 0));
+    next.powerSaving = on ? 1 : 0;
+  }
+
+  const char* lat = formValue(fields, count, "lat");
+  const char* lon = formValue(fields, count, "lon");
+  if (lat || lon) {
+    if (!lat || !lon) {
+      *error = "Send the latitude and the longitude together.";
+      return false;
+    }
+    float latitude = NAN;
+    float longitude = NAN;
+    bool clear = lat[0] == '\0' && lon[0] == '\0';
+    if (!clear && (!readFloat(lat, &latitude) || !readFloat(lon, &longitude) || !validPosition(latitude, longitude))) {
+      *error = "The latitude is -90 to 90 and the longitude -180 to 180.";
+      return false;
+    }
+    bool same = clear ? isnan(next.latitude) && isnan(next.longitude)
+                      : latitude == next.latitude && longitude == next.longitude;
+    note(&bits, CHANGED_POSITION, !same);
+    next.latitude = latitude;
+    next.longitude = longitude;
+  }
+
+  *settings = next;
+  *is24Hour = format24;
+  *changed = bits;
+  return true;
+}
+
+// ----------------------------------------------------------------------------
+// Wi-Fi and time
+// ----------------------------------------------------------------------------
+
+bool wifiFormLogin(const char* ssid, const char* password, const Settings& saved, char* name, char* pass,
+                   const char** error) {
+  if (!ssid) ssid = "";
+  if (!password) password = strcmp(ssid, saved.wifiName) == 0 ? saved.wifiPassword : "";
+  if (!validWifiLogin(ssid, password)) {
+    *error = "The network name needs 1 to 32 characters, and the password 8 to 63, or none for an open network.";
+    return false;
+  }
+  memset(name, 0, WIFI_NAME_SIZE);
+  memset(pass, 0, WIFI_PASSWORD_SIZE);
+  strcpy(name, ssid);
+  strcpy(pass, password);
+  return true;
+}
+
+bool parsePhoneTime(const char* text, uint32_t* utc2000, uint16_t* millisPart, const char** error) {
+  static const uint64_t FIRST_MS = 1704067200000ULL;  // 2024-01-01, the same limit as the GPS time
+  static const uint64_t SECONDS_1970_TO_2000 = 946684800ULL;
+  uint64_t ms = 0;
+  bool ok = text && *text && strlen(text) <= 15;
+  for (const char* p = text; ok && *p; p++) {
+    ok = *p >= '0' && *p <= '9';
+    ms = ms * 10 + (uint64_t)(*p - '0');
+  }
+  uint64_t seconds = ms / 1000 - SECONDS_1970_TO_2000;
+  if (!ok || ms < FIRST_MS || seconds > 0xFFFFFFFFULL) {
+    *error = "That is not a time from the phone.";
+    return false;
+  }
+  *utc2000 = (uint32_t)seconds;
+  *millisPart = (uint16_t)(ms % 1000);
+  return true;
+}

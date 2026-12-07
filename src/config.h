@@ -5,6 +5,10 @@
  * The pins are in board.h, one block per board. Change them with a build
  * flag, for example: PLATFORMIO_BUILD_FLAGS="-D PIN_GPS_RX=4" pio run -t upload
  *
+ * The Wi-Fi boards set the time zone, the brightness and night hours, the chime,
+ * the info scroll, the welcome text and power saving on their web page. The values
+ * here are only the first ones. Once saved on the clock, a new upload keeps them.
+ *
  * @author zeevy
  * @license MIT
  */

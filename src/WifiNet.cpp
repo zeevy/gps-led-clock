@@ -4,7 +4,8 @@
  *
  * The setup page runs only while the hotspot is open. The hotspot has a WPA2 password
  * that only the matrix shows, so only someone at the clock can reach the page.
- * The saved password is never sent to the page or printed.
+ * On the home network the same server on port 80 serves the web UI instead (WebUi.cpp).
+ * The saved password is never sent to a page or printed.
  *
  * @license MIT
  */
@@ -19,25 +20,23 @@
 
 #if defined(ARDUINO_ARCH_ESP8266)
 #include <ESP8266WiFi.h>
-#include <ESP8266WebServer.h>
 #include <ESP8266mDNS.h>
 #include <coredecls.h>
 #include <lwip/apps/sntp.h>
-typedef ESP8266WebServer PageServer;
 #else
 #include <WiFi.h>
-#include <WebServer.h>
 #include <ESPmDNS.h>
 #include <esp_mac.h>
 #include <esp_sntp.h>
-typedef WebServer PageServer;
 #endif
 
+#include <AccessPin.h>
 #include <ClockLogic.h>
 #include <TimeZone.h>
 #include <WifiJoin.h>
 
 #include "config.h"
+#include "WebUi.h"
 
 static const uint32_t NET_STEP_MS = 100;                  // the Wi-Fi rules run this often
 static const uint32_t REPLY_GAP_MS = 1000;                // the setup page's reply gets out before the radio switches
@@ -46,13 +45,12 @@ static const uint32_t SYSTEM_CLOCK_SET_MS = 60 * 1000UL;  // the GPS sets the sy
 static const uint32_t SECONDS_1970_TO_2000 = 946684800UL;
 
 static Settings* settings = nullptr;
-static bool (*is24Hour)() = nullptr;
-static void (*setupSaved)(bool is24Hour) = nullptr;
 
 static WifiJoin join;
-static PowerSaver saver(ENABLE_POWER_SAVING);
+static PowerSaver saver(false);  // netBegin() sets it from the settings
 static DNSServer dns;
 static PageServer server(80);
+static bool serverOn = false;
 
 static char hotspotName[24];      // "gps-clock-setup-1A2B"
 static char hostName[16];         // "gps-clock-1a2b"
@@ -65,8 +63,9 @@ static IPAddress shownAddress;    // the address last scrolled after joining
 static char scrollText[72];
 static bool scrollDue = false;
 static uint32_t lastHotspotScrollMs = 0;
+static bool showPin = false;      // the next "WIFI OK" scroll also shows the PIN: after a setup or a new PIN
 
-static bool newLoginDue = false;  // the setup page saved a network: try it after REPLY_GAP_MS
+static bool newLoginDue = false;  // the setup page or the web UI saved a network: try it after REPLY_GAP_MS
 static uint32_t newLoginMs = 0;
 
 static volatile bool ntpTimeSet = false;   // NTP set the system clock: for netTakeNtpTime()
@@ -95,12 +94,13 @@ static void ntpSynced(struct timeval*) {
 }
 #endif
 
+// Both calls also set the zone rule (the TZ variable), so they get the saved one
 static void startNtp() {
 #if defined(ARDUINO_ARCH_ESP8266)
-  configTime(TIME_ZONE, NTP_SERVER_1, NTP_SERVER_2);
+  configTime(settings->zoneRule, NTP_SERVER_1, NTP_SERVER_2);
 #else
   sntp_set_sync_interval(NTP_WAKE_EVERY_MS);
-  configTzTime(TIME_ZONE, NTP_SERVER_1, NTP_SERVER_2);
+  configTzTime(settings->zoneRule, NTP_SERVER_1, NTP_SERVER_2);
 #endif
   sntpOn = true;
 }
@@ -194,7 +194,7 @@ static void sendSetupPage() {
     server.sendContent(line, strlen(line));
   }
 
-  bool format24 = is24Hour();
+  bool format24 = clockIs24Hour();
   snprintf_P(line, sizeof(line),
              PSTR("</select></label><label>Or type its name<input name=m maxlength=32></label>"
                   "<label>Password<input name=p type=password maxlength=64 autocomplete=off></label>"
@@ -221,9 +221,12 @@ static void saveSetup() {
                               "<p><a href=/>Back</a></p>"), name);
     return;
   }
+  memset(settings->wifiName, 0, WIFI_NAME_SIZE);
+  memset(settings->wifiPassword, 0, WIFI_PASSWORD_SIZE);
   strlcpy(settings->wifiName, name, WIFI_NAME_SIZE);
   strlcpy(settings->wifiPassword, password.c_str(), WIFI_PASSWORD_SIZE);
-  setupSaved(server.arg("f") == "24");
+  showPin = true;  // the first join after a setup shows the web PIN
+  clockSettingsChanged(0, server.arg("f") == "24");
   sendMessagePage(200, PSTR("<h2>Saved</h2><p>The clock now joins \"%s\" and closes this hotspot. "
                             "When it joins, the matrix scrolls its address.</p>"
                             "<p>If the password is wrong, the hotspot opens again in about 20 seconds.</p>"), name);
@@ -241,17 +244,52 @@ static void sendToSetupPage() {
   server.send(302, "text/plain", "");
 }
 
-// ----------------------------------------------------------------------------
-// The radio
-// ----------------------------------------------------------------------------
-
 void netHotspotText(char* text, size_t size) {
   snprintf_P(text, size, PSTR("WIFI SETUP %s PASSWORD %s"), hotspotName, hotspotPassword);
 }
 
+static void sendRoot() {
+  if (portalOn) sendSetupPage();
+  else webSendPage();
+}
+
+static void sendSave() {
+  if (portalOn) saveSetup();
+  else server.send(404, "text/plain", "Not found\n");
+}
+
+static void sendNotFound() {
+  if (portalOn) sendToSetupPage();
+  else server.send(404, "text/plain", "Not found\n");
+}
+
+// ----------------------------------------------------------------------------
+// The radio
+// ----------------------------------------------------------------------------
+
+static void startServer() {
+  if (serverOn) return;
+  server.begin();
+  serverOn = true;
+}
+
+static void stopServer() {
+  if (!serverOn) return;
+  webCloseLive();
+  server.stop();
+  serverOn = false;
+}
+
+/** Makes the first web PIN. With the radio on, which feeds the random number generator. */
+static void makePin() {
+  if (settings->webPin != NO_PIN) return;
+  settings->webPin = accessPinFromRandom(hardwareRandom());
+  showPin = true;
+  clockSettingsChanged(0, clockIs24Hour());
+}
+
 static void closePortal() {
   if (!portalOn) return;
-  server.stop();
   dns.stop();
   WiFi.softAPdisconnect(true);
   portalOn = false;
@@ -264,6 +302,7 @@ static void stopMdns() {
 }
 
 static void startJoin() {
+  stopServer();
   closePortal();
   WiFi.setHostname(hostName);  // before the mode, which gives the station its name
   if (WiFi.getMode() == WIFI_STA) WiFi.disconnect();  // a new try from the start
@@ -285,8 +324,10 @@ static void openPortal(uint32_t nowMs) {
   WiFi.scanNetworks(true);  // in the background: the page lists what it found
   dns.setErrorReplyCode(DNSReplyCode::NoError);
   dns.start(53, "*", WiFi.softAPIP());  // every name leads to the clock
-  server.begin();
+  stopServer();  // a 10 second hold opens the hotspot while the web UI runs
+  startServer();
   portalOn = true;
+  makePin();
 
   netHotspotText(scrollText, sizeof(scrollText));
   scrollDue = true;
@@ -296,16 +337,25 @@ static void openPortal(uint32_t nowMs) {
 static void cameOnline() {
   stopMdns();
   mdnsOn = MDNS.begin(hostName);
+  startServer();
+  makePin();
   IPAddress address = WiFi.localIP();
-  if (!(address == shownAddress)) {
+  if (!(address == shownAddress) || showPin) {
     shownAddress = address;
-    snprintf_P(scrollText, sizeof(scrollText), PSTR("WIFI OK %u.%u.%u.%u"),
-               address[0], address[1], address[2], address[3]);
+    int length = snprintf_P(scrollText, sizeof(scrollText), PSTR("WIFI OK %u.%u.%u.%u"),
+                            address[0], address[1], address[2], address[3]);
+    if (showPin && length > 0 && (size_t)length < sizeof(scrollText)) {
+      char pin[ACCESS_PIN_DIGITS + 1];
+      accessPinFormat(settings->webPin, pin);
+      snprintf_P(scrollText + length, sizeof(scrollText) - length, PSTR(" PIN %s"), pin);
+    }
+    showPin = false;
     scrollDue = true;
   }
 }
 
 static void turnOff() {
+  stopServer();
   closePortal();
   stopMdns();
   stopNtp();
@@ -359,10 +409,9 @@ static void step(uint32_t nowMs, bool gpsTime) {
   }
 }
 
-void netBegin(Settings* saved, bool (*format24)(), void (*onSaved)(bool is24Hour)) {
+void netBegin(Settings* saved) {
   settings = saved;
-  is24Hour = format24;
-  setupSaved = onSaved;
+  saver.setOn(settings->powerSaving != 0);
 
   uint8_t mac[6];
 #if defined(ARDUINO_ARCH_ESP8266)
@@ -373,7 +422,7 @@ void netBegin(Settings* saved, bool (*format24)(), void (*onSaved)(bool is24Hour
   formatHotspotName(hotspotName, sizeof(hotspotName), mac);
   formatHostName(hostName, sizeof(hostName), mac);
 
-  setZoneRule(TIME_ZONE);
+  setZoneRule(settings->zoneRule);
 #if defined(ARDUINO_ARCH_ESP8266)
   settimeofday_cb([](bool fromNtp) {
     if (!fromNtp) return;  // netGpsTime() also sets the clock
@@ -385,9 +434,12 @@ void netBegin(Settings* saved, bool (*format24)(), void (*onSaved)(bool is24Hour
 #endif
 
   WiFi.persistent(false);  // the settings struct keeps the network, not the Wi-Fi driver
-  server.on("/", HTTP_GET, sendSetupPage);
-  server.on("/save", HTTP_POST, saveSetup);
-  server.onNotFound(sendToSetupPage);
+  // One server on port 80: the setup page while the hotspot is open, the web UI on the
+  // home network
+  server.on("/", HTTP_GET, sendRoot);
+  server.on("/save", HTTP_POST, sendSave);
+  server.onNotFound(sendNotFound);
+  webBegin(server, settings);
 #if defined(ARDUINO_ARCH_ESP32)
   server.enableDelay(false);  // else each handleClient() with no request waits 1 ms
 #endif
@@ -401,9 +453,10 @@ void netUpdate(uint32_t nowMs, bool gpsTime) {
     lastStepMs = nowMs;
     step(nowMs, gpsTime);
   }
-  if (portalOn) {
-    dns.processNextRequest();
+  if (portalOn) dns.processNextRequest();
+  if (serverOn) {
     server.handleClient();
+    webLoop(nowMs);
   }
 #if defined(ARDUINO_ARCH_ESP8266)
   if (mdnsOn) MDNS.update();
@@ -430,7 +483,10 @@ void netStatusText(char* text, size_t size) {
   switch (join.state()) {
     case WIFI_STATE_ONLINE: {
       IPAddress address = WiFi.localIP();
-      snprintf_P(text, size, PSTR("%s.local %u.%u.%u.%u"), hostName, address[0], address[1], address[2], address[3]);
+      char pin[ACCESS_PIN_DIGITS + 1] = "";
+      if (settings->webPin != NO_PIN) accessPinFormat(settings->webPin, pin);
+      snprintf_P(text, size, PSTR("%s.local %u.%u.%u.%u PIN %s"), hostName, address[0], address[1], address[2],
+                 address[3], pin);
       break;
     }
     case WIFI_STATE_HOTSPOT:
@@ -454,6 +510,87 @@ bool netHotspotOpen() {
 const char* netStateName() {
   static const char* const NAMES[] = { "off", "joining", "online", "hotspot", "retrying" };
   return NAMES[join.state()];
+}
+
+// ----------------------------------------------------------------------------
+// For the web UI
+// ----------------------------------------------------------------------------
+
+void netZoneChanged() {
+  setZoneRule(settings->zoneRule);
+}
+
+void netPowerSaving(bool on, uint32_t nowMs) {
+  if (on && !saver.on()) saver.wake(nowMs);  // the page that turned it on keeps the clock for 10 minutes
+  saver.setOn(on);
+}
+
+void netLoginChanged() {
+  newLoginDue = true;
+  newLoginMs = millis();
+}
+
+void netFillState(StateView* view) {
+  static char ip[16];
+  bool online = join.state() == WIFI_STATE_ONLINE;
+  IPAddress address = WiFi.localIP();
+  if (online) snprintf_P(ip, sizeof(ip), PSTR("%u.%u.%u.%u"), address[0], address[1], address[2], address[3]);
+  else ip[0] = '\0';
+  view->wifi = netStateName();
+  view->rssi = online ? WiFi.RSSI() : 0;
+  view->ip = ip;
+  view->host = hostName;
+}
+
+static bool scanStarted = false;
+
+void netStartScan() {
+  if (WiFi.scanComplete() == WIFI_SCAN_RUNNING) return;
+  WiFi.scanDelete();
+  WiFi.scanNetworks(true);
+  scanStarted = true;
+}
+
+uint8_t netScanState() {
+  int count = WiFi.scanComplete();
+  if (count == WIFI_SCAN_RUNNING) return SCAN_BUSY;
+  if (count >= 0) return SCAN_DONE;
+  return scanStarted ? SCAN_DONE : SCAN_NONE;  // a failed scan shows as done with no networks
+}
+
+static int scanRssi(void*, uint8_t index) {
+  return WiFi.RSSI(index);
+}
+
+static bool scanNamed(void*, uint8_t index) {
+  return WiFi.SSID(index).length() > 0;
+}
+
+static bool scanSameName(void*, uint8_t a, uint8_t b) {
+  return WiFi.SSID(a) == WiFi.SSID(b);
+}
+
+NetworkList netScanList() {
+  int count = WiFi.scanComplete();
+  NetworkList list;
+  list.count = count > 0 ? (count > 255 ? 255 : (uint8_t)count) : 0;
+  list.rssi = scanRssi;
+  list.named = scanNamed;
+  list.sameName = scanSameName;
+  list.context = nullptr;
+  return list;
+}
+
+void netScanNetwork(uint8_t index, WifiNetView* net) {
+  static char name[WIFI_NAME_SIZE];
+  strlcpy(name, WiFi.SSID(index).c_str(), sizeof(name));
+  net->ssid = name;
+  net->rssi = WiFi.RSSI(index);
+#if defined(ARDUINO_ARCH_ESP8266)
+  net->lock = WiFi.encryptionType(index) != ENC_TYPE_NONE;
+#else
+  net->lock = WiFi.encryptionType(index) != WIFI_AUTH_OPEN;
+#endif
 }
 
 #endif

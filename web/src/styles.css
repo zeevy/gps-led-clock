@@ -1,0 +1,181 @@
+@import "tailwindcss";
+
+/* Every colour, corner and shadow is a token. light-dark() picks the light or
+   the dark value from the page's colour scheme: the device's own setting, or
+   the switch, which sets data-theme. */
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-edge: var(--edge);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-thumb-edge: var(--thumb-edge);
+  /* The accent at 15 % on a card, solid. */
+  --color-accent-soft: color-mix(in oklab, var(--accent) 15%, var(--surface));
+  --color-good: var(--good);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --radius-card: var(--r-card);
+  --radius-ctl: var(--r-ctl);
+  --shadow-card: var(--sh-card);
+  --font-num: var(--f-num);
+}
+
+@theme {
+  --animate-rise: rise 0.2s ease-out;
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(0.5rem);
+    }
+  }
+}
+
+/* A small control's touch area grown to at least 44 px square, without
+   changing how it looks. The control needs a position of its own. */
+@utility hit {
+  &::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    translate: -50% -50%;
+  }
+}
+
+/* Light is the page's own look, and dark the other choice. The switch sets
+   data-theme, light unless dark was picked. light-dark() picks the value for
+   it. accent fills buttons, bars and toggles. accent-ink is accent coloured
+   text, which must be darker on white to read. */
+:root {
+  color-scheme: light;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  --bg: light-dark(#f2f3f5, #0e1013);
+  --surface: light-dark(#ffffff, #171a1f);
+  --raised: light-dark(#f2f3f5, #22262d);
+  --line: light-dark(#e6e8eb, #2c313a);
+  --edge: light-dark(transparent, #2c313a);
+  --ink: light-dark(#111418, #e9ebee);
+  --muted: light-dark(#646b76, #8d95a3);
+  --accent: light-dark(#c2410c, #ffb020);
+  --on-accent: light-dark(#ffffff, #1e1400);
+  --accent-ink: light-dark(#b03b0b, #ffb020);
+  --good: light-dark(#146c45, #3dd68c);
+  --warn: light-dark(#a3480d, #ff8a3d);
+  /* The edge of the chosen part of a segmented control. On the dark theme
+     its fill is too close to the track to see without one. */
+  --thumb-edge: light-dark(transparent, #8d95a3);
+  --bad: light-dark(#c0263a, #ff5a6e);
+  --r-card: 10px;
+  --r-ctl: 8px;
+  --sh-card: 0 1px 2px rgb(16 24 40 / 0.06), 0 2px 8px rgb(16 24 40 / 0.06);
+  --f-num: var(--sans);
+  --w-num: 600;
+  --tt-label: none;
+  --ls-label: 0;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --sh-card: none;
+  --f-num: var(--mono);
+  --tt-label: uppercase;
+  --ls-label: 0.08em;
+}
+
+/* Anything that can be clicked shows the hand, as a link does. */
+button:not(:disabled),
+select:not(:disabled),
+[role="button"],
+summary {
+  cursor: pointer;
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: var(--sans);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* A small heading over a group. */
+@utility label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-muted);
+  text-transform: var(--tt-label);
+  letter-spacing: var(--ls-label);
+}
+
+/* A big reading, such as the time. */
+@utility num {
+  font-family: var(--f-num);
+  font-weight: var(--w-num);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A slider drawn like a meter: an 8 px bar filled up to the thumb. --fill is
+   how far, set by the Slider part. */
+input[type="range"] {
+  appearance: none;
+  /* 44 px tall to touch, laid out as 20 px. A block, so it sits in the
+     middle of its row. */
+  display: block;
+  height: 2.75rem;
+  margin-block: -0.75rem;
+  background: transparent;
+  cursor: pointer;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 0.5rem;
+  border-radius: var(--r-ctl);
+  background: linear-gradient(to right, var(--accent) var(--fill), var(--raised) var(--fill));
+}
+input[type="range"]::-moz-range-track {
+  height: 0.5rem;
+  border-radius: var(--r-ctl);
+  background: var(--raised);
+}
+input[type="range"]::-moz-range-progress {
+  height: 0.5rem;
+  border-radius: var(--r-ctl);
+  background: var(--accent);
+}
+input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  margin-top: -0.375rem;
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 2px solid var(--accent);
+  border-radius: 999px;
+  background: var(--surface);
+}
+input[type="range"]::-moz-range-thumb {
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid var(--accent);
+  border-radius: 999px;
+  background: var(--surface);
+}
+
+/* A change of screen: a short cross fade. */
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: 0.2s;
+}
+
+/* The picture of the change lies over the page while it plays. Clicks go
+   through it to the page, so a tap made during the 0.2 s is not lost. */
+::view-transition {
+  pointer-events: none;
+}

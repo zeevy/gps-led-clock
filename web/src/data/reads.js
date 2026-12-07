@@ -1,0 +1,61 @@
+// What the page reads from the clock besides its state: the settings and the
+// Wi-Fi. Each is read when a screen that shows it opens, and kept, so a
+// screen opened again shows it straight away.
+import { signal } from '@preact/signals';
+import { useEffect } from 'preact/hooks';
+import { getJson } from './clock.js';
+import { act } from './act.js';
+
+// One thing read from the clock. use() gives a screen { data, error } and
+// reads it again each time the screen opens. data is the last good read.
+function kept(path) {
+  const got = signal({ data: null, error: null });
+  let last = 0; // the newest read: the answer to an older one is dropped
+  async function read() {
+    const mine = ++last;
+    try {
+      const data = await getJson(path);
+      if (mine === last) got.value = { data, error: null };
+    } catch (error) {
+      if (mine === last) got.value = { data: got.peek().data, error };
+    }
+  }
+  return {
+    read,
+    got,
+    use() {
+      useEffect(() => {
+        read();
+      }, []);
+      return got.value;
+    },
+  };
+}
+
+const settings = kept('/api/settings');
+export const wifi = kept('/api/wifi');
+
+// The changes sent and not yet answered, drawn over the settings read, so a
+// control shows its new value at once.
+const drawn = signal([]);
+
+// The settings, with the changes on their way drawn over them.
+export function useSettings() {
+  const { data, error } = settings.use();
+  const shown = data && Object.assign({}, data, ...drawn.value.map((d) => d.fields));
+  return { settings: shown, error, again: settings.read };
+}
+
+// Saves settings. `send` is the form fields, `draw` the same values as the
+// JSON has them, drawn at once. The clock checks every field before it saves
+// any, so a refusal changed nothing, and the drawing goes. Resolves true
+// when the clock took it.
+export async function save(send, draw = send) {
+  const mark = { fields: draw };
+  drawn.value = [...drawn.value, mark];
+  const took = await act('/api/settings', send);
+  const now = settings.got.peek();
+  if (took && now.data) settings.got.value = { ...now, data: { ...now.data, ...draw } };
+  drawn.value = drawn.value.filter((d) => d !== mark);
+  return took;
+}

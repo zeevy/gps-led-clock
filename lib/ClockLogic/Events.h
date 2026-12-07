@@ -113,6 +113,13 @@ class TimedEvents {
   /** @brief Milliseconds until the next snoozed alarm rings again, 0 if none */
   uint32_t snoozeLeftMs(uint32_t nowMs) const;
 
+  /** @brief New chime settings, from the web UI */
+  void setChime(bool chime, uint8_t nightStart, uint8_t nightEnd) {
+    chime_ = chime;
+    nightStart_ = nightStart;
+    nightEnd_ = nightEnd;
+  }
+
  private:
   bool hasMode(uint8_t mode) const;
   bool isDue(uint8_t index, uint16_t day, uint32_t localSeconds) const;
@@ -127,5 +134,20 @@ class TimedEvents {
   uint32_t previousLocal_ = 0;  // the local time at the last update()
   bool previousKnown_ = false;  // false after a start, a lost time or timeJumped()
 };
+
+/** @brief The next ring of any alarm, for the web UI */
+struct NextAlarm {
+  uint8_t hour;
+  uint8_t minute;
+  uint8_t daysAhead;  // 0 today, 1 tomorrow, up to 7: the same day next week
+};
+
+/**
+ * @brief Finds the next alarm after the local time. An alarm stopped for today counts
+ * from tomorrow.
+ * @return false when no alarm has a day
+ */
+bool nextAlarm(const AlarmSetting* alarms, const AlarmState* states, uint8_t count, uint32_t localSeconds,
+               NextAlarm* next);
 
 #endif // EVENTS_H

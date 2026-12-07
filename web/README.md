@@ -1,0 +1,60 @@
+# The clock's web page
+
+The page the clock serves in a browser on the home Wi-Fi, as one Preact app. It is built into one `index.html`, which the firmware stores gzipped and serves from flash. It shows the clock's display and time, and changes its settings and its Wi-Fi.
+
+## Run it
+
+Needs Node 24.
+
+```bash
+npm ci               # once, and after package.json changes
+npm run dev          # the page with the sample answers in mock/, no clock needed
+npm run dev:clock    # the page on a real clock, nothing flashed
+npm run build        # dist/index.html and its gzipped size
+npm test             # the browser tests, at phone and laptop size, against the sample answers
+```
+
+The dev server prints a Network address. Open it on a phone on the same Wi-Fi to see the page at phone size.
+
+`npm run dev:clock` forwards every API call to a real clock. Give it the address the matrix scrolls, for example `CLOCK=http://gps-clock-1a2b.local npm run dev:clock` or `CLOCK=http://192.168.1.23 npm run dev:clock`.
+
+In `npm run dev` a change is not sent anywhere and answers `ok (mock)`. The sample state says `"live": false`, as a D1 mini does, so the page reads `/api/state` once a second. The dev server also turns the `/api/live` socket away with 503.
+
+## Into the firmware
+
+The firmware serves the page from `src/web_page.h`. After a change here, run these from the repo root and commit `src/web_page.h` with the change:
+
+```bash
+npm --prefix web run build
+python3 tools/web_page.py      # web/dist/index.html, gzipped, into src/web_page.h (64 KB at most)
+```
+
+The sample answers in `mock/` come from the firmware's own JSON code. After a change to `lib/ClockLogic/WebJson.cpp`, run `python3 tools/web_mock.py` and commit `mock/`. CI fails when either file is out of date.
+
+## Tests
+
+The tests need their browser once: `npx playwright install chromium`. They also save pictures of each screen, light and dark, at both sizes, in `test-results/shots/`.
+
+## Where things are
+
+| | |
+|---|---|
+| `src/app.jsx` | The screens, one hash route each |
+| `src/frame.jsx` | The frame round every screen: the header, the tabs on a phone or the menu on a wider screen, the PIN dialog, the notes and the footer |
+| `src/screens/` | One file a screen: Home, Settings, Wi-Fi and System |
+| `src/ui/` | The parts the screens are built from. `kit.jsx` has the buttons, cards and other small parts. `matrix.jsx` draws the LED display |
+| `src/data/clock.js` | Every call to the clock. The state comes over the `/api/live` WebSocket on the ESP32 boards. On the D1 mini, and while the socket is not open, the page reads `/api/state` once a second. A hidden tab does neither |
+| `src/data/reads.js` | The settings and the Wi-Fi details, read when their screen opens |
+| `src/data/format.js` | How the page writes times, spans and the clock's words |
+| `src/data/zones.json` | The 461 time zones and their rules, from posix_tz_db |
+| `mock/` | Sample answers of the clock, one file a GET route, listed in `mock/index.json` |
+| `tests/` | The browser tests, one file a screen |
+
+Which folder may use which:
+
+- `src/screens/` use `src/ui/` and `src/data/`.
+- `src/ui/` uses `src/data/`.
+- `src/data/` uses neither.
+- Only `src/app.jsx` uses `src/frame.jsx` and `src/screens/`. No screen uses another screen.
+
+The way the frame, the transport and the kit are built comes from the owner's tef668x-esp32 radio project, under the MIT licence.

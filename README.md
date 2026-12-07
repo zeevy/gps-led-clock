@@ -60,6 +60,7 @@ These are all the moon pictures the clock can draw. The phase is worked out from
 - Works indoors. The clock needs only the GPS time, not a position fix.
 - Keeps the time on its own for 1 hour when the GPS time stops.
 - Wi-Fi on the ESP32 boards and the D1 mini: set up from a phone, time from the internet when the GPS has none, and daylight saving from a time zone rule. A power saving mode, off by default.
+- A web page on the Wi-Fi boards, behind a 6 digit PIN: see the clock face live, and change the time zone, brightness, chime, info scroll and welcome text with no new upload.
 - Up to 4 alarms with weekdays, snooze and auto stop, with a buzzer and one button. 8 on the Wi-Fi boards.
 - Up to 8 reminders: once, every day, on chosen weekdays, monthly or yearly, with a countdown like `12 DAYS TO CHRISTMAS`.
 - An hourly chime, off by default and quiet at night.
@@ -198,7 +199,7 @@ The Nano has no Wi-Fi. On the other boards:
 1. On the first start the clock opens its setup hotspot. The matrix scrolls its name and password, for example `WIFI SETUP gps-clock-setup-1A2B PASSWORD 04817265`, every minute.
 2. Join that hotspot from a phone with that password. The setup page opens by itself. If it does not, open `http://192.168.4.1` in the browser.
 3. Pick your Wi-Fi, type its password, pick 12 or 24 hour and tap Save.
-4. The clock joins your Wi-Fi and closes the hotspot. The matrix scrolls its address once, for example `WIFI OK 192.168.1.42`. On the network it is also `gps-clock-1a2b.local`.
+4. The clock joins your Wi-Fi and closes the hotspot. The matrix scrolls its address and the PIN of its [web page](#web-page) once, for example `WIFI OK 192.168.1.42 PIN 482913`. On the network it is also `gps-clock-1a2b.local`.
 
 If the password was wrong, the hotspot opens again after about 20 seconds. The hotspot password is new after each restart.
 
@@ -206,24 +207,43 @@ After a router restart the clock joins again by itself. Only when it cannot join
 
 | Hold the button | What it does |
 |---|---|
-| 5 seconds (double beep) | Scrolls the name and the address, or the hotspot and its password |
+| 5 seconds (double beep) | Scrolls the name, the address and the web page PIN, or the hotspot and its password |
 | 10 seconds | Opens the setup hotspot, to change the Wi-Fi or the time format |
 
 ### Time from the internet
 
 While the GPS gives the time, the clock uses it and the internet time (NTP) is off. Without GPS time, for example with no GPS module or far from a window, the clock asks NTP every 30 minutes. The NTP time holds for 1 hour after the next try, so one failed try changes nothing. With the GPS plugged in again, it goes back to the GPS. The serial monitor shows where the time comes from, for example `wifi=online time=ntp`.
 
-The Wi-Fi boards use the `TIME_ZONE` rule in `src/config.h`, which also switches daylight saving on and off. The comments there have examples, and the [list of rules](https://github.com/nayarsystems/posix_tz_db/blob/master/zones.csv) has every city. India is `IST-5:30`, Sydney is `AEST-10AEDT,M10.1.0,M4.1.0/3`.
+The Wi-Fi boards use a time zone rule, which also switches daylight saving on and off. Pick the zone on the [web page](#web-page). The first start uses the `TIME_ZONE` rule in `src/config.h`. The comments there have examples, and the [list of rules](https://github.com/nayarsystems/posix_tz_db/blob/master/zones.csv) has every city. India is `IST-5:30`, Sydney is `AEST-10AEDT,M10.1.0,M4.1.0/3`.
 
 A clock with no GPS module works too. The GPS pin has its pull-up on, so an empty pin reads as a quiet line.
 
 ### Power saving
 
-Set `ENABLE_POWER_SAVING` to true to keep the Wi-Fi off. Without GPS time, the Wi-Fi comes on every 30 minutes to get the time, for at most 2 minutes. A 5 or 10 second hold turns it on for 10 minutes. The ESP32 boards also run at 80 MHz. Until a Wi-Fi is saved, the setup hotspot stays on.
+Turn on power saving on the [web page](#web-page), or set `ENABLE_POWER_SAVING` to true before the first start, to keep the Wi-Fi off. The web page then works only while the Wi-Fi is on. Without GPS time, the Wi-Fi comes on every 30 minutes to get the time, for at most 2 minutes. A 5 or 10 second hold turns it on for 10 minutes. The ESP32 boards also run at 80 MHz. Until a Wi-Fi is saved, the setup hotspot stays on.
+
+### Web page
+
+Open the address the matrix scrolled, for example `http://192.168.1.42` or `http://gps-clock-1a2b.local`, from a phone or PC on the same Wi-Fi. Type the PIN to sign in. A sign in lasts 30 minutes, and up to 4 browsers can be signed in at once. After 5 wrong PINs the clock refuses for 1 minute. Each lock after that is twice as long, up to 1 hour, until the right PIN is typed.
+
+The clock makes the PIN once and keeps it after a restart. A 5 second hold scrolls it again. To pick your own PIN, use the System screen.
+
+| Screen | What is on it |
+|---|---|
+| Home | The clock face as it is on the matrix, the time and where it comes from, the GPS, the next alarm and the Wi-Fi signal. A button sets the clock from the phone's time |
+| Settings | Time zone, 12 or 24 hour, day and night brightness, dim by sun, hours or light sensor, the hourly chime, how often the info scroll comes, the welcome text, power saving, and the place for the sun times |
+| Wi-Fi | The networks nearby, and joining another one |
+| System | Firmware version, board, uptime and free memory, a new PIN, and a restart |
+
+On the ESP32 boards the clock face updates twice a second. The D1 mini updates it once a second.
+
+The page is built into the firmware, so it works with no internet. It runs on plain HTTP inside your home network, so do not open the clock to the internet from your router.
+
+The values on the Settings screen are saved on the clock. After the first start they take the place of the same values in `src/config.h`, so a later upload with a new `config.h` does not change them. The [web API](docs/web-api.md) lists every request the page makes.
 
 ## Settings
 
-The settings are in [`src/config.h`](src/config.h). The pins are in [`src/board.h`](src/board.h).
+The settings are in [`src/config.h`](src/config.h). On the Wi-Fi boards, the time zone, brightness, night hours, chime, info scroll, welcome text and power saving are set on the [web page](#web-page), and `config.h` gives only their first values. The pins are in [`src/board.h`](src/board.h).
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -302,7 +322,7 @@ On the Nano they are off by default. The sun maths takes about 2.6 KB of the Nan
 
 ### Switch between 12 and 24 hour
 
-On the Wi-Fi boards, pick it on the setup page: hold the button for 10 seconds to open the hotspot. On the Nano:
+On the Wi-Fi boards, pick it on the Settings screen of the [web page](#web-page), or on the setup page. On the Nano:
 
 1. Power the clock on. Cut the power while the start up sparkle or the welcome message is still on screen, in about the first 7 seconds.
 2. Do this 5 times in a row. The reset button on the Nano works too.
@@ -334,7 +354,7 @@ https://github.com/user-attachments/assets/0466696c-467c-4d51-b680-a392c1aeb819
 | `WAITING FOR GPS TIME` for a long time | The GPS sees satellites but has no time yet. Put the antenna near a window. After the first time, the GPS backup cell keeps the time over short power cuts |
 | `0 SATS SEEN` | The antenna is not connected, or the clock is far from any window |
 | Upload fails | Nothing must be wired to D0 or D1 |
-| Wrong hour | Set your time zone in `src/config.h`: `TIMEZONE_OFFSET_HOURS` on the Nano, `TIME_ZONE` on the Wi-Fi boards |
+| Wrong hour | Set your time zone: `TIMEZONE_OFFSET_HOURS` in `src/config.h` on the Nano, the Settings screen of the [web page](#web-page) on the Wi-Fi boards |
 | The setup hotspot opens again and again | The clock cannot join the saved Wi-Fi. Check that the router is on and the password has not changed. Hold the button for 10 seconds to set it again |
 | No setup page on the phone | Open `http://192.168.4.1` while the phone is on the clock's hotspot. Turn off mobile data if the phone keeps leaving the hotspot |
 | Reminder on the wrong date | The order is `{ repeat, year, day, month, ... }`: the day comes before the month |

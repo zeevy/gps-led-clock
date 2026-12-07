@@ -40,3 +40,11 @@ uint8_t LightSensor::update(uint16_t reading) {
   if (eighths - shown >= 6 || shown - eighths >= 6) level_ = low_ + (eighths + 4) / 8;
   return level_;
 }
+
+void LightSensor::setRange(uint8_t low, uint8_t high) {
+  if (high < low) high = low;
+  if (low == low_ && high == high_) return;
+  low_ = low;
+  high_ = high;
+  if (started_) level_ = low_ + (eighthLevels() + 4) / 8;  // the same light on the new scale
+}

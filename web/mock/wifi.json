@@ -1,0 +1,1 @@
+{"ssid":"Home","state":"online","ip":"192.168.1.23","host":"gps-clock-1a2b","rssi":-61,"scan":"done","nets":[{"ssid":"Home","rssi":-58,"lock":true},{"ssid":"Home-5G","rssi":-66,"lock":true},{"ssid":"Cafe","rssi":-80,"lock":false}]}

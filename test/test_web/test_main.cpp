@@ -1,0 +1,630 @@
+// Unit tests for the web UI code in lib/ClockLogic: the JSON replies, the forms, the PIN
+// gate, the WebSocket parts, the next alarm and the POST size limit.
+// They run on the PC: pio test -e native
+
+#include <math.h>
+#include <stdint.h>
+#include <string.h>
+#include <unity.h>
+
+#include "../../include/core/web_limits.h"
+#include "AccessPin.h"
+#include "ClockLogic.h"
+#include "Events.h"
+#include "LightSensor.h"
+#include "Settings.h"
+#include "WebForm.h"
+#include "WebJson.h"
+#include "WebSocketText.h"
+
+void setUp() {}
+void tearDown() {}
+
+static Settings configDefaults() {
+  Settings d;
+  settingsDefaults(&d);
+  strcpy(d.zoneRule, "IST-5:30");
+  strcpy(d.welcomeText, "Arduino 32x8 GPS Clock");
+  return d;
+}
+
+// ---------------------------------------------------------------------------
+// JsonOut
+// ---------------------------------------------------------------------------
+
+static void test_json_out_writes_nested_values_with_commas() {
+  char buffer[160];
+  JsonOut out(buffer, sizeof(buffer));
+  out.beginObject();
+  out.text("a", "x");
+  out.number("n", -42);
+  out.boolean("b", true);
+  out.null("z");
+  out.beginObject("o");
+  out.number("k", 1);
+  out.endObject();
+  out.beginArray("list");
+  out.number(nullptr, 1);
+  out.text(nullptr, "two");
+  out.beginObject();
+  out.boolean("t", false);
+  out.endObject();
+  out.endArray();
+  out.beginArray("empty");
+  out.endArray();
+  out.endObject();
+  TEST_ASSERT_TRUE(out.ok());
+  TEST_ASSERT_EQUAL_STRING(
+    "{\"a\":\"x\",\"n\":-42,\"b\":true,\"z\":null,\"o\":{\"k\":1},\"list\":[1,\"two\",{\"t\":false}],\"empty\":[]}",
+    buffer);
+  TEST_ASSERT_EQUAL_UINT32(strlen(buffer), out.length());
+}
+
+static void test_json_out_escapes_text() {
+  char buffer[64];
+  JsonOut out(buffer, sizeof(buffer));
+  out.beginObject();
+  out.text("s", "a\"b\\c\n\x01" "\xC3\xA9");
+  out.endObject();
+  TEST_ASSERT_EQUAL_STRING("{\"s\":\"a\\\"b\\\\c\\u000a\\u0001\xC3\xA9\"}", buffer);
+}
+
+static void test_json_out_decimals() {
+  char buffer[96];
+  JsonOut out(buffer, sizeof(buffer));
+  out.beginObject();
+  out.decimal("a", 17.385f);
+  out.decimal("b", 78.0f);
+  out.decimal("c", -33.8688f);
+  out.decimal("d", -0.00004f);  // rounds to 0
+  out.decimal("e", NAN);
+  out.decimal("f", 0.5f);
+  out.endObject();
+  TEST_ASSERT_EQUAL_STRING("{\"a\":17.385,\"b\":78,\"c\":-33.8688,\"d\":0,\"e\":null,\"f\":0.5}", buffer);
+}
+
+static void test_json_out_says_when_it_does_not_fit() {
+  char buffer[10];
+  JsonOut out(buffer, sizeof(buffer));
+  out.beginObject();
+  out.text("long", "more than ten");
+  out.endObject();
+  TEST_ASSERT_FALSE(out.ok());
+  TEST_ASSERT_EQUAL_UINT32(9, strlen(buffer));  // cut short, still ends with its end mark
+}
+
+// ---------------------------------------------------------------------------
+// The replies
+// ---------------------------------------------------------------------------
+
+static StateView sampleState() {
+  StateView v = {};
+  v.version = "2.1.0";
+  v.board = "esp32dev";
+  v.upSeconds = 86400;
+  v.freeHeap = 182340;
+  v.live = true;
+  v.utc1970 = 1765101600;
+  v.offsetSeconds = 19800;
+  v.source = TIME_FROM_GPS;
+  v.agoSeconds = 3;
+  v.is24Hour = true;
+  v.gpsData = true;
+  v.satsSeen = 11;
+  v.satsUsed = 4;
+  v.gpsFix = true;
+  v.hasAlarm = true;
+  v.alarmHour = 6;
+  v.alarmMinute = 30;
+  v.alarmDays = 1;
+  v.ring = RING_IDLE;
+  v.wifi = "online";
+  v.rssi = -61;
+  v.ip = "192.168.1.23";
+  v.host = "gps-clock-1a2b";
+  v.brightness = 10;
+  v.frame[0] = 0x80;
+  v.frame[31] = 0x01;
+  return v;
+}
+
+static void test_state_json() {
+  char buffer[700];
+  JsonOut out(buffer, sizeof(buffer));
+  writeStateJson(out, sampleState());
+  TEST_ASSERT_TRUE(out.ok());
+  TEST_ASSERT_EQUAL_STRING(
+    "{\"ver\":\"2.1.0\",\"board\":\"esp32dev\",\"up\":86400,\"heap\":182340,\"live\":true,"
+    "\"utc\":1765101600,\"off\":19800,\"src\":\"gps\",\"ago\":3,\"h24\":true,"
+    "\"gps\":{\"data\":true,\"seen\":11,\"used\":4,\"fix\":true},"
+    "\"alarm\":{\"h\":6,\"m\":30,\"days\":1},\"ring\":\"idle\",\"wifi\":\"online\",\"rssi\":-61,"
+    "\"ip\":\"192.168.1.23\",\"host\":\"gps-clock-1a2b\",\"bri\":10,"
+    "\"frame\":\"8000000000000000000000000000000000000000000000000000000000000001\"}",
+    buffer);
+}
+
+static void test_state_json_without_time_or_alarm() {
+  StateView v = sampleState();
+  v.utc1970 = 0;
+  v.source = TIME_FROM_NONE;
+  v.agoSeconds = -1;
+  v.hasAlarm = false;
+  v.ring = RING_SNOOZED;
+  char buffer[700];
+  JsonOut out(buffer, sizeof(buffer));
+  writeStateJson(out, v);
+  TEST_ASSERT_NOT_NULL(strstr(buffer, "\"utc\":0,"));
+  TEST_ASSERT_NOT_NULL(strstr(buffer, "\"src\":\"none\",\"ago\":-1,"));
+  TEST_ASSERT_NOT_NULL(strstr(buffer, "\"alarm\":null,\"ring\":\"snoozed\","));
+}
+
+static void test_settings_json_never_has_the_password_or_pin() {
+  Settings s = configDefaults();
+  strcpy(s.zoneName, "Asia/Kolkata");
+  strcpy(s.wifiName, "Home");
+  strcpy(s.wifiPassword, "secret123");
+  s.webPin = 482913;
+  s.latitude = 17.385f;
+  s.longitude = 78.4867f;
+  char buffer[400];
+  JsonOut out(buffer, sizeof(buffer));
+  writeSettingsJson(out, s, true);
+  TEST_ASSERT_EQUAL_STRING(
+    "{\"zone\":\"Asia/Kolkata\",\"rule\":\"IST-5:30\",\"h24\":true,\"dayBri\":10,\"nightBri\":5,"
+    "\"briMode\":\"sun\",\"nightFrom\":21,\"nightTo\":7,\"chime\":false,\"infoEvery\":150,"
+    "\"welcome\":\"Arduino 32x8 GPS Clock\",\"saving\":false,\"lat\":17.385,\"lon\":78.4867}",
+    buffer);
+  TEST_ASSERT_NULL(strstr(buffer, "secret123"));
+  TEST_ASSERT_NULL(strstr(buffer, "482913"));
+
+  s.latitude = NAN;
+  s.longitude = NAN;
+  JsonOut again(buffer, sizeof(buffer));
+  writeSettingsJson(again, s, false);
+  TEST_ASSERT_NOT_NULL(strstr(buffer, "\"lat\":null,\"lon\":null}"));
+  TEST_ASSERT_NOT_NULL(strstr(buffer, "\"h24\":false,"));
+}
+
+struct FakeScan {
+  const char* names[6];
+  int rssi[6];
+  bool lock[6];
+};
+
+static int scanRssi(void* context, uint8_t i) {
+  return static_cast<FakeScan*>(context)->rssi[i];
+}
+static bool scanNamed(void* context, uint8_t i) {
+  return static_cast<FakeScan*>(context)->names[i][0] != '\0';
+}
+static bool scanSameName(void* context, uint8_t a, uint8_t b) {
+  FakeScan* scan = static_cast<FakeScan*>(context);
+  return strcmp(scan->names[a], scan->names[b]) == 0;
+}
+
+static void test_networks_strongest_first_each_name_once() {
+  FakeScan scan = { { "Cafe", "Home", "", "Home", "Office", "Cafe" },
+                    { -80, -70, -40, -58, -65, -75 },
+                    { false, true, true, true, true, false } };
+  NetworkList list = { 6, scanRssi, scanNamed, scanSameName, &scan };
+  uint8_t order[WIFI_NETS_MAX];
+  TEST_ASSERT_EQUAL_UINT8(3, orderNetworks(list, order, WIFI_NETS_MAX));
+  TEST_ASSERT_EQUAL_UINT8(3, order[0]);  // Home at -58, not the hidden one at -40
+  TEST_ASSERT_EQUAL_UINT8(4, order[1]);  // Office
+  TEST_ASSERT_EQUAL_UINT8(5, order[2]);  // Cafe at -75
+  TEST_ASSERT_EQUAL_UINT8(2, orderNetworks(list, order, 2));
+}
+
+struct NetsContext {
+  FakeScan* scan;
+  uint8_t* order;
+};
+
+static bool netAt(void* context, uint8_t place, WifiNetView* net) {
+  NetsContext* nets = static_cast<NetsContext*>(context);
+  uint8_t i = nets->order[place];
+  net->ssid = nets->scan->names[i];
+  net->rssi = nets->scan->rssi[i];
+  net->lock = nets->scan->lock[i];
+  return true;
+}
+
+static void test_wifi_json() {
+  FakeScan scan = { { "Home", "Cafe \"2\"", "", "", "", "" }, { -58, -80 }, { true, false } };
+  uint8_t order[] = { 0, 1 };
+  NetsContext nets = { &scan, order };
+  WifiView view = { "Home", "online", "192.168.1.23", "gps-clock-1a2b", -61, SCAN_DONE, 2, netAt, &nets };
+  char buffer[2048];  // as the clock's reply
+  JsonOut out(buffer, sizeof(buffer));
+  writeWifiJson(out, view);
+  TEST_ASSERT_EQUAL_STRING(
+    "{\"ssid\":\"Home\",\"state\":\"online\",\"ip\":\"192.168.1.23\",\"host\":\"gps-clock-1a2b\","
+    "\"rssi\":-61,\"scan\":\"done\",\"nets\":[{\"ssid\":\"Home\",\"rssi\":-58,\"lock\":true},"
+    "{\"ssid\":\"Cafe \\\"2\\\"\",\"rssi\":-80,\"lock\":false}]}",
+    buffer);
+}
+
+static bool oddNetAt(void* context, uint8_t place, WifiNetView* net) {
+  net->ssid = static_cast<const char*>(context);
+  net->rssi = -128;
+  net->lock = false;
+  return place < WIFI_NETS_MAX;
+}
+
+static void test_wifi_json_lists_only_the_networks_that_fit() {
+  char name[33];
+  memset(name, 0x01, 32);  // each one is written as \u0001, 6 bytes
+  name[32] = '\0';
+  WifiView view = { "Home", "online", "192.168.1.23", "gps-clock-1a2b", -61, SCAN_DONE, WIFI_NETS_MAX, oddNetAt, name };
+  static char buffer[2048];
+  JsonOut out(buffer, sizeof(buffer));
+  writeWifiJson(out, view);
+  TEST_ASSERT_TRUE(out.ok());
+  TEST_ASSERT_EQUAL_STRING("]}", buffer + out.length() - 2);
+  int listed = 0;
+  for (const char* p = buffer; (p = strstr(p, "\"lock\"")) != nullptr; p++) listed++;
+  TEST_ASSERT_TRUE(listed >= 8 && listed < WIFI_NETS_MAX);
+}
+
+// ---------------------------------------------------------------------------
+// Forms
+// ---------------------------------------------------------------------------
+
+static void test_font_safe_text() {
+  char out[33];
+  TEST_ASSERT_EQUAL_UINT32(11, fontSafeText(out, sizeof(out), "Hello World"));
+  TEST_ASSERT_EQUAL_STRING("Hello World", out);
+  // Curly quotes, an en dash and the ellipsis from a phone keyboard
+  fontSafeText(out, sizeof(out), "\xE2\x80\x9CHi\xE2\x80\x9D \xE2\x80\x93 it\xE2\x80\x99s\xE2\x80\xA6");
+  TEST_ASSERT_EQUAL_STRING("\"Hi\" - it's...", out);
+  // An emoji, a tab, an e with an accent and a broken byte are dropped
+  fontSafeText(out, sizeof(out), "A\xF0\x9F\x98\x80" "B\tC\xC3\xA9" "D\xC3");
+  TEST_ASSERT_EQUAL_STRING("ABCD", out);
+  // Too long: cut short, and the whole length is given
+  char small[5];
+  TEST_ASSERT_EQUAL_UINT32(6, fontSafeText(small, sizeof(small), "ABCDEF"));
+  TEST_ASSERT_EQUAL_STRING("ABCD", small);
+}
+
+static bool applyForm(const FormField* fields, uint8_t count, Settings* s, bool* h24, uint16_t* changed,
+                      const char** error) {
+  return applySettingsForm(fields, count, s, h24, changed, error);
+}
+
+static void test_settings_form_applies_every_field() {
+  Settings s = configDefaults();
+  bool h24 = false;
+  uint16_t changed = 0;
+  const char* error = nullptr;
+  FormField fields[] = {
+    { "zone", "Australia/Sydney" }, { "rule", "AEST-10AEDT,M10.1.0,M4.1.0/3" }, { "h24", "1" },
+    { "dayBri", "15" }, { "nightBri", "0" }, { "briMode", "ldr" }, { "nightFrom", "22" }, { "nightTo", "6" },
+    { "chime", "1" }, { "infoEvery", "300" }, { "welcome", "Hi \xE2\x80\x93 there" }, { "saving", "1" },
+    { "lat", "-33.8688" }, { "lon", "151.2093" },
+  };
+  TEST_ASSERT_TRUE(applyForm(fields, 14, &s, &h24, &changed, &error));
+  TEST_ASSERT_EQUAL_STRING("Australia/Sydney", s.zoneName);
+  TEST_ASSERT_EQUAL_STRING("AEST-10AEDT,M10.1.0,M4.1.0/3", s.zoneRule);
+  TEST_ASSERT_TRUE(h24);
+  TEST_ASSERT_EQUAL_UINT8(15, s.dayBrightness);
+  TEST_ASSERT_EQUAL_UINT8(0, s.nightBrightness);
+  TEST_ASSERT_EQUAL_UINT8(2, s.brightnessMode);
+  TEST_ASSERT_EQUAL_UINT8(22, s.nightStartHour);
+  TEST_ASSERT_EQUAL_UINT8(6, s.nightEndHour);
+  TEST_ASSERT_EQUAL_UINT8(1, s.hourlyChime);
+  TEST_ASSERT_EQUAL_UINT16(300, s.infoEverySeconds);
+  TEST_ASSERT_EQUAL_STRING("Hi - there", s.welcomeText);
+  TEST_ASSERT_EQUAL_UINT8(1, s.powerSaving);
+  TEST_ASSERT_EQUAL_FLOAT(-33.8688f, s.latitude);
+  TEST_ASSERT_EQUAL_FLOAT(151.2093f, s.longitude);
+  TEST_ASSERT_EQUAL_HEX16(CHANGED_ZONE | CHANGED_FORMAT | CHANGED_BRIGHTNESS | CHANGED_CHIME | CHANGED_INFO |
+                            CHANGED_WELCOME | CHANGED_POWER | CHANGED_POSITION,
+                          changed);
+
+  // The same values again change nothing
+  TEST_ASSERT_TRUE(applyForm(fields, 14, &s, &h24, &changed, &error));
+  TEST_ASSERT_EQUAL_HEX16(0, changed);
+
+  // Only the night hours: the brightness and the chime use them
+  FormField night[] = { { "nightTo", "7" } };
+  TEST_ASSERT_TRUE(applyForm(night, 1, &s, &h24, &changed, &error));
+  TEST_ASSERT_EQUAL_HEX16(CHANGED_BRIGHTNESS | CHANGED_CHIME, changed);
+
+  // Empty latitude and longitude clear the position
+  FormField clear[] = { { "lat", "" }, { "lon", "" } };
+  TEST_ASSERT_TRUE(applyForm(clear, 2, &s, &h24, &changed, &error));
+  TEST_ASSERT_TRUE(isnan(s.latitude));
+  TEST_ASSERT_TRUE(isnan(s.longitude));
+  TEST_ASSERT_EQUAL_HEX16(CHANGED_POSITION, changed);
+}
+
+static void assertRefused(const FormField* fields, uint8_t count, const char* why) {
+  Settings s = configDefaults();
+  Settings before = s;
+  bool h24 = false;
+  uint16_t changed = 0xBEEF;
+  const char* error = nullptr;
+  TEST_ASSERT_FALSE_MESSAGE(applyForm(fields, count, &s, &h24, &changed, &error), why);
+  TEST_ASSERT_NOT_NULL(error);
+  TEST_ASSERT_EQUAL_MEMORY_MESSAGE(&before, &s, sizeof(Settings), why);  // nothing changed
+  TEST_ASSERT_FALSE(h24);
+  TEST_ASSERT_EQUAL_HEX16(0xBEEF, changed);
+}
+
+static void test_settings_form_refuses_bad_values_and_changes_nothing() {
+  FormField a[] = { { "dayBri", "9" }, { "nightBri", "16" } };
+  assertRefused(a, 2, "brightness over 15, after a good field");
+  FormField b[] = { { "dayBri", "-1" } };
+  assertRefused(b, 1, "a minus sign");
+  FormField c[] = { { "dayBri", "" } };
+  assertRefused(c, 1, "empty");
+  FormField d[] = { { "briMode", "auto" } };
+  assertRefused(d, 1, "unknown mode");
+  FormField e[] = { { "nightFrom", "24" } };
+  assertRefused(e, 1, "hour 24");
+  FormField f[] = { { "infoEvery", "29" } };
+  assertRefused(f, 1, "info under 30 s");
+  FormField g[] = { { "infoEvery", "3601" } };
+  assertRefused(g, 1, "info over an hour");
+  FormField h[] = { { "chime", "yes" } };
+  assertRefused(h, 1, "a switch that is not 1 or 0");
+  FormField i[] = { { "welcome", "123456789012345678901234567890123" } };
+  assertRefused(i, 1, "33 characters");
+  FormField j[] = { { "zone", "Asia/Kolkata" } };
+  assertRefused(j, 1, "a zone without its rule");
+  FormField k[] = { { "zone", "Asia/Kol kata" }, { "rule", "IST-5:30" } };
+  assertRefused(k, 2, "a space in the zone name");
+  FormField l[] = { { "zone", "Asia/Kolkata" }, { "rule", "IST -5:30" } };
+  assertRefused(l, 2, "a space in the rule");
+  FormField m[] = { { "zone", "Asia/Kolkata" }, { "rule", "123456789012345678901234567890123456789012345678" } };
+  assertRefused(m, 2, "a rule of 48 characters");
+  FormField n[] = { { "lat", "12.5" } };
+  assertRefused(n, 1, "a latitude without a longitude");
+  FormField o[] = { { "lat", "91" }, { "lon", "10" } };
+  assertRefused(o, 2, "latitude over 90");
+  FormField p[] = { { "lat", "12.5x" }, { "lon", "10" } };
+  assertRefused(p, 2, "not a number");
+  FormField q[] = { { "lat", "0" }, { "lon", "0" } };
+  assertRefused(q, 2, "0, 0 is no position");
+  FormField r[] = { { "h24", "2" } };
+  assertRefused(r, 1, "time format 2");
+}
+
+static void test_settings_form_with_unknown_fields_only_changes_nothing() {
+  Settings s = configDefaults();
+  bool h24 = true;
+  uint16_t changed = 1;
+  const char* error = nullptr;
+  FormField fields[] = { { "pass", "x" }, { "webPin", "123456" } };
+  TEST_ASSERT_TRUE(applyForm(fields, 2, &s, &h24, &changed, &error));
+  TEST_ASSERT_EQUAL_HEX16(0, changed);
+  TEST_ASSERT_EQUAL_UINT32(NO_PIN, s.webPin);
+}
+
+static void test_wifi_form_keeps_or_replaces_the_password() {
+  Settings saved = configDefaults();
+  strcpy(saved.wifiName, "Home");
+  strcpy(saved.wifiPassword, "secret123");
+  char name[WIFI_NAME_SIZE];
+  char pass[WIFI_PASSWORD_SIZE];
+  const char* error = nullptr;
+
+  TEST_ASSERT_TRUE(wifiFormLogin("Home", nullptr, saved, name, pass, &error));  // the same network, no password typed
+  TEST_ASSERT_EQUAL_STRING("Home", name);
+  TEST_ASSERT_EQUAL_STRING("secret123", pass);
+
+  TEST_ASSERT_TRUE(wifiFormLogin("Home", "newpass99", saved, name, pass, &error));
+  TEST_ASSERT_EQUAL_STRING("newpass99", pass);
+
+  TEST_ASSERT_TRUE(wifiFormLogin("Cafe", nullptr, saved, name, pass, &error));  // a new name with none: open
+  TEST_ASSERT_EQUAL_STRING("Cafe", name);
+  TEST_ASSERT_EQUAL_STRING("", pass);
+
+  TEST_ASSERT_FALSE(wifiFormLogin("Cafe", "short", saved, name, pass, &error));
+  TEST_ASSERT_NOT_NULL(error);
+  TEST_ASSERT_FALSE(wifiFormLogin("", nullptr, saved, name, pass, &error));
+  TEST_ASSERT_FALSE(wifiFormLogin(nullptr, nullptr, saved, name, pass, &error));
+  TEST_ASSERT_FALSE(wifiFormLogin("123456789012345678901234567890123", "password1", saved, name, pass, &error));
+}
+
+static void test_phone_time() {
+  uint32_t utc = 0;
+  uint16_t ms = 0;
+  const char* error = nullptr;
+  // 2025-12-07 10:00:00.250 UTC
+  TEST_ASSERT_TRUE(parsePhoneTime("1765101600250", &utc, &ms, &error));
+  TEST_ASSERT_EQUAL_UINT32(1765101600UL - 946684800UL, utc);
+  TEST_ASSERT_EQUAL_UINT16(250, ms);
+  TEST_ASSERT_EQUAL_UINT32(secondsSince2000(2025, 12, 7, 10, 0, 0), utc);
+
+  TEST_ASSERT_TRUE(parsePhoneTime("1704067200000", &utc, &ms, &error));  // 2024-01-01, the first time taken
+  TEST_ASSERT_FALSE(parsePhoneTime("1704067199999", &utc, &ms, &error));
+  TEST_ASSERT_NOT_NULL(error);
+  TEST_ASSERT_FALSE(parsePhoneTime("", &utc, &ms, &error));
+  TEST_ASSERT_FALSE(parsePhoneTime(nullptr, &utc, &ms, &error));
+  TEST_ASSERT_FALSE(parsePhoneTime("1765101600250.5", &utc, &ms, &error));
+  TEST_ASSERT_FALSE(parsePhoneTime("-1765101600250", &utc, &ms, &error));
+  TEST_ASSERT_FALSE(parsePhoneTime("9999999999999999", &utc, &ms, &error));  // 16 digits
+  TEST_ASSERT_FALSE(parsePhoneTime("999999999999999", &utc, &ms, &error));   // after 2136
+}
+
+// ---------------------------------------------------------------------------
+// PIN, WebSocket, next alarm, light sensor, POST limit
+// ---------------------------------------------------------------------------
+
+static void test_pin_format_and_parse() {
+  char text[ACCESS_PIN_DIGITS + 1];
+  accessPinFormat(4217, text);
+  TEST_ASSERT_EQUAL_STRING("004217", text);
+  accessPinFormat(999999, text);
+  TEST_ASSERT_EQUAL_STRING("999999", text);
+  uint32_t pin = 1;
+  TEST_ASSERT_TRUE(accessPinParse("000000", &pin));
+  TEST_ASSERT_EQUAL_UINT32(0, pin);
+  TEST_ASSERT_TRUE(accessPinParse("482913", &pin));
+  TEST_ASSERT_EQUAL_UINT32(482913, pin);
+  TEST_ASSERT_FALSE(accessPinParse("48291", &pin));
+  TEST_ASSERT_FALSE(accessPinParse("4829130", &pin));
+  TEST_ASSERT_FALSE(accessPinParse("48a913", &pin));
+  TEST_ASSERT_FALSE(accessPinParse("", &pin));
+  TEST_ASSERT_FALSE(accessPinParse(nullptr, &pin));
+  TEST_ASSERT_EQUAL_UINT32(234567, accessPinFromRandom(1234567));
+}
+
+static void test_pin_gate_locks_after_5_wrong_tries() {
+  AccessPinGate gate;
+  uint32_t now = 0xFFFFF000UL;  // the lock runs across the millis() wrap
+  for (int i = 0; i < 4; i++) TEST_ASSERT_FALSE(gate.check(111111, 222222, now));
+  TEST_ASSERT_FALSE(gate.isLocked(now));
+  TEST_ASSERT_TRUE(gate.check(111111, 111111, now));  // a right one clears the count
+  for (int i = 0; i < 5; i++) TEST_ASSERT_FALSE(gate.check(111111, 222222, now));
+  TEST_ASSERT_TRUE(gate.isLocked(now));
+  TEST_ASSERT_EQUAL_UINT32(60000, gate.retryAfterMs(now));
+  TEST_ASSERT_FALSE(gate.check(111111, 111111, now + 59999));  // locked: even the right PIN
+  TEST_ASSERT_EQUAL_UINT32(1, gate.retryAfterMs(now + 59999));
+  TEST_ASSERT_FALSE(gate.isLocked(now + 60000));
+  TEST_ASSERT_EQUAL_UINT32(0, gate.retryAfterMs(now + 60000));
+  TEST_ASSERT_FALSE(gate.check(111111, 222222, now + 60000));  // a clean count after the lock
+  TEST_ASSERT_FALSE(gate.isLocked(now + 60000));
+  TEST_ASSERT_TRUE(gate.check(111111, 111111, now + 60001));
+}
+
+static void test_pin_gate_lock_does_not_come_back_weeks_later() {
+  AccessPinGate gate;
+  uint32_t now = 1000;
+  for (int i = 0; i < 5; i++) gate.check(111111, 222222, now);
+  TEST_ASSERT_TRUE(gate.isLocked(now));
+  // Nobody tries again for 25 days, past the point where a signed compare turns over
+  uint32_t later = now + 0x80000000UL + 5000;
+  TEST_ASSERT_FALSE(gate.isLocked(later));
+  TEST_ASSERT_EQUAL_UINT32(0, gate.retryAfterMs(later));
+  TEST_ASSERT_TRUE(gate.check(111111, 111111, later));
+}
+
+static void test_pin_gate_lock_doubles_up_to_an_hour() {
+  AccessPinGate gate;
+  uint32_t now = 1000;
+  const uint32_t expected[] = { 60000, 120000, 240000, 480000, 960000, 1920000, 3600000, 3600000 };
+  for (uint32_t lockMs : expected) {
+    for (int i = 0; i < 5; i++) gate.check(111111, 222222, now);
+    TEST_ASSERT_TRUE(gate.isLocked(now));
+    TEST_ASSERT_EQUAL_UINT32(lockMs, gate.retryAfterMs(now));
+    now += lockMs;
+  }
+  TEST_ASSERT_TRUE(gate.check(111111, 111111, now));  // a right PIN starts again at 1 minute
+  for (int i = 0; i < 5; i++) gate.check(111111, 222222, now);
+  TEST_ASSERT_EQUAL_UINT32(60000, gate.retryAfterMs(now));
+}
+
+static void test_websocket_accept_key_from_rfc_6455() {
+  char input[WS_HASH_INPUT_LENGTH + 1];
+  TEST_ASSERT_TRUE(wsHashInput("dGhlIHNhbXBsZSBub25jZQ==", input, sizeof(input)));
+  TEST_ASSERT_EQUAL_STRING("dGhlIHNhbXBsZSBub25jZQ==258EAFA5-E914-47DA-95CA-C5AB0DC85B11", input);
+  // The SHA-1 of that text, from RFC 6455 section 1.3
+  const uint8_t digest[WS_DIGEST_LENGTH] = { 0xb3, 0x7a, 0x4f, 0x2c, 0xc0, 0x62, 0x4f, 0x16, 0x90, 0xf6,
+                                             0x46, 0x06, 0xcf, 0x38, 0x59, 0x45, 0xb2, 0xbe, 0xc4, 0xea };
+  char accept[WS_ACCEPT_LENGTH + 1];
+  wsAcceptKey(digest, accept);
+  TEST_ASSERT_EQUAL_STRING("s3pPLMBiTxaQ9kYGzzhZRbK+xOo=", accept);
+
+  TEST_ASSERT_FALSE(wsHashInput("dGhlIHNhbXBsZSBub25jZQ=", input, sizeof(input)));   // too short
+  TEST_ASSERT_FALSE(wsHashInput("dGhlIHNhbXBsZSBub25jZQ.=", input, sizeof(input)));  // no padding
+  TEST_ASSERT_FALSE(wsHashInput("dGhlIHNhbX*sZSBub25jZQ==", input, sizeof(input)));  // not base 64
+  TEST_ASSERT_FALSE(wsHashInput("dGhlIHNhbXBsZSBub25jZQ==", input, sizeof(input) - 1));
+  TEST_ASSERT_FALSE(wsHashInput(nullptr, input, sizeof(input)));
+}
+
+static void test_websocket_frames() {
+  uint8_t head[WS_HEADER_MAX];
+  TEST_ASSERT_EQUAL_UINT32(2, wsTextHeader(125, head));
+  TEST_ASSERT_EQUAL_HEX8(0x81, head[0]);
+  TEST_ASSERT_EQUAL_HEX8(125, head[1]);
+  TEST_ASSERT_EQUAL_UINT32(4, wsTextHeader(600, head));
+  TEST_ASSERT_EQUAL_HEX8(126, head[1]);
+  TEST_ASSERT_EQUAL_HEX8(0x02, head[2]);
+  TEST_ASSERT_EQUAL_HEX8(0x58, head[3]);
+  TEST_ASSERT_EQUAL_UINT32(0, wsTextHeader(65536, head));
+
+  const uint8_t close[] = { 0x88, 0x80 };
+  const uint8_t text[] = { 0x81, 0x80 };
+  TEST_ASSERT_TRUE(wsIsClose(close, sizeof(close)));
+  TEST_ASSERT_FALSE(wsIsClose(text, sizeof(text)));
+  TEST_ASSERT_FALSE(wsIsClose(close, 0));
+}
+
+static void test_next_alarm() {
+  // Sunday 2026-12-06 at 07:00
+  uint32_t sunday7 = secondsSince2000(2026, 12, 6, 7, 0, 0);
+  uint16_t today = sunday7 / 86400;
+  const AlarmSetting alarms[] = { { 6, 30, MONDAY_TO_FRIDAY }, { 8, 0, WEEKEND }, { 5, 0, 0 } };
+  AlarmState states[3];
+  NextAlarm next;
+
+  TEST_ASSERT_TRUE(nextAlarm(alarms, states, 3, sunday7, &next));
+  TEST_ASSERT_EQUAL_UINT8(8, next.hour);  // today at 08:00
+  TEST_ASSERT_EQUAL_UINT8(0, next.minute);
+  TEST_ASSERT_EQUAL_UINT8(0, next.daysAhead);
+
+  states[1].doneDay = today;  // stopped for today: Monday 06:30 comes first
+  TEST_ASSERT_TRUE(nextAlarm(alarms, states, 3, sunday7, &next));
+  TEST_ASSERT_EQUAL_UINT8(6, next.hour);
+  TEST_ASSERT_EQUAL_UINT8(30, next.minute);
+  TEST_ASSERT_EQUAL_UINT8(1, next.daysAhead);
+
+  // Only a Sunday alarm, at 07:00 exactly: it is ringing now, so the next is in a week
+  const AlarmSetting weekly[] = { { 7, 0, SUNDAY } };
+  AlarmState one[1];
+  TEST_ASSERT_TRUE(nextAlarm(weekly, one, 1, sunday7, &next));
+  TEST_ASSERT_EQUAL_UINT8(7, next.daysAhead);
+
+  // An alarm with no days never rings
+  TEST_ASSERT_FALSE(nextAlarm(alarms + 2, states + 2, 1, sunday7, &next));
+  TEST_ASSERT_FALSE(nextAlarm(alarms, states, 0, sunday7, &next));
+}
+
+static void test_light_sensor_new_range() {
+  LightSensor sensor(100, 700, 5, 10);
+  TEST_ASSERT_EQUAL_UINT8(10, sensor.update(1023));  // daylight: the highest
+  sensor.setRange(0, 15);
+  TEST_ASSERT_EQUAL_UINT8(15, sensor.update(1023));  // the same light on the new scale
+  sensor.setRange(3, 2);                              // high under low: both low
+  TEST_ASSERT_EQUAL_UINT8(3, sensor.update(1023));
+}
+
+static void test_post_body_limit() {
+  TEST_ASSERT_FALSE(webPostBodyTooLarge(0, WEB_MAX_POST_BODY_BYTES));
+  TEST_ASSERT_FALSE(webPostBodyTooLarge(2048, WEB_MAX_POST_BODY_BYTES));
+  TEST_ASSERT_TRUE(webPostBodyTooLarge(2049, WEB_MAX_POST_BODY_BYTES));
+  TEST_ASSERT_TRUE(webPostBodyTooLarge(-1, WEB_MAX_POST_BODY_BYTES));
+  TEST_ASSERT_TRUE(webPostBodyTooLarge(0x7FFFFFFFL, WEB_MAX_POST_BODY_BYTES));
+}
+
+int main() {
+  UNITY_BEGIN();
+  RUN_TEST(test_json_out_writes_nested_values_with_commas);
+  RUN_TEST(test_json_out_escapes_text);
+  RUN_TEST(test_json_out_decimals);
+  RUN_TEST(test_json_out_says_when_it_does_not_fit);
+  RUN_TEST(test_state_json);
+  RUN_TEST(test_state_json_without_time_or_alarm);
+  RUN_TEST(test_settings_json_never_has_the_password_or_pin);
+  RUN_TEST(test_networks_strongest_first_each_name_once);
+  RUN_TEST(test_wifi_json);
+  RUN_TEST(test_wifi_json_lists_only_the_networks_that_fit);
+  RUN_TEST(test_font_safe_text);
+  RUN_TEST(test_settings_form_applies_every_field);
+  RUN_TEST(test_settings_form_refuses_bad_values_and_changes_nothing);
+  RUN_TEST(test_settings_form_with_unknown_fields_only_changes_nothing);
+  RUN_TEST(test_wifi_form_keeps_or_replaces_the_password);
+  RUN_TEST(test_phone_time);
+  RUN_TEST(test_pin_format_and_parse);
+  RUN_TEST(test_pin_gate_locks_after_5_wrong_tries);
+  RUN_TEST(test_pin_gate_lock_doubles_up_to_an_hour);
+  RUN_TEST(test_pin_gate_lock_does_not_come_back_weeks_later);
+  RUN_TEST(test_websocket_accept_key_from_rfc_6455);
+  RUN_TEST(test_websocket_frames);
+  RUN_TEST(test_next_alarm);
+  RUN_TEST(test_light_sensor_new_range);
+  RUN_TEST(test_post_body_limit);
+  return UNITY_END();
+}

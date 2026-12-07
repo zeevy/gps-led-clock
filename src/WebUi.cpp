@@ -1,0 +1,500 @@
+/**
+ * @file WebUi.cpp
+ * @brief The web UI routes, the PIN session and the live view (see WebUi.h)
+ *
+ * The PIN code, the session cookie and the live WebSocket follow the owner's tef668x
+ * project (MIT).
+ *
+ * @license MIT
+ */
+
+#include "WebUi.h"
+
+#if HAS_WIFI
+
+#include <AccessPin.h>
+#include <WebForm.h>
+#include <WebJson.h>
+#include <WebSocketText.h>
+
+#include "WifiNet.h"
+#include "web_page.h"
+
+#if defined(ARDUINO_ARCH_ESP32)
+#include <errno.h>
+#include <lwip/sockets.h>
+#include <mbedtls/sha1.h>
+#endif
+
+static const uint32_t SESSION_MS = 30 * 60 * 1000UL;  // a sign in lasts 30 minutes
+static const char SESSION_COOKIE[] = "gcsid=";
+static const uint32_t RESTART_DELAY_MS = 1000;        // the reply gets out first
+static const uint8_t FORM_FIELDS_MAX = 16;
+
+static PageServer* server = nullptr;
+static Settings* settings = nullptr;
+
+static AccessPinGate gate;
+
+// Up to 4 browsers stay signed in. A fifth sign in ends the oldest one.
+static const uint8_t SESSIONS = 4;
+struct WebSession {
+  char token[33];  // 128 random bits as 32 hex digits, empty when the slot is free
+  uint32_t startMs;
+};
+static WebSession sessions[SESSIONS];
+
+static bool restartDue = false;
+static uint32_t restartAtMs = 0;
+
+// One reply at a time: the server answers one request, then the live view sends.
+// The Wi-Fi reply lists only the networks that fit (writeWifiJson).
+static char reply[2048];
+
+// ----------------------------------------------------------------------------
+// Replies
+// ----------------------------------------------------------------------------
+
+static void sendText(int code, const char* text) {
+  server->sendHeader("Cache-Control", "no-store");
+  server->send(code, "text/plain", text);
+}
+
+static void sendJson(const JsonOut& out) {
+  if (!out.ok()) {
+    sendText(500, "The reply did not fit.");
+    return;
+  }
+  server->sendHeader("Cache-Control", "no-store");
+  server->setContentLength(out.length());
+  server->send(200, "application/json", "");
+  server->sendContent(out.json(), out.length());
+}
+
+/** While the hotspot is open only the setup page answers. */
+static bool onHomeNetwork() {
+  if (!netHotspotOpen()) return true;
+  sendText(404, "Not found");
+  return false;
+}
+
+// ----------------------------------------------------------------------------
+// PIN and session
+// ----------------------------------------------------------------------------
+
+static void endSessions() {
+  for (WebSession& session : sessions) session.token[0] = '\0';
+}
+
+static bool sameText(const char* a, const char* b, size_t length) {
+  uint8_t differ = 0;  // every byte is compared, so the time does not tell how much was right
+  for (size_t i = 0; i < length; i++) differ |= (uint8_t)(a[i] ^ b[i]);
+  return differ == 0;
+}
+
+static bool signedIn() {
+  uint32_t now = millis();
+  bool any = false;
+  for (WebSession& session : sessions) {
+    if (session.token[0] != '\0' && now - session.startMs >= SESSION_MS) session.token[0] = '\0';
+    any = any || session.token[0] != '\0';
+  }
+  if (!any || !server->hasHeader("Cookie")) return false;
+  String cookie = server->header("Cookie");
+  // The name at the start or after a "; ", so a cookie named xgcsid is not taken for ours
+  int at = cookie.startsWith(SESSION_COOKIE) ? 0 : cookie.indexOf(String("; ") + SESSION_COOKIE);
+  if (at < 0) return false;
+  if (at > 0) at += 2;
+  String token = cookie.substring(at + sizeof(SESSION_COOKIE) - 1);
+  int end = token.indexOf(';');
+  if (end >= 0) token = token.substring(0, end);
+  if (token.length() != 32) return false;
+  bool match = false;
+  for (const WebSession& session : sessions) {
+    // Every slot is compared, so the time does not tell which one matched
+    match = (session.token[0] != '\0' && sameText(token.c_str(), session.token, 32)) || match;
+  }
+  return match;
+}
+
+static bool requirePin() {
+  if (signedIn()) return true;
+  sendText(403, "Enter the PIN first.");
+  return false;
+}
+
+static void sendSignedIn() {
+  uint32_t now = millis();
+  WebSession* slot = &sessions[0];  // a free slot, else the oldest
+  for (WebSession& session : sessions) {
+    if (session.token[0] == '\0') {
+      slot = &session;
+      break;
+    }
+    if (now - session.startMs > now - slot->startMs) slot = &session;
+  }
+  snprintf_P(slot->token, sizeof(slot->token), PSTR("%08lx%08lx%08lx%08lx"), (unsigned long)hardwareRandom(),
+             (unsigned long)hardwareRandom(), (unsigned long)hardwareRandom(), (unsigned long)hardwareRandom());
+  slot->startMs = now;
+  char cookie[96];
+  snprintf_P(cookie, sizeof(cookie), PSTR("%s%s; Path=/; Max-Age=%lu; HttpOnly; SameSite=Strict"), SESSION_COOKIE,
+             slot->token, (unsigned long)(SESSION_MS / 1000));
+  server->sendHeader("Set-Cookie", cookie);
+  sendText(200, "Signed in.");
+}
+
+static void handleAuth() {
+  if (!onHomeNetwork()) return;
+  uint32_t now = millis();
+  if (gate.isLocked(now)) {
+    char wait[12];
+    snprintf_P(wait, sizeof(wait), PSTR("%lu"), (unsigned long)((gate.retryAfterMs(now) + 999) / 1000));
+    server->sendHeader("Retry-After", wait);
+    sendText(429, "Too many wrong PINs. Try again later.");
+    return;
+  }
+  uint32_t given = 0;
+  if (!accessPinParse(server->arg("pin").c_str(), &given)) {
+    gate.check(settings->webPin, settings->webPin + 1, now);  // counts as wrong, or the length check is a free guess
+    sendText(400, "A PIN is 6 digits.");
+    return;
+  }
+  if (settings->webPin == NO_PIN || !gate.check(settings->webPin, given, now)) {
+    sendText(403, "That PIN is not right.");
+    return;
+  }
+  sendSignedIn();
+}
+
+static void handleSession() {
+  if (!onHomeNetwork()) return;
+  JsonOut out(reply, sizeof(reply));
+  out.beginObject();
+  out.boolean("in", signedIn());
+  out.endObject();
+  sendJson(out);
+}
+
+static void handlePin() {
+  if (!onHomeNetwork() || !requirePin()) return;
+  uint32_t pin = 0;
+  if (!accessPinParse(server->arg("pin").c_str(), &pin)) {
+    sendText(400, "A PIN is 6 digits.");
+    return;
+  }
+  settings->webPin = pin;
+  clockSettingsChanged(0, clockIs24Hour());
+  endSessions();
+  gate.reset();
+  server->sendHeader("Set-Cookie", "gcsid=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict");
+  sendText(200, "PIN changed. Sign in again with the new PIN.");
+}
+
+// ----------------------------------------------------------------------------
+// Reads
+// ----------------------------------------------------------------------------
+
+void webSendPage() {
+  server->sendHeader("Cache-Control", "no-cache");  // asked again each time: a new firmware brings a new page
+  server->sendHeader("ETag", kWebPageEtag);
+  if (server->header("If-None-Match") == kWebPageEtag) {
+    server->send(304, "text/plain", "");
+    return;
+  }
+  server->sendHeader("Content-Encoding", "gzip");
+  server->send_P(200, "text/html", (PGM_P)kWebPageGz, kWebPageGzLen);
+}
+
+static void writeState(JsonOut& out) {
+  StateView view = {};
+  view.version = FIRMWARE_VERSION;
+  view.board = FIRMWARE_BOARD;
+  view.upSeconds = uptimeSeconds();
+  view.freeHeap = freeHeap();
+#if defined(ARDUINO_ARCH_ESP32)
+  view.live = true;
+#endif
+  clockStateView(&view);
+  netFillState(&view);
+  writeStateJson(out, view);
+}
+
+static void handleState() {
+  if (!onHomeNetwork()) return;
+  JsonOut out(reply, sizeof(reply));
+  writeState(out);
+  sendJson(out);
+}
+
+static void handleSettings() {
+  if (!onHomeNetwork()) return;
+  JsonOut out(reply, sizeof(reply));
+  writeSettingsJson(out, *settings, clockIs24Hour());
+  sendJson(out);
+}
+
+static uint8_t scanOrder[WIFI_NETS_MAX];
+
+static bool scanNetAt(void*, uint8_t place, WifiNetView* net) {
+  netScanNetwork(scanOrder[place], net);
+  return true;
+}
+
+static void handleWifi() {
+  if (!onHomeNetwork()) return;
+  StateView state = {};
+  netFillState(&state);
+  WifiView view;
+  view.ssid = settings->wifiName;
+  view.state = state.wifi;
+  view.ip = state.ip;
+  view.host = state.host;
+  view.rssi = state.rssi;
+  view.scan = netScanState();
+  view.netCount = view.scan == SCAN_DONE ? orderNetworks(netScanList(), scanOrder, WIFI_NETS_MAX) : 0;
+  view.netAt = scanNetAt;
+  view.context = nullptr;
+  JsonOut out(reply, sizeof(reply));
+  writeWifiJson(out, view);
+  sendJson(out);
+}
+
+// ----------------------------------------------------------------------------
+// Changes
+// ----------------------------------------------------------------------------
+
+/**
+ * Copies the posted fields into store, so they stay valid while a form reader checks them.
+ * @return how many there are, or -1 when they do not fit
+ */
+static int readForm(FormField* fields, char* store, size_t size) {
+  size_t used = 0;
+  int count = 0;
+  for (int i = 0; i < server->args(); i++) {
+    String name = server->argName(i);
+    if (name == "plain") continue;  // the whole body, which the server also gives as a field
+    String value = server->arg(i);
+    size_t need = name.length() + value.length() + 2;
+    if (count >= FORM_FIELDS_MAX || used + need > size) return -1;
+    memcpy(store + used, name.c_str(), name.length() + 1);
+    fields[count].name = store + used;
+    used += name.length() + 1;
+    memcpy(store + used, value.c_str(), value.length() + 1);
+    fields[count].value = store + used;
+    used += value.length() + 1;
+    count++;
+  }
+  return count;
+}
+
+static void handleSettingsChange() {
+  if (!onHomeNetwork() || !requirePin()) return;
+  FormField fields[FORM_FIELDS_MAX];
+  int count = readForm(fields, reply, sizeof(reply));
+  if (count < 0) {
+    sendText(413, "Too much in one form.");
+    return;
+  }
+  bool format24 = clockIs24Hour();
+  uint16_t changed = 0;
+  const char* error = nullptr;
+  if (!applySettingsForm(fields, (uint8_t)count, settings, &format24, &changed, &error)) {
+    sendText(400, error);
+    return;
+  }
+  clockSettingsChanged(changed, format24);
+  sendText(200, "Saved.");
+}
+
+static void handleTime() {
+  if (!onHomeNetwork() || !requirePin()) return;
+  uint32_t utc = 0;
+  uint16_t ms = 0;
+  const char* error = nullptr;
+  if (!parsePhoneTime(server->arg("t").c_str(), &utc, &ms, &error)) {
+    sendText(400, error);
+    return;
+  }
+  clockSetPhoneTime(utc, millis() - ms);
+  sendText(200, "Time set.");
+}
+
+static void handleScan() {
+  if (!onHomeNetwork() || !requirePin()) return;
+  netStartScan();
+  sendText(200, "Scanning.");
+}
+
+static void handleWifiChange() {
+  if (!onHomeNetwork() || !requirePin()) return;
+  char name[WIFI_NAME_SIZE];
+  char pass[WIFI_PASSWORD_SIZE];
+  const char* error = nullptr;
+  String ssid = server->arg("ssid");
+  String password = server->arg("pass");
+  bool typed = server->hasArg("pass");
+  if (!wifiFormLogin(ssid.c_str(), typed ? password.c_str() : nullptr, *settings, name, pass, &error)) {
+    sendText(400, error);
+    return;
+  }
+  memcpy(settings->wifiName, name, WIFI_NAME_SIZE);
+  memcpy(settings->wifiPassword, pass, WIFI_PASSWORD_SIZE);
+  memset(pass, 0, sizeof(pass));
+  clockSettingsChanged(0, clockIs24Hour());
+  char text[WIFI_NAME_SIZE + 40];
+  snprintf_P(text, sizeof(text), PSTR("Saved. The clock now joins %s."), name);
+  sendText(200, text);
+  netLoginChanged();  // after the reply has gone out
+}
+
+static void handleReboot() {
+  if (!onHomeNetwork() || !requirePin()) return;
+  sendText(200, "Restarting.");
+  restartDue = true;
+  restartAtMs = millis();
+}
+
+// ----------------------------------------------------------------------------
+// The live view: a WebSocket on the ESP32 boards. The D1 mini page asks for the
+// state once a second instead.
+// ----------------------------------------------------------------------------
+
+#if defined(ARDUINO_ARCH_ESP32)
+
+static const uint8_t LIVE_PAGES_MAX = 2;   // a phone and a laptop. Each costs about 2 KB while open.
+static const uint32_t LIVE_EVERY_MS = 500;
+
+static NetworkClient pages[LIVE_PAGES_MAX];  // a free place holds a client with no socket
+static uint32_t nextLiveMs = 0;
+
+static bool isOpen(const NetworkClient& page) {
+  return page.fd() >= 0;
+}
+
+static void drop(NetworkClient& page) {
+  page.stop();
+  page = NetworkClient();
+}
+
+/** A page that closed, or sent a close frame, gives its place back. Anything else it sends is dropped. */
+static void readPage(NetworkClient& page) {
+  uint8_t in[64];
+  int n = recv(page.fd(), in, sizeof(in), MSG_DONTWAIT);
+  if (n == 0 || (n < 0 && errno != EWOULDBLOCK && errno != EAGAIN) || wsIsClose(in, n > 0 ? (size_t)n : 0)) {
+    drop(page);
+  }
+}
+
+static int readPages() {
+  int open = 0;
+  for (NetworkClient& page : pages) {
+    if (isOpen(page)) readPage(page);
+    if (isOpen(page)) open++;
+  }
+  return open;
+}
+
+static void handleLive() {
+  if (!onHomeNetwork()) return;
+  char input[WS_HASH_INPUT_LENGTH + 1];
+  if (server->header("Sec-WebSocket-Version") != "13" ||
+      !wsHashInput(server->header("Sec-WebSocket-Key").c_str(), input, sizeof(input))) {
+    sendText(400, "A WebSocket key and version 13 are needed.");
+    return;
+  }
+  readPages();  // a page that reloaded may have closed its old socket
+  int place = -1;
+  for (int i = 0; i < LIVE_PAGES_MAX && place < 0; i++) {
+    if (!isOpen(pages[i])) place = i;
+  }
+  if (place < 0) {
+    sendText(503, "Two pages have the live view already.");
+    return;
+  }
+  uint8_t digest[WS_DIGEST_LENGTH];
+  if (mbedtls_sha1(reinterpret_cast<const unsigned char*>(input), strlen(input), digest) != 0) {
+    sendText(500, "The handshake failed.");
+    return;
+  }
+  char accept[WS_ACCEPT_LENGTH + 1];
+  wsAcceptKey(digest, accept);
+  char answer[160];
+  int length = snprintf_P(answer, sizeof(answer),
+                          PSTR("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n"
+                               "Connection: Upgrade\r\nSec-WebSocket-Accept: %s\r\n\r\n"),
+                          accept);
+  // The server lets go of its copy of the connection when this returns; this copy keeps it open
+  NetworkClient page = server->client();
+  if (send(page.fd(), answer, length, MSG_DONTWAIT) != length) return;
+  pages[place] = page;
+  nextLiveMs = millis();  // the first state goes out at once
+}
+
+/** The whole frame now, or the page goes: waiting would hold the clock. */
+static void sendFrame(NetworkClient& page, uint8_t* head, size_t headLength, const JsonOut& out) {
+  struct iovec parts[2] = {
+    { head, headLength },
+    { const_cast<char*>(out.json()), out.length() },
+  };
+  struct msghdr message = {};
+  message.msg_iov = parts;
+  message.msg_iovlen = 2;
+  if (sendmsg(page.fd(), &message, MSG_DONTWAIT) != (int)(headLength + out.length())) drop(page);
+}
+
+static void liveLoop(uint32_t nowMs) {
+  if ((int32_t)(nowMs - nextLiveMs) < 0 || readPages() == 0) return;
+  nextLiveMs = nowMs + LIVE_EVERY_MS;
+  JsonOut out(reply, sizeof(reply));
+  writeState(out);
+  uint8_t head[WS_HEADER_MAX];
+  size_t headLength = wsTextHeader(out.length(), head);
+  if (!out.ok() || headLength == 0) return;
+  for (NetworkClient& page : pages) {
+    if (isOpen(page)) sendFrame(page, head, headLength, out);
+  }
+}
+
+void webCloseLive() {
+  for (NetworkClient& page : pages) drop(page);
+}
+
+#else
+
+static void liveLoop(uint32_t) {}
+
+void webCloseLive() {}
+
+#endif
+
+void webLoop(uint32_t nowMs) {
+  liveLoop(nowMs);
+  if (restartDue && nowMs - restartAtMs >= RESTART_DELAY_MS) {
+    clockSaveSettingsNow();
+    ESP.restart();
+  }
+}
+
+void webBegin(PageServer& pageServer, Settings* savedSettings) {
+  server = &pageServer;
+  settings = savedSettings;
+  static const char* HEADERS[] = { "Cookie", "If-None-Match", "Sec-WebSocket-Key", "Sec-WebSocket-Version" };
+  server->collectHeaders(HEADERS, sizeof(HEADERS) / sizeof(HEADERS[0]));
+
+  server->on("/api/state", HTTP_GET, handleState);
+  server->on("/api/settings", HTTP_GET, handleSettings);
+  server->on("/api/settings", HTTP_POST, handleSettingsChange);
+  server->on("/api/wifi", HTTP_GET, handleWifi);
+  server->on("/api/wifi", HTTP_POST, handleWifiChange);
+  server->on("/api/wifi/scan", HTTP_POST, handleScan);
+  server->on("/api/session", HTTP_GET, handleSession);
+  server->on("/api/auth", HTTP_POST, handleAuth);
+  server->on("/api/pin", HTTP_POST, handlePin);
+  server->on("/api/time", HTTP_POST, handleTime);
+  server->on("/api/reboot", HTTP_POST, handleReboot);
+#if defined(ARDUINO_ARCH_ESP32)
+  server->on("/api/live", HTTP_GET, handleLive);
+#endif
+}
+
+#endif

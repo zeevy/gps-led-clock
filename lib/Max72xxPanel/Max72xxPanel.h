@@ -86,6 +86,12 @@ public:
   void drawPixel(int16_t x, int16_t y, uint16_t color);
 
   /*
+   * Whether a pixel is on in the bitmap buffer: what the displays show
+   * after the next write(). Used by the web UI's live view.
+   */
+  bool getPixel(int16_t x, int16_t y);
+
+  /*
    * As we can do this much faster then setting all the pixels one by
    * one, we have a dedicated function to clear the screen.
    * The color can be 0 (blank) or non-zero (pixel on).
@@ -116,6 +122,10 @@ public:
 private:
   byte SPI_CS; /* SPI chip selection */
   byte intensity; /* brightness, kept so resendSettings() can send it again */
+
+  /* Where a pixel is in the bitmap buffer: its byte, and its bit in val.
+   * NULL for a pixel outside the canvas. */
+  byte *locate(int16_t x, int16_t y, byte *val);
 
   /* Send out a single command to the device */
   void spiTransfer(byte opcode, byte data=0);

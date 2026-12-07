@@ -20,17 +20,17 @@
 #if HAS_WIFI
 
 #include <Settings.h>
+#include <WebJson.h>
 
 /**
  * @brief Call once in setup(), after the settings are loaded
- * @param settings the network name and password are read from here, and the setup page saves into it
- * @param is24Hour the time format now, for the setup page
- * @param setupSaved called when the setup page saved a network: save the settings and the time format
+ * @param settings the network, the zone rule, the PIN and power saving are read from
+ * here. The setup page and the web UI save into it and then call clockSettingsChanged().
  */
-void netBegin(Settings* settings, bool (*is24Hour)(), void (*setupSaved)(bool is24Hour));
+void netBegin(Settings* settings);
 
 /**
- * @brief Runs the Wi-Fi rules, the setup page and NTP. Call it often, at least every 100 ms.
+ * @brief Runs the Wi-Fi rules, the web server and NTP. Call it often, at least every 100 ms.
  * @param gpsTime the GPS gives the time now. Then NTP is stopped.
  */
 void netUpdate(uint32_t nowMs, bool gpsTime);
@@ -46,12 +46,12 @@ void netSyncNow();
 
 /**
  * @brief Text to scroll once: the hotspot name and password when it opens, or the
- * address after joining a network
+ * address after joining a network, with the PIN after a setup
  * @return false when there is nothing to scroll
  */
 bool netTakeScroll(char* text, size_t size);
 
-/** @brief What the 5 second hold scrolls: the name and the address, or the hotspot */
+/** @brief What the 5 second hold scrolls: the name, the address and the PIN, or the hotspot */
 void netStatusText(char* text, size_t size);
 
 /** @brief The hotspot name and its password, for example "WIFI SETUP gps-clock-setup-1A2B PASSWORD 04817265" */
@@ -70,8 +70,37 @@ bool netTakeNtpTime(uint32_t* utcSeconds, uint32_t* secondStartMs);
 /** @brief The GPS time: sets the system clock, at most once a minute */
 void netGpsTime(uint32_t utcSeconds, uint32_t nowMs);
 
-/** @brief "off", "joining", "online", "hotspot" or "retrying", for the serial monitor */
+/** @brief "off", "joining", "online", "hotspot" or "retrying", for the serial monitor and the web UI */
 const char* netStateName();
+
+/** @brief The settings have a new zone rule */
+void netZoneChanged();
+
+/** @brief Power saving turned on or off in the web UI. On keeps the radio on for 10 minutes first. */
+void netPowerSaving(bool on, uint32_t nowMs);
+
+/** @brief The web UI saved a new network: it is tried once the reply is out */
+void netLoginChanged();
+
+/** @brief The Wi-Fi part of the state: wifi, rssi, ip and host. ip points to a buffer here. */
+void netFillState(StateView* view);
+
+/** @brief Starts a scan for the Wi-Fi screen, in the background */
+void netStartScan();
+
+/** @brief SCAN_NONE, SCAN_BUSY or SCAN_DONE */
+uint8_t netScanState();
+
+/** @brief The networks of the last scan, for orderNetworks() */
+NetworkList netScanList();
+
+/** @brief One network of the last scan. The name stays valid until the next call. */
+void netScanNetwork(uint8_t index, WifiNetView* net);
+
+// main.cpp gives these
+bool clockIs24Hour();
+/** @brief The settings changed (CHANGED_ bits from WebForm.h, 0 for the network or the PIN): apply and save */
+void clockSettingsChanged(uint16_t changed, bool is24Hour);
 
 #endif
 
