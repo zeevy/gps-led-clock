@@ -1,7 +1,7 @@
 /**
  * @file WebJson.h
- * @brief The JSON the web UI reads: the state, the settings and the Wi-Fi networks
- * (tested on the PC)
+ * @brief The JSON the web UI reads: the state, the settings, the Wi-Fi networks and
+ * the board (tested on the PC)
  *
  * Written by hand into a fixed buffer, with no JSON library. The same writers make the
  * replies the web page's tests use, so the page and the firmware cannot drift apart.
@@ -135,6 +135,66 @@ struct WifiView {
 };
 
 void writeWifiJson(JsonOut& out, const WifiView& view);
+
+/** @brief Why the chip last started */
+enum ResetView : uint8_t {
+  RESET_UNKNOWN,
+  RESET_POWER_ON,
+  RESET_RESTART,     // the firmware restarted it
+  RESET_PANIC,       // a crash
+  RESET_WATCHDOG,    // any watchdog
+  RESET_BROWNOUT,    // the supply dropped too low
+  RESET_DEEP_SLEEP,
+  RESET_PIN,         // the reset pin
+  RESET_USB,         // over USB, as after an upload on the S3, C3 and C6
+};
+
+const uint16_t NO_REVISION = 0xFFFF;  // SystemView::revision when the chip does not tell
+
+/** @brief The pins the build uses, as GPIO numbers. -1 for a pin it does not use. */
+struct PinsView {
+  int8_t din;     // the matrix data pin, SPI MOSI
+  int8_t clk;     // the matrix clock pin, SPI SCK
+  int8_t cs;      // the matrix CS pin
+  int8_t gpsRx;   // the GPS module's TX goes here
+  int8_t button;
+  int8_t buzzer;
+  int8_t ldr;
+};
+
+/** @brief Everything GET /api/system shows. A size the board cannot tell is -1, written as null. */
+struct SystemView {
+  const char* chip;       // "ESP32-S3", "ESP8266EX"
+  uint16_t revision;      // major times 100 plus minor (301 is 3.1), NO_REVISION when not known
+  uint8_t cores;
+  uint16_t cpuMhz;
+  float temperature;      // the chip in C, NAN when it has no sensor
+  uint32_t flashSize;     // bytes
+  uint16_t flashMhz;
+  uint32_t psramSize;     // bytes, 0 for none
+  uint32_t psramFree;
+  int32_t heapSize;       // bytes of heap in all, -1 when not known
+  uint32_t freeHeap;
+  int32_t heapMin;        // the least free heap since the start, -1 when not known
+  uint32_t heapBlock;     // the biggest free block
+  uint32_t appSize;       // bytes of the running firmware
+  uint32_t appSlot;       // the most the firmware can be
+  const char* sdk;        // the Espressif SDK version
+  const char* core;       // the Arduino core version
+  uint8_t mac[6];         // the Wi-Fi station MAC
+  uint8_t reset;          // ResetView
+  PinsView pins;
+  uint8_t modules;        // 8x8 matrix modules
+  uint32_t gpsBaud;
+  uint32_t gpsChars;      // characters the GPS sent
+  uint32_t gpsGood;       // sentences with a good checksum
+  uint32_t gpsBad;        // sentences with a bad checksum
+  int16_t light;          // the light sensor reading, -1 when the build has no sensor
+  uint16_t lightMax;      // the top of its range
+};
+
+/** @brief GET /api/system: the chip, the memory, the pins and the GPS counts */
+void writeSystemJson(JsonOut& out, const SystemView& view);
 
 /** @brief The networks of a scan, read through the caller's functions */
 struct NetworkList {

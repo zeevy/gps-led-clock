@@ -1388,6 +1388,16 @@ void clockStateView(StateView* view) {
     }
   }
 }
+
+/** The clock part of GET /api/system. */
+void clockSystemView(SystemView* view) {
+  view->modules = MATRIX_MODULES;
+  view->gpsChars = gps.charsProcessed();
+  view->gpsGood = gps.passedChecksum();
+  view->gpsBad = gps.failedChecksum();
+  view->light = ldrRead();  // read now, in any brightness mode: one read per request
+  view->lightMax = 1023;  // ldrRead() reads 10 bits on every board (board.h)
+}
 #endif
 
 // ============================================================================

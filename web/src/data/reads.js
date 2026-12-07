@@ -1,7 +1,7 @@
-// What the page reads from the clock besides its state: the settings and the
-// Wi-Fi here, the alarms and the reminders in lists.js. Each is read when a
-// screen that shows it opens, and kept, so a screen opened again shows it
-// straight away.
+// What the page reads from the clock besides its state: the settings, the
+// Wi-Fi and the hardware facts here, the alarms and the reminders in
+// lists.js. Each is read when a screen that shows it opens, and kept, so a
+// screen opened again shows it straight away.
 import { signal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
 import { getJson } from './clock.js';
@@ -36,6 +36,8 @@ export function kept(path) {
 
 const settings = kept('/api/settings');
 export const wifi = kept('/api/wifi');
+// The chip, its memory and sensors, the GPS counts and the pins.
+export const system = kept('/api/system');
 
 // The changes sent and not yet answered, drawn over the settings read, so a
 // control shows its new value at once.

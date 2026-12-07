@@ -198,14 +198,22 @@ export function Select({ label, value, onChange, children }) {
 
 // A setting as a row: its name and a note on the left, its control on the
 // right, a line under it. On a narrow card the control goes under the name.
-// `warn` colours the note.
-export function SettingRow({ title, note, warn, children }) {
+// `warn` colours the note. `icon` is an icon's name, drawn on a small tile
+// before the name.
+export function SettingRow({ icon, title, note, warn, children }) {
   return (
     <div class="@container grid content-center border-b border-line py-3 first:pt-0 last:border-b-0 last:pb-0">
       <div class="grid min-w-0 gap-2 @2xl:grid-cols-[1fr_24rem] @2xl:items-center @2xl:gap-4">
-        <div class="grid">
-          <span class="font-medium">{title}</span>
-          {note && <span class={`text-xs ${warn ? 'text-warn' : 'text-muted'}`}>{note}</span>}
+        <div class="flex min-w-0 items-center gap-3">
+          {icon && (
+            <div class="grid size-9 shrink-0 place-items-center rounded-ctl bg-accent-soft text-accent-ink">
+              <Icon name={icon} size={18} />
+            </div>
+          )}
+          <div class="grid min-w-0">
+            <span class="font-medium">{title}</span>
+            {note && <span class={`text-xs ${warn ? 'text-warn' : 'text-muted'}`}>{note}</span>}
+          </div>
         </div>
         <div class="grid">{children}</div>
       </div>
@@ -230,6 +238,16 @@ export function FactRows({ rows }) {
         </div>
       ))}
     </dl>
+  );
+}
+
+// A bar 8 px tall, filled to `pct` per cent. `label` names it for a screen
+// reader.
+export function Bar({ pct, label }) {
+  return (
+    <div class="flex h-2 overflow-hidden rounded-ctl bg-raised" role="progressbar" aria-label={label} aria-valuenow={Math.round(pct)}>
+      <div class="rounded-ctl bg-accent" style={{ width: `${pct}%` }} />
+    </div>
   );
 }
 
@@ -268,13 +286,17 @@ export function Chip({ tone = 'accent', icon, children }) {
   );
 }
 
-// A card, with an optional small title and a part at the title's end.
-export function Card({ title, end, children, class: cls = '' }) {
+// A card, with an optional small title, an icon before it and a part at the
+// title's end.
+export function Card({ title, icon, end, children, class: cls = '' }) {
   return (
     <section class={`rounded-card border border-edge bg-surface p-4 shadow-card ${cls}`}>
       {title && (
         <header class="mb-4 flex min-h-6 items-center justify-between gap-2">
-          <h2 class="label">{title}</h2>
+          <h2 class="label flex items-center gap-2">
+            {icon && <Icon name={icon} size={16} class="text-accent-ink" />}
+            {title}
+          </h2>
           {end}
         </header>
       )}

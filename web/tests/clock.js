@@ -147,5 +147,18 @@ export async function nextRead(page, ms = 1000) {
 
 export const phone = (testInfo) => testInfo.project.name === 'phone';
 
+// The hardware facts the clock answers, the sample changed by `change`.
+// Gives a function that reads how many times the page asked for them.
+export async function clockSystem(page, change) {
+  const facts = sample('system');
+  change?.(facts);
+  let reads = 0;
+  await page.route('**/api/system', (route) => {
+    reads++;
+    return route.fulfill({ json: facts });
+  });
+  return () => reads;
+}
+
 // A card on the screen, by its title.
 export const card = (page, title) => page.locator('main section').filter({ has: page.getByRole('heading', { name: title, exact: true }) });

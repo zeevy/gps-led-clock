@@ -1,33 +1,70 @@
-// Settings: each control drawn from the clock's settings and sending its
-// fields, the zone search, the welcome text filter, the place, power
-// saving asked first, and a refusal.
+// Settings: the groups and their tiles, each control drawn from the clock's
+// settings and sending its fields, the zone search, the welcome text filter,
+// the place, power saving asked first, and a refusal.
 import { expect, test } from '@playwright/test';
-import { card, clockSettings, clockState, nextPost } from './clock.js';
+import { clockSettings, clockState, nextPost } from './clock.js';
+
+const tiles = (page) => page.getByRole('navigation', { name: 'Groups' });
 
 async function open(page, change) {
   await clockState(page);
   await clockSettings(page, change);
   await page.goto('/#settings');
-  await expect(card(page, 'Time')).toBeVisible();
+  await expect(tiles(page)).toBeVisible();
 }
+
+// Shows a group by its tile.
+async function group(page, name) {
+  await tiles(page).getByRole('button', { name, exact: true }).click();
+  await expect(tiles(page).getByRole('button', { name, exact: true })).toHaveAttribute('aria-current', 'page');
+}
+
+test('the groups: Time first, one at a time, each tile shows its group', async ({ page }) => {
+  await open(page);
+  await expect(tiles(page).getByRole('button')).toHaveText(['Time', 'Brightness', 'Sound', 'Scroll', 'Place', 'Power']);
+  await expect(tiles(page).getByRole('button', { name: 'Time' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('slider', { name: 'Day brightness' })).toHaveCount(0);
+  // Each group: the line under its name, its first control, and how a change is sent.
+  const GROUPS = [
+    ['Time', '2 settings · Time zone, Clock face', page.getByRole('button', { name: 'Time zone' }), 'A change goes to the clock at once'],
+    ['Brightness', '4 settings · Dim by, Day brightness, Night brightness, Night hours', page.getByRole('slider', { name: 'Day brightness' }), 'A change goes to the clock at once'],
+    ['Sound', '1 setting · Hourly chime', page.getByRole('switch', { name: 'Hourly chime' }), 'A change goes to the clock at once'],
+    ['Scroll', '2 settings · Info scroll, Welcome text', page.getByLabel('Welcome text'), 'Typed text goes with its Save button'],
+    ['Place', '1 setting · Place for sun times', page.getByLabel('Latitude'), 'Typed text goes with its Save button'],
+    ['Power', '1 setting · Power saving', page.getByRole('switch', { name: 'Power saving' }), 'A change goes to the clock at once'],
+  ];
+  for (const [name, sub, control, how] of GROUPS) {
+    await group(page, name);
+    await expect(page.getByText(sub, { exact: true })).toBeVisible();
+    await expect(control).toBeVisible();
+    await expect(page.getByText(how)).toBeVisible();
+    // Only the group shown is marked on its tile.
+    await expect(tiles(page).locator('[aria-current]')).toHaveText([name]);
+  }
+});
 
 test('draws every setting from the clock', async ({ page }) => {
   await open(page);
   await expect(page.getByRole('button', { name: 'Time zone' })).toHaveText('Asia / Kolkata');
   await expect(page.getByRole('radiogroup', { name: 'Clock face' }).getByRole('radio', { name: '24 hour' })).toHaveAttribute('aria-checked', 'true');
+  await group(page, 'Brightness');
   await expect(page.getByRole('radiogroup', { name: 'Dim by' }).getByRole('radio', { name: 'Sun' })).toHaveAttribute('aria-checked', 'true');
   await expect(page.getByRole('slider', { name: 'Day brightness' })).toHaveValue('10');
   await expect(page.getByRole('slider', { name: 'Night brightness' })).toHaveValue('5');
   await expect(page.getByLabel('Night from')).toHaveValue('21');
   await expect(page.getByLabel('Night to')).toHaveValue('7');
   await expect(page.getByLabel('Night from').locator('option:checked')).toHaveText('21:00');
+  await group(page, 'Sound');
   await expect(page.getByRole('switch', { name: 'Hourly chime' })).toHaveAttribute('aria-checked', 'false');
   await expect(page.getByText('Quiet in the night hours, 21:00 to 07:00.')).toBeVisible();
+  await group(page, 'Scroll');
   await expect(page.getByLabel('Info scroll').locator('option:checked')).toHaveText('Every 2 min 30 s');
   await expect(page.getByLabel('Welcome text')).toHaveValue('Arduino 32x8 GPS Clock');
   await expect(page.getByLabel('Characters used')).toHaveText('22 / 32');
+  await group(page, 'Place');
   await expect(page.getByLabel('Latitude')).toHaveValue('17.385');
   await expect(page.getByLabel('Longitude')).toHaveValue('78.4867');
+  await group(page, 'Power');
   await expect(page.getByRole('switch', { name: 'Power saving' })).toHaveAttribute('aria-checked', 'false');
 });
 
@@ -75,6 +112,7 @@ test('the clock face, the dimming mode and the night hours each send their field
   await page.getByRole('radiogroup', { name: 'Clock face' }).getByRole('radio', { name: '12 hour' }).click();
   expect(await sent).toEqual({ h24: '0' });
   // The hours lists follow the clock face.
+  await group(page, 'Brightness');
   await expect(page.getByLabel('Night from').locator('option:checked')).toHaveText('9:00 PM');
   sent = nextPost(page, '/api/settings');
   await page.getByRole('radiogroup', { name: 'Dim by' }).getByRole('radio', { name: 'Light sensor' }).click();
@@ -89,17 +127,21 @@ test('the clock face, the dimming mode and the night hours each send their field
   sent = nextPost(page, '/api/settings');
   await page.getByLabel('Night to').selectOption('6');
   expect(await sent).toEqual({ nightTo: '6' });
+  await group(page, 'Sound');
   await expect(page.getByText('Quiet in the night hours, 10:00 PM to 6:00 AM.')).toBeVisible();
 });
 
 test('Sun without a place says to set the place', async ({ page }) => {
   await open(page, (s) => Object.assign(s, { lat: null, lon: null }));
-  await expect(page.getByText('Set the place below. Without it the clock cannot tell sunset.')).toBeVisible();
+  await group(page, 'Brightness');
+  await expect(page.getByText('Set the place under Place. Without it the clock cannot tell sunset.')).toBeVisible();
+  await group(page, 'Place');
   await expect(page.getByLabel('Latitude')).toHaveValue('');
 });
 
 test('a brightness slider sends its value once it stops', async ({ page }) => {
   await open(page);
+  await group(page, 'Brightness');
   const posts = [];
   page.on('request', (r) => r.method() === 'POST' && posts.push(r.postData()));
   const day = page.getByRole('slider', { name: 'Day brightness' });
@@ -118,10 +160,12 @@ test('a brightness slider sends its value once it stops', async ({ page }) => {
 
 test('the chime and the info scroll', async ({ page }) => {
   await open(page);
+  await group(page, 'Sound');
   let sent = nextPost(page, '/api/settings');
   await page.getByRole('switch', { name: 'Hourly chime' }).click();
   expect(await sent).toEqual({ chime: '1' });
   await expect(page.getByRole('switch', { name: 'Hourly chime' })).toHaveAttribute('aria-checked', 'true');
+  await group(page, 'Scroll');
   await expect(page.getByLabel('Info scroll').locator('option')).toHaveText(['Every 1 min', 'Every 2 min 30 s', 'Every 5 min', 'Every 10 min', 'Every 15 min', 'Every 30 min', 'Every 60 min']);
   sent = nextPost(page, '/api/settings');
   await page.getByLabel('Info scroll').selectOption('600');
@@ -130,6 +174,7 @@ test('the chime and the info scroll', async ({ page }) => {
 
 test('the welcome text keeps only what the clock can show, as it is typed', async ({ page }) => {
   await open(page);
+  await group(page, 'Scroll');
   const box = page.getByLabel('Welcome text');
   await box.fill('');
   await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
@@ -149,6 +194,7 @@ test('the welcome text keeps only what the clock can show, as it is typed', asyn
 
 test('the place: typed, checked, rounded to 4 decimals, and cleared', async ({ page }) => {
   await open(page);
+  await group(page, 'Place');
   await expect(page.getByText('cannot share this phone\'s place with a page on plain http')).toBeVisible();
   const lat = page.getByLabel('Latitude');
   const lon = page.getByLabel('Longitude');
@@ -175,6 +221,7 @@ test('the place: typed, checked, rounded to 4 decimals, and cleared', async ({ p
 
 test('power saving is asked first, and turns off at once', async ({ page }) => {
   await open(page);
+  await group(page, 'Power');
   const power = page.getByRole('switch', { name: 'Power saving' });
   await expect(page.getByText('it wakes every 30 min to get the time. Hold the button for 5 s to wake it for 10 min.')).toBeVisible();
   await power.click();
@@ -195,6 +242,7 @@ test('power saving is asked first, and turns off at once', async ({ page }) => {
 test("a refusal shows the clock's reason and puts the value back", async ({ page }) => {
   await open(page);
   await page.route('**/api/settings', (route) => (route.request().method() === 'POST' ? route.fulfill({ status: 400, contentType: 'text/plain', body: 'The chime needs a buzzer.' }) : route.fallback()));
+  await group(page, 'Sound');
   const chime = page.getByRole('switch', { name: 'Hourly chime' });
   await chime.click();
   await expect(page.getByRole('status').filter({ hasText: 'The chime needs a buzzer.' })).toBeVisible();
@@ -205,6 +253,7 @@ test('a change refused for the PIN opens the PIN dialog, which signs in', async 
   await open(page);
   await page.route('**/api/settings', (route) => (route.request().method() === 'POST' ? route.fulfill({ status: 403, contentType: 'text/plain', body: 'Enter the PIN first.' }) : route.fallback()));
   await page.route('**/api/auth', (route) => route.fulfill({ contentType: 'text/plain', body: 'Signed in.' }));
+  await group(page, 'Sound');
   await page.getByRole('switch', { name: 'Hourly chime' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('heading', { name: 'Sign in' })).toBeVisible();

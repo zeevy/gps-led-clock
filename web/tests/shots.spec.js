@@ -13,7 +13,7 @@ const SCREENS = [
   ['alarms', '/#alarms', (page) => page.getByRole('list', { name: 'Alarms' })],
   ['reminders', '/#reminders', (page) => page.getByRole('list', { name: 'Reminders' })],
   ['message', '/#message', (page) => card(page, 'Showing now'), (s) => (s.msg = { text: 'TEA IS READY', left: 240 })],
-  ['settings', '/#settings', (page) => card(page, 'Time')],
+  ['settings', '/#settings', (page) => page.getByRole('navigation', { name: 'Groups' })],
   ['wifi', '/#wifi', (page) => card(page, 'Join a network')],
   ['system', '/#system', (page) => card(page, 'Firmware')],
 ];

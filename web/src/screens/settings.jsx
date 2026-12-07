@@ -1,25 +1,67 @@
-// Settings: the time zone and the clock's look, the brightness, the chime,
-// the info scroll, the welcome text, the place for the sun times and power
-// saving. A switch, a choice or a slider goes to the clock at once and is
-// drawn at once. A refusal puts back what the clock has. Typed text has its
-// own Save button.
+// Settings, in groups: the time, the brightness, the sound, the scroll, the
+// place for the sun times and power. One group shows at a time, its tiles
+// beside it on a laptop and under it on a phone. A switch, a choice or a
+// slider goes to the clock at once and is drawn at once. A refusal puts back
+// what the clock has. Typed text has its own Save button.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { save, useSettings } from '../data/reads.js';
 import { say } from '../data/act.js';
 import { hour, WELCOME_MAX, welcomeText } from '../data/format.js';
+import { withMotion } from '../data/motion.js';
 import { phoneZone, ZONE_NAMES, ZONES } from '../data/zone.js';
-import { Ask, Banner, Button, Card, Icon, INPUT, Loading, Modal, Segmented, Select, SettingRow, Slider, Switch, Unread, useQuiet } from '../ui/kit.jsx';
+import { Ask, Banner, Button, Card, Chip, Icon, INPUT, Loading, Modal, Segmented, Select, SettingRow, Slider, StatusHead, Switch, Unread, useQuiet } from '../ui/kit.jsx';
+
+// Each group: its name and icon on its tile, the names of its settings for
+// the line under its name, and its rows. `typed`: it has text that goes to
+// the clock with its own Save button.
+const GROUPS = [
+  { name: 'Time', icon: 'clock', rows: ['Time zone', 'Clock face'], view: TimeRows },
+  { name: 'Brightness', icon: 'sun', rows: ['Dim by', 'Day brightness', 'Night brightness', 'Night hours'], view: BrightnessRows },
+  { name: 'Sound', icon: 'volume-2', rows: ['Hourly chime'], view: SoundRows },
+  { name: 'Scroll', icon: 'scroll-text', rows: ['Info scroll', 'Welcome text'], view: ScrollRows, typed: true },
+  { name: 'Place', icon: 'map-pin', rows: ['Place for sun times'], view: PlaceRows, typed: true },
+  { name: 'Power', icon: 'power', rows: ['Power saving'], view: PowerRows },
+];
+
+const many = (n) => `${n} ${n === 1 ? 'setting' : 'settings'}`;
 
 export function Settings() {
   const { settings: st, error, again } = useSettings();
+  const [name, setName] = useState(GROUPS[0].name);
   if (!st) return <Card>{error ? <Unread what="settings" again={again} /> : <Loading />}</Card>;
+  const here = GROUPS.find((g) => g.name === name);
   return (
     <div class="grid grid-cols-1 gap-4">
-      <TimeCard st={st} />
-      <BrightnessCard st={st} />
-      <ScrollCard st={st} />
-      <PlaceCard st={st} />
-      <PowerCard st={st} />
+      <Card>
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_26rem] md:items-center">
+          <div class="grid min-w-0 grid-cols-1 gap-3">
+            <StatusHead icon={here.icon} title={here.name} sub={`${many(here.rows.length)} · ${here.rows.join(', ')}`} />
+            <p class="flex flex-wrap items-center gap-2 text-sm text-muted">
+              <Chip tone="good">Saved</Chip>
+              {here.typed ? 'Typed text goes with its Save button' : 'A change goes to the clock at once'}
+            </p>
+          </div>
+          <nav class="grid grid-cols-3 gap-1 sm:gap-2" aria-label="Groups">
+            {GROUPS.map((g) => (
+              <button
+                type="button"
+                aria-current={g === here ? 'page' : undefined}
+                onClick={() => withMotion(() => setName(g.name))}
+                class={`grid min-h-16 place-items-center content-center gap-1 rounded-ctl px-1 py-2 text-center text-xs leading-4 ${g === here ? 'bg-accent-soft font-semibold text-accent-ink' : 'bg-raised hover:text-ink'}`}
+              >
+                <Icon name={g.icon} />
+                <span>{g.name}</span>
+              </button>
+            ))}
+          </nav>
+        </div>
+      </Card>
+      <Card>
+        <h2 class="sr-only">{here.name}</h2>
+        <div class="grid">
+          <here.view st={st} />
+        </div>
+      </Card>
     </div>
   );
 }
@@ -30,7 +72,7 @@ const saveZone = (zone) => save({ zone, rule: ZONES[zone] });
 // A zone name to read: America/New_York as America / New York.
 const zoneWords = (z) => z.replace(/_/g, ' ').replace(/\//g, ' / ');
 
-function TimeCard({ st }) {
+function TimeRows({ st }) {
   const [picking, setPicking] = useState(false);
   // A clock whose zone came from its build settings has none named. The
   // phone's zone stands in, if the list has it, until it is saved.
@@ -39,7 +81,7 @@ function TimeCard({ st }) {
   const shown = fromBuild ? phone : st.zone;
   const H24 = ['12 hour', '24 hour'];
   return (
-    <Card title="Time">
+    <>
       {fromBuild && (
         <div class="mb-4">
           <Banner
@@ -56,17 +98,17 @@ function TimeCard({ st }) {
           </Banner>
         </div>
       )}
-      <SettingRow title="Time zone" note={fromBuild ? 'Not saved yet' : 'Summer time is included'}>
+      <SettingRow icon="globe" title="Time zone" note={fromBuild ? 'Not saved yet' : 'Summer time is included'}>
         <button type="button" aria-label="Time zone" onClick={() => setPicking(true)} class={`${INPUT} flex items-center justify-between gap-2 text-left`}>
           <span class="truncate">{shown ? zoneWords(shown) : 'Pick a zone'}</span>
           <Icon name="search" class="text-muted" />
         </button>
       </SettingRow>
-      <SettingRow title="Clock face">
+      <SettingRow icon="clock-4" title="Clock face">
         <Segmented label="Clock face" options={H24} value={H24[+st.h24]} onChange={(o) => save({ h24: H24.indexOf(o) }, { h24: o === H24[1] })} />
       </SettingRow>
       {picking && <ZonePicker now={shown} onClose={() => setPicking(false)} />}
-    </Card>
+    </>
   );
 }
 
@@ -102,33 +144,33 @@ function ZonePicker({ now, onClose }) {
 
 const MODES = { Sun: 'sun', Hours: 'hours', 'Light sensor': 'ldr' };
 const MODE_NOTE = {
-  sun: 'Dims from sunset to sunrise. Needs the place below.',
+  sun: 'Dims from sunset to sunrise. Needs the place under Place.',
   hours: 'Dims in the night hours.',
   ldr: 'Follows the light sensor.',
 };
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 
-function BrightnessCard({ st }) {
+function BrightnessRows({ st }) {
   const mode = Object.keys(MODES).find((k) => MODES[k] === st.briMode) ?? 'Sun';
   const noPlace = st.briMode === 'sun' && st.lat == null;
   return (
-    <Card title="Brightness">
-      <SettingRow title="Dim by" note={noPlace ? 'Set the place below. Without it the clock cannot tell sunset.' : MODE_NOTE[st.briMode]} warn={noPlace}>
+    <>
+      <SettingRow icon="sun-moon" title="Dim by" note={noPlace ? 'Set the place under Place. Without it the clock cannot tell sunset.' : MODE_NOTE[st.briMode]} warn={noPlace}>
         <Segmented label="Dim by" options={Object.keys(MODES)} value={mode} onChange={(o) => save({ briMode: MODES[o] })} />
       </SettingRow>
-      <SettingRow title="Day brightness" note="0 is the lowest, 15 the highest">
+      <SettingRow icon="sun" title="Day brightness" note="0 is the lowest, 15 the highest">
         <Level label="Day brightness" value={st.dayBri} field="dayBri" />
       </SettingRow>
-      <SettingRow title="Night brightness" note="0 is the lowest, 15 the highest">
+      <SettingRow icon="moon" title="Night brightness" note="0 is the lowest, 15 the highest">
         <Level label="Night brightness" value={st.nightBri} field="nightBri" />
       </SettingRow>
-      <SettingRow title="Night hours" note="For Hours, and the quiet hours of the chime">
+      <SettingRow icon="moon-star" title="Night hours" note="For Hours, and the quiet hours of the chime">
         <div class="grid grid-cols-2 gap-2">
           <HourPick label="Night from" short="From" value={st.nightFrom} field="nightFrom" h24={st.h24} />
           <HourPick label="Night to" short="To" value={st.nightTo} field="nightTo" h24={st.h24} />
         </div>
       </SettingRow>
-    </Card>
+    </>
   );
 }
 
@@ -183,15 +225,20 @@ const EVERY = [
   [3600, '60 min'],
 ];
 
-function ScrollCard({ st }) {
+function SoundRows({ st }) {
   const quiet = `${hour(st.nightFrom, st.h24)} to ${hour(st.nightTo, st.h24)}`;
+  return (
+    <SettingRow icon="bell-ring" title="Hourly chime" note={`A short beep on the hour. Quiet in the night hours, ${quiet}.`}>
+      <Switch label="Hourly chime" text={st.chime ? 'On' : 'Off'} on={st.chime} onChange={(on) => save({ chime: +on }, { chime: on })} />
+    </SettingRow>
+  );
+}
+
+function ScrollRows({ st }) {
   const listed = EVERY.some(([s]) => s === st.infoEvery);
   return (
-    <Card title="Chime and scroll">
-      <SettingRow title="Hourly chime" note={`A short beep on the hour. Quiet in the night hours, ${quiet}.`}>
-        <Switch label="Hourly chime" text={st.chime ? 'On' : 'Off'} on={st.chime} onChange={(on) => save({ chime: +on }, { chime: on })} />
-      </SettingRow>
-      <SettingRow title="Info scroll" note="How often the date and the day's reminders scroll by">
+    <>
+      <SettingRow icon="repeat" title="Info scroll" note="How often the date and the day's reminders scroll by">
         <Select label="Info scroll" value={String(st.infoEvery)} onChange={(v) => save({ infoEvery: +v })}>
           {!listed && <option value={String(st.infoEvery)}>Every {st.infoEvery} s</option>}
           {EVERY.map(([s, words]) => (
@@ -199,18 +246,30 @@ function ScrollCard({ st }) {
           ))}
         </Select>
       </SettingRow>
-      <SettingRow title="Welcome text" note="Scrolls once when the clock starts. Letters, digits and plain signs only.">
+      <SettingRow icon="hand" title="Welcome text" note="Scrolls once when the clock starts. Letters, digits and plain signs only.">
         <Welcome value={st.welcome} />
       </SettingRow>
-    </Card>
+    </>
   );
+}
+
+// Runs `take` when `value` changes after the first draw, not at the first
+// draw. A box filled from the value is right then already, and an effect
+// at the first draw runs a frame late, so it would wipe text typed at once.
+function useChanged(value, take) {
+  const last = useRef(value);
+  useEffect(() => {
+    if (last.current === value) return;
+    last.current = value;
+    take();
+  }, [value]);
 }
 
 // The welcome text, kept to what the clock can show as it is typed.
 function Welcome({ value }) {
   const [text, setText] = useState(value);
   const [busy, setBusy] = useState(false);
-  useEffect(() => setText(value), [value]);
+  useChanged(value, () => setText(value));
   async function submit(e) {
     e.preventDefault();
     setBusy(true);
@@ -251,15 +310,15 @@ const typed = (v) => (v.trim() === '' ? null : Number(v.trim()));
 const four = (n) => String(Math.round(n * 1e4) / 1e4);
 const shownPlace = (n) => (n == null ? '' : String(n));
 
-function PlaceCard({ st }) {
+function PlaceRows({ st }) {
   const [lat, setLat] = useState(shownPlace(st.lat));
   const [lon, setLon] = useState(shownPlace(st.lon));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
+  useChanged(`${st.lat} ${st.lon}`, () => {
     setLat(shownPlace(st.lat));
     setLon(shownPlace(st.lon));
-  }, [st.lat, st.lon]);
+  });
   async function submit(e) {
     e.preventDefault();
     const [a, o] = [typed(lat), typed(lon)];
@@ -288,9 +347,8 @@ function PlaceCard({ st }) {
     </label>
   );
   return (
-    <Card title="Place for sun times">
+    <SettingRow icon="locate" title="Place for sun times" note="For sunrise and sunset. Type it in degrees, such as 17.385 and 78.4867. The browser cannot share this phone's place with a page on plain http, so it has to be typed.">
       <form onSubmit={submit} class="grid gap-4">
-        <p class="text-sm text-muted">For sunrise and sunset. Type it in degrees, such as 17.385 and 78.4867. The browser cannot share this phone's place with a page on plain http, so it has to be typed.</p>
         <div class="grid grid-cols-2 gap-2">
           {box('Latitude', lat, setLat, '17.385')}
           {box('Longitude', lon, setLon, '78.4867')}
@@ -305,16 +363,16 @@ function PlaceCard({ st }) {
           </Button>
         </div>
       </form>
-    </Card>
+    </SettingRow>
   );
 }
 
-function PowerCard({ st }) {
+function PowerRows({ st }) {
   const [asking, setAsking] = useState(false);
   const turn = (on) => (on ? setAsking(true) : save({ saving: 0 }, { saving: false }));
   return (
-    <Card>
-      <SettingRow title="Power saving" note="Wi-Fi stays off. When there is no GPS time, it wakes every 30 min to get the time. Hold the button for 5 s to wake it for 10 min.">
+    <>
+      <SettingRow icon="leaf" title="Power saving" note="Wi-Fi stays off. When there is no GPS time, it wakes every 30 min to get the time. Hold the button for 5 s to wake it for 10 min.">
         <Switch label="Power saving" text={st.saving ? 'On' : 'Off'} on={st.saving} onChange={turn} />
       </SettingRow>
       {asking && (
@@ -327,6 +385,6 @@ function PowerCard({ st }) {
           onClose={() => setAsking(false)}
         />
       )}
-    </Card>
+    </>
   );
 }
