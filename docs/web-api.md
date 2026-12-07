@@ -4,7 +4,7 @@ The clock serves the page and the API on port 80 while it is on the home Wi-Fi. 
 
 JSON replies: `application/json`, `Cache-Control: no-store`. Refusals: `text/plain`, one short line, with the status code.
 
-Every GET needs no PIN. Every POST except `/api/auth` needs the session cookie (`gcsid`, `HttpOnly; SameSite=Strict; Path=/; Max-Age=1800`), else `403` with the text `Enter the PIN first.`. POST bodies are `application/x-www-form-urlencoded`. Plain and url-encoded bodies over 2048 bytes are refused with `413`, and so is a `POST /api/settings`, `/api/alarms`, `/api/reminders` or `/api/pins` with more than 16 fields.
+Every GET needs no PIN. Every POST except `/api/auth` needs the session cookie (`gcsid`, `HttpOnly; SameSite=Strict; Path=/; Max-Age=1800`), else `403` with the text `Enter the PIN first.`. POST bodies are `application/x-www-form-urlencoded`. Plain and url-encoded bodies over 2048 bytes are refused with `413`, and so is a `POST /api/settings`, `/api/alarms`, `/api/reminders`, `/api/pins` or `/api/ha` with more than 16 fields.
 
 Limits that keep one slow or large request from holding the clock (`include/core/web_limits.h`, `tools/patch_webserver.py`):
 
@@ -22,6 +22,7 @@ Limits that keep one slow or large request from holding the clock (`include/core
 | `GET /api/session` | `{"in":true}` when this browser is signed in, else `{"in":false}` |
 | `GET /api/system` | the board: chip, memory, firmware and GPS counts, below |
 | `GET /api/pins` | the pin of each part, the board's own and the ones it may move to, below |
+| `GET /api/ha` | Home Assistant: on or off, the broker and how the connection goes, below |
 | `POST /api/auth` | `pin=123456`. `200` `Signed in.` and the cookie. `400` `A PIN is 6 digits.` `403` `That PIN is not right.` `429` with `Retry-After: <seconds>` and `Too many wrong PINs. Try again later.` 5 wrong tries lock it for 1 minute. Each lock in a row is twice as long, up to 1 hour, until a right PIN |
 | `POST /api/settings` | any of the settings fields below. `200` `Saved.` `400` with the reason; then nothing was changed |
 | `POST /api/time` | `t=<Date.now()>` (ms since 1970, UTC). `200` `Time set.` It lasts until GPS or NTP time comes |
@@ -29,6 +30,7 @@ Limits that keep one slow or large request from holding the clock (`include/core
 | `POST /api/wifi` | `ssid=<name>` and, only when typed, `pass=<password>`. No `pass` with the saved name keeps the saved password. A new name with no `pass` is an open network. `200` `Saved. The clock now joins <name>.` `400` with the reason |
 | `POST /api/pin` | `pin=<6 digits>`. `200` `PIN changed. Sign in again with the new PIN.` Every browser is signed out |
 | `POST /api/pins` | any of `din`, `clk`, `cs`, `gps`, `button`, `buzzer` and `ldr`, each a GPIO number. A part not sent keeps its pin. `200` `Saved. The clock restarts with the new pins.` The clock restarts about 1 s later. `400` with the reason; then nothing was changed. `409` while a new firmware is on trial. See [Pins](#pins-get-apipins-and-post-apipins) |
+| `POST /api/ha` | any of `on`, `host`, `port`, `user` and `password`. `200` `Saved.` `400` with the reason; then nothing was changed. See [Home Assistant](#home-assistant-get-apiha-and-post-apiha) |
 | `POST /api/reboot` | `200` `Restarting.` The clock restarts about 1 s later. `409` while a new firmware is on trial: a restart then brings the old one back |
 | `POST /api/firmware` | a new firmware, the app file of a release for this board (`gps-led-clock-<tag>-<env>.bin`, not the `.factory.bin`). ESP32 boards: the file as the body (`Content-Type: application/octet-stream`, with `Content-Length`). D1 mini: a `multipart/form-data` form with the file. `200` `Written. The clock restarts into the new firmware.` The clock restarts about 1 s later. See [Firmware update](#firmware-update) for the checks and the refusals |
 | `GET /api/alarms` | the alarms, below |
@@ -93,6 +95,7 @@ Limits that keep one slow or large request from holding the clock (`include/core
   "infoEvery": 150,
   "welcome": "Arduino 32x8 GPS Clock",
   "saving": false,
+  "ha": false,
   "lat": 17.385,
   "lon": 78.4867
 }
@@ -110,7 +113,7 @@ POST field rules (a POST may carry any subset; all fields are checked before any
 | `chime` | `1` or `0` |
 | `infoEvery` | seconds between info scrolls, 30 to 3600 |
 | `welcome` | 0 to 32 characters, scrolled at start. Only printable ASCII is kept; the firmware turns curly quotes, dashes and the ellipsis into ASCII and drops the rest. The page does the same as the user types |
-| `saving` | `1` or `0` (power saving) |
+| `saving` | `1` or `0` (power saving). `1` is refused while Home Assistant is on (`"ha": true` in the JSON): `400` `Power saving stays off while Home Assistant is on.` |
 | `lat` and `lon` | sent together: -90 to 90 and -180 to 180, up to 4 decimals. Both `""` clears the position. In the JSON they are `null` when there is none |
 
 ## Wi-Fi (`GET /api/wifi`)
@@ -205,6 +208,56 @@ POST field rules (a POST may carry any subset; all fields are checked before any
 `POST /api/pins` saves the pins and restarts the clock, because it starts its pins only at the start. A refusal says which part, for example `GPIO 11 cannot be the Light sensor pin on this board.` or `The GPS and the Buzzer are both on GPIO 6.`
 
 At each start the clock checks the saved pins again. A saved pin this board does not allow gives that part its board pin. Two parts on one pin, for example after a new release moved a board pin onto a saved one, give every part its board pin. A wrong pin that passes, such as a pin with nothing wired to it, only blanks the matrix or stops that part. The Wi-Fi and the page keep working, so it can be put right from the page.
+
+## Home Assistant (`GET /api/ha`, and `POST /api/ha`)
+
+```json
+{
+  "on": true,
+  "host": "192.168.1.20",
+  "port": 1883,
+  "user": "clock",
+  "password": true,
+  "state": "waiting",
+  "retry": 45,
+  "error": "The broker did not answer.",
+  "device": "gps_clock_1a2b"
+}
+```
+
+- `host`, `port`, `user`: the MQTT broker and its login. `password`: whether a password is saved. The password itself is never sent, and never printed on the serial monitor.
+- `state`: `off`, `nowifi` (on, but the clock is not on the home Wi-Fi), `connecting`, `online`, or `waiting` after a failure. `retry`: the seconds to the next try while `waiting`. A try waits 30 s after the first failure, then twice as long each time, up to 5 minutes. A save tries again at once when the clock is not online.
+- `error`: why the last try failed, `""` when there was none: `The broker's name was not found. Try its IP address.`, `Nothing listens on the broker's port.`, `The broker did not answer.`, `The broker refused the user or password.`, `The broker took the connection but did not answer MQTT.`, `The broker did not take the MQTT connection.` or `The connection to the broker dropped.`
+- `device`: the device id in Home Assistant. Its entities start with `gps_clock_`, from the device name `GPS Clock`.
+
+`POST /api/ha` fields, each only when it changes:
+
+| Field | Value |
+|---|---|
+| `on` | `1` or `0`. `1` needs a broker: else `400` `Set the broker first.` It also turns power saving off |
+| `host` | the broker: a name or an IPv4 address, 1 to 63 of `A-Z a-z 0-9 . - _`, not starting with `.` or `-` |
+| `port` | 1 to 65535, 1883 by default |
+| `user` | 0 to 63 printable ASCII characters. Empty: no login |
+| `password` | 0 to 63 printable ASCII characters. Empty: no password. Not sent: the saved one stays |
+
+What the clock does on MQTT (`lib/ClockLogic/HomeAssistant.cpp` makes the messages, `src/HaClient.cpp` sends them):
+
+- It finds the broker without making the clock wait. The name is looked up in the background (a `.local` name works on the ESP32 boards; on the D1 mini use the IP address or a name the router knows). A background TCP connect checks that the port answers. Only then the MQTT connect runs. The connect and its wait for the broker's answer are each capped at 1 s, and a message is sent only when the TCP buffer has room for all of it. So a broker that is off never stops the display or the GPS. A broker that stops taking data is dropped after 10 s; on the D1 mini that drop can pause the clock up to 0.3 s. A port that takes the TCP connect but does not answer MQTT (for example a TLS port) holds the clock for 1 s on each try.
+- Last will: `gps_clock/<id>/status` `offline`, retained. After the connect it sends `online`, retained. Turning Home Assistant off on the page sends `offline` first.
+- Discovery: one message per entity on `homeassistant/<platform>/gps_clock_<id>/<key>/config`, not retained, each at most 512 bytes with its topic. It is sent on each connect, and again 0 to 3 s after Home Assistant sends `online` on `homeassistant/status`. The states follow it. Later a state is sent when it changes, the satellites at most once a minute.
+- Commands: one subscription, `gps_clock/<id>/+/set`. A value the clock does not take is ignored.
+
+| Entity | Platform, key | State | Command |
+|---|---|---|---|
+| Scroll text | `text`, `txt` | the message on the matrix, `""` for none | 1 to 32 characters: beeps once and scrolls once, like `POST /api/message` with `minutes=0`. Font rules as for the welcome text |
+| Day brightness | `number`, `day` | 0 to 15 | 0 to 15 |
+| Night brightness | `number`, `night` | 0 to 15 | 0 to 15 |
+| Dim by | `select`, `mode` | `Sun`, `Hours` or `Light sensor` | the same |
+| Hourly chime | `switch`, `chime` | `ON` or `OFF` | the same |
+| Stop alarm | `button`, `stop` | none | `PRESS`: stops a ringing or snoozed alarm for today, like a 2 s hold |
+| Alarm ringing | `binary_sensor`, `ring` | `ON` or `OFF` | none |
+| Time source | `sensor`, `src` | `GPS`, `NTP`, `Phone`, `Test` or `None` | none |
+| Satellites | `sensor`, `sats` | satellites seen | none |
 
 ## Alarms (`GET /api/alarms`, and `POST /api/alarms`)
 

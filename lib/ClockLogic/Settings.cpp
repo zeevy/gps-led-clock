@@ -26,6 +26,7 @@ void settingsDefaults(Settings* settings) {
   settings->nightEndHour = 7;
   settings->infoEverySeconds = 150;
   for (int8_t& pin : settings->pins) pin = PIN_DEFAULT;
+  settings->haPort = HA_DEFAULT_PORT;
   settingsStamp(settings);
 }
 
@@ -78,6 +79,12 @@ static void keepInRange(Settings* settings, const Settings& defaults) {
     memcpy(settings->zoneName, defaults.zoneName, ZONE_NAME_SIZE);
     memcpy(settings->zoneRule, defaults.zoneRule, ZONE_RULE_SIZE);
   }
+  if (settings->haPort == 0) settings->haPort = defaults.haPort;
+  settings->haHost[HA_HOST_SIZE - 1] = '\0';
+  settings->haUser[HA_LOGIN_SIZE - 1] = '\0';
+  settings->haPassword[HA_LOGIN_SIZE - 1] = '\0';
+  if (settings->haOn > 1 || settings->haHost[0] == '\0') settings->haOn = 0;
+  if (settings->haOn) settings->powerSaving = 0;
 }
 
 bool settingsFromBytes(const uint8_t* bytes, size_t length, const Settings& defaults, Settings* settings) {

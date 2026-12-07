@@ -1,0 +1,233 @@
+// Home Assistant: the discovery messages, the commands from Home Assistant and the
+// wait between tries to reach the broker.
+
+#include <string.h>
+#include <unity.h>
+
+#include "HomeAssistant.h"
+#include "WebJson.h"
+
+void setUp() {}
+void tearDown() {}
+
+static const HaDevice DEVICE = { "1a2b", "v2.1.0", "esp32s3", "192.168.1.20" };
+
+static HaCommand command(const char* topic, const char* payload) {
+  return haCommand(topic, reinterpret_cast<const uint8_t*>(payload), strlen(payload), "1a2b");
+}
+
+static void test_discovery_topics() {
+  char topic[HA_TOPIC_SIZE];
+  TEST_ASSERT_TRUE(haDiscoveryTopic(HA_TEXT, "1a2b", topic, sizeof(topic)));
+  TEST_ASSERT_EQUAL_STRING("homeassistant/text/gps_clock_1a2b/txt/config", topic);
+  TEST_ASSERT_TRUE(haDiscoveryTopic(HA_RINGING, "1a2b", topic, sizeof(topic)));
+  TEST_ASSERT_EQUAL_STRING("homeassistant/binary_sensor/gps_clock_1a2b/ring/config", topic);
+  TEST_ASSERT_TRUE(haDiscoveryTopic(HA_SATS, "1a2b", topic, sizeof(topic)));
+  TEST_ASSERT_EQUAL_STRING("homeassistant/sensor/gps_clock_1a2b/sats/config", topic);
+  TEST_ASSERT_FALSE(haDiscoveryTopic(HA_ENTITIES, "1a2b", topic, sizeof(topic)));
+  TEST_ASSERT_FALSE(haDiscoveryTopic(HA_TEXT, "1a2b", topic, 20));  // too small: refused, not cut
+}
+
+static void test_first_message_has_the_whole_device() {
+  char payload[HA_BUFFER_SIZE];
+  TEST_ASSERT_TRUE(haDiscoveryPayload(HA_TEXT, DEVICE, payload, sizeof(payload)));
+  TEST_ASSERT_EQUAL_STRING(
+      "{\"name\":\"Scroll text\",\"uniq_id\":\"gps_clock_1a2b_txt\",\"ic\":\"mdi:message-text-outline\","
+      "\"stat_t\":\"gps_clock/1a2b/txt\",\"cmd_t\":\"gps_clock/1a2b/txt/set\",\"avty_t\":\"gps_clock/1a2b/status\","
+      "\"max\":32,\"dev\":{\"ids\":\"gps_clock_1a2b\",\"name\":\"GPS Clock\",\"mf\":\"gps-led-clock\","
+      "\"mdl\":\"32x8 LED GPS clock\",\"hw\":\"esp32s3\",\"sw\":\"v2.1.0\",\"cu\":\"http://192.168.1.20/\"},"
+      "\"o\":{\"name\":\"gps-led-clock\"}}",
+      payload);
+}
+
+static void test_other_messages_name_the_device_by_its_id() {
+  char payload[HA_BUFFER_SIZE];
+  TEST_ASSERT_TRUE(haDiscoveryPayload(HA_MODE, DEVICE, payload, sizeof(payload)));
+  TEST_ASSERT_EQUAL_STRING(
+      "{\"name\":\"Dim by\",\"uniq_id\":\"gps_clock_1a2b_mode\",\"ic\":\"mdi:theme-light-dark\",\"ent_cat\":\"config\","
+      "\"stat_t\":\"gps_clock/1a2b/mode\",\"cmd_t\":\"gps_clock/1a2b/mode/set\",\"avty_t\":\"gps_clock/1a2b/status\","
+      "\"ops\":[\"Sun\",\"Hours\",\"Light sensor\"],\"dev\":{\"ids\":\"gps_clock_1a2b\",\"name\":\"GPS Clock\"},"
+      "\"o\":{\"name\":\"gps-led-clock\"}}",
+      payload);
+
+  TEST_ASSERT_TRUE(haDiscoveryPayload(HA_STOP, DEVICE, payload, sizeof(payload)));
+  TEST_ASSERT_NULL(strstr(payload, "stat_t"));  // a button has no state
+  TEST_ASSERT_NOT_NULL(strstr(payload, "\"cmd_t\":\"gps_clock/1a2b/stop/set\""));
+
+  TEST_ASSERT_TRUE(haDiscoveryPayload(HA_RINGING, DEVICE, payload, sizeof(payload)));
+  TEST_ASSERT_NULL(strstr(payload, "cmd_t"));  // a sensor takes no command
+  TEST_ASSERT_NOT_NULL(strstr(payload, "\"stat_t\":\"gps_clock/1a2b/ring\""));
+
+  TEST_ASSERT_TRUE(haDiscoveryPayload(HA_DAY, DEVICE, payload, sizeof(payload)));
+  TEST_ASSERT_NOT_NULL(strstr(payload, "\"min\":0,\"max\":15,\"mode\":\"slider\""));
+  TEST_ASSERT_TRUE(haDiscoveryPayload(HA_SATS, DEVICE, payload, sizeof(payload)));
+  TEST_ASSERT_NOT_NULL(strstr(payload, "\"ent_cat\":\"diagnostic\""));
+  TEST_ASSERT_NOT_NULL(strstr(payload, "\"stat_cla\":\"measurement\""));
+}
+
+static void test_every_message_fits_the_buffer_with_the_longest_values() {
+  // The MQTT packet holds a 5 byte header at most, the 2 byte topic length, the topic and the payload
+  const HaDevice longest = { "ffff", "v20.10.10-rc10-120-g0123456-dirty", "lolin_s2_mini", "255.255.255.255" };
+  for (uint8_t e = 0; e < HA_ENTITIES; e++) {
+    char topic[HA_TOPIC_SIZE];
+    char payload[HA_BUFFER_SIZE];
+    TEST_ASSERT_TRUE(haDiscoveryTopic(static_cast<HaEntity>(e), longest.id, topic, sizeof(topic)));
+    TEST_ASSERT_TRUE(haDiscoveryPayload(static_cast<HaEntity>(e), longest, payload, sizeof(payload)));
+    TEST_ASSERT_LESS_OR_EQUAL_UINT32(HA_BUFFER_SIZE, 7 + strlen(topic) + strlen(payload));
+  }
+  // With no address there is no link to the web page
+  const HaDevice noAddress = { "1a2b", "v2.1.0", "esp32s3", nullptr };
+  char payload[HA_BUFFER_SIZE];
+  TEST_ASSERT_TRUE(haDiscoveryPayload(HA_TEXT, noAddress, payload, sizeof(payload)));
+  TEST_ASSERT_NULL(strstr(payload, "\"cu\""));
+  TEST_ASSERT_FALSE(haDiscoveryPayload(HA_TEXT, DEVICE, payload, 100));
+}
+
+static void test_state_status_and_command_topics() {
+  char topic[HA_TOPIC_SIZE];
+  TEST_ASSERT_TRUE(haStateTopic(HA_DAY, "1a2b", topic, sizeof(topic)));
+  TEST_ASSERT_EQUAL_STRING("gps_clock/1a2b/day", topic);
+  TEST_ASSERT_TRUE(haStateTopic(HA_TEXT, "1a2b", topic, sizeof(topic)));
+  TEST_ASSERT_EQUAL_STRING("gps_clock/1a2b/txt", topic);
+  TEST_ASSERT_FALSE(haStateTopic(HA_STOP, "1a2b", topic, sizeof(topic)));
+  haStatusTopic("1a2b", topic, sizeof(topic));
+  TEST_ASSERT_EQUAL_STRING("gps_clock/1a2b/status", topic);
+  haCommandFilter("1a2b", topic, sizeof(topic));
+  TEST_ASSERT_EQUAL_STRING("gps_clock/1a2b/+/set", topic);
+}
+
+static void test_names() {
+  TEST_ASSERT_EQUAL_STRING("Hours", haModeName(0));
+  TEST_ASSERT_EQUAL_STRING("Sun", haModeName(1));
+  TEST_ASSERT_EQUAL_STRING("Light sensor", haModeName(2));
+  TEST_ASSERT_EQUAL_STRING("Sun", haModeName(9));
+  TEST_ASSERT_EQUAL_STRING("None", haSourceName(TIME_FROM_NONE));
+  TEST_ASSERT_EQUAL_STRING("GPS", haSourceName(TIME_FROM_GPS));
+  TEST_ASSERT_EQUAL_STRING("NTP", haSourceName(TIME_FROM_NTP));
+  TEST_ASSERT_EQUAL_STRING("Phone", haSourceName(TIME_FROM_PHONE));
+  TEST_ASSERT_EQUAL_STRING("Test", haSourceName(TIME_FROM_TEST));
+  TEST_ASSERT_EQUAL_STRING("None", haSourceName(99));
+}
+
+static void test_text_command() {
+  HaCommand c = command("gps_clock/1a2b/txt/set", "Tea is ready");
+  TEST_ASSERT_EQUAL_UINT8(HA_COMMAND_TEXT, c.kind);
+  TEST_ASSERT_EQUAL_STRING("Tea is ready", c.text);
+
+  c = command("gps_clock/1a2b/txt/set", "It\xE2\x80\x99s 5 \xE2\x80\x93 go\xF0\x9F\x98\x80");  // curly quote, dash, emoji
+  TEST_ASSERT_EQUAL_UINT8(HA_COMMAND_TEXT, c.kind);
+  TEST_ASSERT_EQUAL_STRING("It's 5 - go", c.text);
+
+  c = command("gps_clock/1a2b/txt/set", "12345678901234567890123456789012");  // 32: the most
+  TEST_ASSERT_EQUAL_UINT8(HA_COMMAND_TEXT, c.kind);
+  c = command("gps_clock/1a2b/txt/set", "123456789012345678901234567890123");  // 33: refused, not cut
+  TEST_ASSERT_EQUAL_UINT8(HA_COMMAND_NONE, c.kind);
+  TEST_ASSERT_EQUAL_STRING("", c.text);
+  c = command("gps_clock/1a2b/txt/set", "");
+  TEST_ASSERT_EQUAL_UINT8(HA_COMMAND_NONE, c.kind);
+  c = command("gps_clock/1a2b/txt/set", "\xF0\x9F\x98\x80");  // only an emoji: nothing to show
+  TEST_ASSERT_EQUAL_UINT8(HA_COMMAND_NONE, c.kind);
+
+  char longest[200];
+  memset(longest, 'a', sizeof(longest));
+  HaCommand far = haCommand("gps_clock/1a2b/txt/set", reinterpret_cast<const uint8_t*>(longest), sizeof(longest), "1a2b");
+  TEST_ASSERT_EQUAL_UINT8(HA_COMMAND_NONE, far.kind);
+}
+
+static void test_brightness_commands() {
+  HaCommand c = command("gps_clock/1a2b/day/set", "7");
+  TEST_ASSERT_EQUAL_UINT8(HA_COMMAND_DAY, c.kind);
+  TEST_ASSERT_EQUAL_UINT8(7, c.value);
+  c = command("gps_clock/1a2b/night/set", "0");
+  TEST_ASSERT_EQUAL_UINT8(HA_COMMAND_NIGHT, c.kind);
+  TEST_ASSERT_EQUAL_UINT8(0, c.value);
+  c = command("gps_clock/1a2b/night/set", "15.0");
+  TEST_ASSERT_EQUAL_UINT8(HA_COMMAND_NIGHT, c.kind);
+  TEST_ASSERT_EQUAL_UINT8(15, c.value);
+  const char* const bad[] = { "16", "-1", "", "7.5", "abc", "7 ", " 7", "1000000000000" };
+  for (const char* value : bad) TEST_ASSERT_EQUAL_UINT8_MESSAGE(HA_COMMAND_NONE, command("gps_clock/1a2b/day/set", value).kind, value);
+}
+
+static void test_mode_chime_stop_and_birth_commands() {
+  HaCommand c = command("gps_clock/1a2b/mode/set", "Light sensor");
+  TEST_ASSERT_EQUAL_UINT8(HA_COMMAND_MODE, c.kind);
+  TEST_ASSERT_EQUAL_UINT8(2, c.value);
+  TEST_ASSERT_EQUAL_UINT8(0, command("gps_clock/1a2b/mode/set", "Hours").value);
+  TEST_ASSERT_EQUAL_UINT8(1, command("gps_clock/1a2b/mode/set", "Sun").value);
+  TEST_ASSERT_EQUAL_UINT8(HA_COMMAND_NONE, command("gps_clock/1a2b/mode/set", "sun").kind);
+
+  c = command("gps_clock/1a2b/chime/set", "ON");
+  TEST_ASSERT_EQUAL_UINT8(HA_COMMAND_CHIME, c.kind);
+  TEST_ASSERT_EQUAL_UINT8(1, c.value);
+  c = command("gps_clock/1a2b/chime/set", "OFF");
+  TEST_ASSERT_EQUAL_UINT8(HA_COMMAND_CHIME, c.kind);
+  TEST_ASSERT_EQUAL_UINT8(0, c.value);
+  TEST_ASSERT_EQUAL_UINT8(HA_COMMAND_NONE, command("gps_clock/1a2b/chime/set", "on").kind);
+
+  TEST_ASSERT_EQUAL_UINT8(HA_COMMAND_STOP, command("gps_clock/1a2b/stop/set", "PRESS").kind);
+  TEST_ASSERT_EQUAL_UINT8(HA_COMMAND_NONE, command("gps_clock/1a2b/stop/set", "").kind);
+
+  TEST_ASSERT_EQUAL_UINT8(HA_COMMAND_BIRTH, command("homeassistant/status", "online").kind);
+  TEST_ASSERT_EQUAL_UINT8(HA_COMMAND_NONE, command("homeassistant/status", "offline").kind);
+}
+
+static void test_commands_for_others_are_ignored() {
+  const char* const topics[] = {
+    "gps_clock/9f9f/day/set",   // another clock
+    "gps_clock/1a2b/day",       // a state, not a command
+    "gps_clock/1a2b/day/set/x",
+    "gps_clock/1a2b/ring/set",  // a sensor takes no command
+    "gps_clock/1a2b/sats/set",
+    "gps_clock/1a2b/dayx/set",
+    "gps_clock/1a2b/da/set",
+    "gps_clock/1a2b//set",
+    "gps_clock/1a2b/",
+    "other/1a2b/day/set",
+  };
+  for (const char* topic : topics) TEST_ASSERT_EQUAL_UINT8_MESSAGE(HA_COMMAND_NONE, command(topic, "7").kind, topic);
+}
+
+static void test_retry_waits_grow_to_5_minutes() {
+  HaRetry retry;
+  TEST_ASSERT_TRUE(retry.due(0));
+  const uint32_t waits[] = { 30, 60, 120, 240, 300, 300 };
+  uint32_t now = 1000;
+  for (uint32_t seconds : waits) {
+    retry.failed(now);
+    TEST_ASSERT_FALSE(retry.due(now));
+    TEST_ASSERT_EQUAL_UINT32(seconds, retry.secondsLeft(now));
+    TEST_ASSERT_EQUAL_UINT32(1, retry.secondsLeft(now + seconds * 1000 - 1));
+    TEST_ASSERT_FALSE(retry.due(now + seconds * 1000 - 1));
+    TEST_ASSERT_TRUE(retry.due(now + seconds * 1000));
+    TEST_ASSERT_EQUAL_UINT32(0, retry.secondsLeft(now + seconds * 1000));
+    now += seconds * 1000;
+  }
+
+  retry.succeeded();
+  TEST_ASSERT_TRUE(retry.due(now));
+  retry.failed(now);
+  TEST_ASSERT_EQUAL_UINT32(30, retry.secondsLeft(now));
+
+  // Across the millis() wrap after 49.7 days
+  HaRetry wrap;
+  const uint32_t start = 0xFFFFF000UL;
+  wrap.failed(start);
+  TEST_ASSERT_FALSE(wrap.due(0x00001000UL));
+  TEST_ASSERT_TRUE(wrap.due(start + 30000U));  // 0x000065B0 after the wrap
+}
+
+int main() {
+  UNITY_BEGIN();
+  RUN_TEST(test_discovery_topics);
+  RUN_TEST(test_first_message_has_the_whole_device);
+  RUN_TEST(test_other_messages_name_the_device_by_its_id);
+  RUN_TEST(test_every_message_fits_the_buffer_with_the_longest_values);
+  RUN_TEST(test_state_status_and_command_topics);
+  RUN_TEST(test_names);
+  RUN_TEST(test_text_command);
+  RUN_TEST(test_brightness_commands);
+  RUN_TEST(test_mode_chime_stop_and_birth_commands);
+  RUN_TEST(test_commands_for_others_are_ignored);
+  RUN_TEST(test_retry_waits_grow_to_5_minutes);
+  return UNITY_END();
+}

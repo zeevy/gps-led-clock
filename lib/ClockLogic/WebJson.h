@@ -109,6 +109,21 @@ void writeRemindersJson(JsonOut& out, const Reminder* reminders, uint8_t count);
 /** @brief GET /api/settings. The Wi-Fi password and the PIN are never in it. */
 void writeSettingsJson(JsonOut& out, const Settings& settings, bool is24Hour);
 
+/** @brief Where the clock is with the MQTT broker */
+enum HaStateView : uint8_t { HA_STATE_OFF, HA_STATE_NO_WIFI, HA_STATE_CONNECTING, HA_STATE_ONLINE, HA_STATE_WAITING };
+
+/** @brief Everything GET /api/ha shows. Never the password: only whether there is one. */
+struct HaView {
+  const Settings* settings;
+  uint8_t state;          // HaStateView
+  uint16_t retrySeconds;  // HA_STATE_WAITING: the next try comes in this many seconds
+  const char* error;      // why the last try failed, "" for none
+  const char* id;         // "1a2b"
+};
+
+/** @brief {"on":true,"host":"192.168.1.20","port":1883,"user":"clock","password":true,"state":"online",...} */
+void writeHaJson(JsonOut& out, const HaView& view);
+
 /** @brief One network the scan found */
 struct WifiNetView {
   const char* ssid;

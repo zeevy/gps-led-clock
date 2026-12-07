@@ -201,5 +201,36 @@ int main(int argc, char** argv) {
   JsonOut d1Out(buffer, sizeof(buffer));
   writePinsJson(d1Out, d1Pins);
   ok &= write(dir, "pins-d1_mini.json", d1Out);
+
+  // Home Assistant: never set up, online, and waiting after a failure
+  Settings ha;
+  settingsDefaults(&ha);
+  HaView haView = { &ha, HA_STATE_OFF, 0, "", "1a2b" };
+  JsonOut haOut(buffer, sizeof(buffer));
+  writeHaJson(haOut, haView);
+  ok &= write(dir, "ha.json", haOut);
+
+  ha.haOn = 1;
+  strcpy(ha.haHost, "192.168.1.20");
+  strcpy(ha.haUser, "clock");
+  strcpy(ha.haPassword, "never-sent");
+  haView.state = HA_STATE_ONLINE;
+  JsonOut haOnlineOut(buffer, sizeof(buffer));
+  writeHaJson(haOnlineOut, haView);
+  ok &= write(dir, "ha-online.json", haOnlineOut);
+
+  haView.state = HA_STATE_WAITING;
+  haView.retrySeconds = 45;
+  haView.error = "The broker did not answer.";
+  JsonOut haWaitingOut(buffer, sizeof(buffer));
+  writeHaJson(haWaitingOut, haView);
+  ok &= write(dir, "ha-waiting.json", haWaitingOut);
+
+  // The settings while Home Assistant is on: power saving cannot be turned on
+  settings.haOn = 1;
+  strcpy(settings.haHost, "192.168.1.20");
+  JsonOut settingsHaOut(buffer, sizeof(buffer));
+  writeSettingsJson(settingsHaOut, settings, true);
+  ok &= write(dir, "settings-ha.json", settingsHaOut);
   return ok ? 0 : 1;
 }

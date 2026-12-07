@@ -62,6 +62,9 @@ bool netHotspotOpen();
 /** @brief Joined the home network */
 bool netOnline();
 
+/** @brief "gps-clock-1a2b": the name on the network, made in netBegin() */
+const char* netHostName();
+
 /**
  * @brief Keeps the radio awake while a firmware file comes, on the ESP32 boards. With
  * the modem sleep the ESP32 has by default, an upload took over 2 minutes at -79 dBm,

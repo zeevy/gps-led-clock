@@ -127,3 +127,12 @@ test('a clock with no network saved and its Wi-Fi joining', async ({ page }) => 
   await expect(page.getByLabel('Network name')).toHaveValue('');
   await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute('placeholder', 'Leave empty for an open network');
 });
+
+test('on a phone a long saved name with no spaces wraps inside the card', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const name = 'NETGEAR_LivingRoom_Extender_5G';
+  await open(page, (w) => Object.assign(w, { ssid: name }));
+  const title = card(page, 'Wi-Fi').getByText(name, { exact: true });
+  await expect(title).toBeVisible();
+  expect(await title.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+});

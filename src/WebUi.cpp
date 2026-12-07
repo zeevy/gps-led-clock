@@ -18,6 +18,7 @@
 #include <WebSocketText.h>
 
 #include "Firmware.h"
+#include "HaClient.h"
 #include "WifiNet.h"
 #include "web_page.h"
 #include "core/web_limits.h"
@@ -477,6 +478,31 @@ static void handleSettingsChange() {
   sendText(200, "Saved.");
 }
 
+static void handleHa() {
+  if (!onHomeNetwork()) return;
+  HaView view;
+  haFillView(&view);
+  JsonOut out(reply, sizeof(reply));
+  writeHaJson(out, view);
+  sendJson(out);
+}
+
+static void handleHaChange() {
+  if (!onHomeNetwork() || !requirePin()) return;
+  FormField fields[FORM_FIELDS_MAX];
+  int count = readFormOr413(fields);
+  if (count < 0) return;
+  uint16_t changed = 0;
+  const char* error = nullptr;
+  if (!applyHaForm(fields, (uint8_t)count, settings, &changed, &error)) {
+    sendText(400, error);
+    return;
+  }
+  clockSettingsChanged(changed & CHANGED_POWER, clockIs24Hour());  // saves, and turns power saving off
+  haSettingsSaved(changed & CHANGED_HA);  // a save also tries again at once
+  sendText(200, "Saved.");
+}
+
 static void handleAlarms() {
   if (!onHomeNetwork()) return;
   JsonOut out(reply, sizeof(reply));
@@ -894,6 +920,8 @@ void webBegin(PageServer& pageServer, Settings* savedSettings) {
   server->on("/api/session", HTTP_GET, handleSession);
   server->on("/api/auth", HTTP_POST, handleAuth);
   server->on("/api/pin", HTTP_POST, handlePin);
+  server->on("/api/ha", HTTP_GET, handleHa);
+  server->on("/api/ha", HTTP_POST, handleHaChange);
   server->on("/api/alarms", HTTP_GET, handleAlarms);
   server->on("/api/alarms", HTTP_POST, handleAlarmsChange);
   server->on("/api/reminders", HTTP_GET, handleReminders);

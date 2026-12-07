@@ -173,7 +173,7 @@ static void test_settings_json_never_has_the_password_or_pin() {
   TEST_ASSERT_EQUAL_STRING(
     "{\"zone\":\"Asia/Kolkata\",\"rule\":\"IST-5:30\",\"h24\":true,\"dayBri\":10,\"nightBri\":5,"
     "\"briMode\":\"sun\",\"nightFrom\":21,\"nightTo\":7,\"chime\":false,\"infoEvery\":150,"
-    "\"welcome\":\"Arduino 32x8 GPS Clock\",\"saving\":false,\"lat\":17.385,\"lon\":78.4867}",
+    "\"welcome\":\"Arduino 32x8 GPS Clock\",\"saving\":false,\"ha\":false,\"lat\":17.385,\"lon\":78.4867}",
     buffer);
   TEST_ASSERT_NULL(strstr(buffer, "secret123"));
   TEST_ASSERT_NULL(strstr(buffer, "482913"));
@@ -1046,6 +1046,131 @@ static void test_message_form() {
   }
 }
 
+static void test_ha_json_never_has_the_password() {
+  Settings s = configDefaults();
+  s.haOn = 1;
+  strcpy(s.haHost, "192.168.1.20");
+  strcpy(s.haUser, "clock");
+  strcpy(s.haPassword, "mqtt-secret");
+  HaView view = { &s, HA_STATE_ONLINE, 45, "", "1a2b" };
+  char buffer[300];
+  JsonOut out(buffer, sizeof(buffer));
+  writeHaJson(out, view);
+  TEST_ASSERT_EQUAL_STRING(
+    "{\"on\":true,\"host\":\"192.168.1.20\",\"port\":1883,\"user\":\"clock\",\"password\":true,"
+    "\"state\":\"online\",\"retry\":0,\"error\":\"\",\"device\":\"gps_clock_1a2b\"}",
+    buffer);
+  TEST_ASSERT_NULL(strstr(buffer, "mqtt-secret"));
+
+  // Waiting after a failure: the seconds to the next try, and why it failed
+  s.haPassword[0] = '\0';
+  view.state = HA_STATE_WAITING;
+  view.error = "The broker did not answer.";
+  JsonOut again(buffer, sizeof(buffer));
+  writeHaJson(again, view);
+  TEST_ASSERT_NOT_NULL(strstr(buffer, "\"password\":false,\"state\":\"waiting\",\"retry\":45,\"error\":\"The broker did not answer.\""));
+
+  // The longest values fit the reply buffer the board uses
+  memset(s.haHost, 'h', HA_HOST_SIZE - 1);
+  memset(s.haUser, '"', HA_LOGIN_SIZE - 1);  // each one escaped: 2 bytes
+  s.haPort = 65535;
+  view.error = "The broker refused the connection (code 5).";
+  char reply[512];
+  JsonOut longest(reply, sizeof(reply));
+  writeHaJson(longest, view);
+  TEST_ASSERT_TRUE(longest.ok());
+}
+
+static void test_ha_form_saves_only_what_was_sent() {
+  Settings s = configDefaults();
+  strcpy(s.haPassword, "old");
+  s.powerSaving = 1;
+  FormField fields[] = { { "on", "1" }, { "host", "homeassistant.lan" }, { "port", "8883" }, { "user", "clock" } };
+  uint16_t changed = 0;
+  const char* error = nullptr;
+  TEST_ASSERT_TRUE(applyHaForm(fields, 4, &s, &changed, &error));
+  TEST_ASSERT_EQUAL_HEX16(CHANGED_HA | CHANGED_POWER, changed);
+  TEST_ASSERT_EQUAL_UINT8(1, s.haOn);
+  TEST_ASSERT_EQUAL_STRING("homeassistant.lan", s.haHost);
+  TEST_ASSERT_EQUAL_UINT16(8883, s.haPort);
+  TEST_ASSERT_EQUAL_STRING("clock", s.haUser);
+  TEST_ASSERT_EQUAL_STRING("old", s.haPassword);  // not sent: kept
+  TEST_ASSERT_EQUAL_UINT8(0, s.powerSaving);      // Home Assistant on turns power saving off
+
+  // The same values again change nothing
+  TEST_ASSERT_TRUE(applyHaForm(fields, 4, &s, &changed, &error));
+  TEST_ASSERT_EQUAL_HEX16(0, changed);
+
+  // An empty password means none
+  FormField none[] = { { "password", "" } };
+  TEST_ASSERT_TRUE(applyHaForm(none, 1, &s, &changed, &error));
+  TEST_ASSERT_EQUAL_HEX16(CHANGED_HA, changed);
+  TEST_ASSERT_EQUAL_STRING("", s.haPassword);
+
+  // Off keeps the broker for next time
+  FormField off[] = { { "on", "0" } };
+  TEST_ASSERT_TRUE(applyHaForm(off, 1, &s, &changed, &error));
+  TEST_ASSERT_EQUAL_UINT8(0, s.haOn);
+  TEST_ASSERT_EQUAL_STRING("homeassistant.lan", s.haHost);
+}
+
+static void test_ha_form_refuses_bad_values() {
+  struct Case {
+    const char* name;
+    const char* value;
+  };
+  char longHost[80];
+  memset(longHost, 'h', sizeof(longHost) - 1);
+  longHost[HA_HOST_SIZE - 1] = '\0';  // 63: the most
+  char tooLong[80];
+  memset(tooLong, 'h', sizeof(tooLong) - 1);
+  tooLong[HA_HOST_SIZE] = '\0';  // 64
+  const Case bad[] = {
+    { "host", "" }, { "host", "my broker" }, { "host", "-broker" }, { "host", ".lan" }, { "host", "broker:1883" },
+    { "host", tooLong }, { "port", "0" }, { "port", "65536" }, { "port", "18 83" }, { "port", "" },
+    { "user", "caf\xC3\xA9" }, { "user", "tab\there" }, { "password", tooLong }, { "on", "yes" },
+  };
+  for (const Case& c : bad) {
+    Settings s = configDefaults();
+    strcpy(s.haHost, "broker.lan");
+    Settings before = s;
+    FormField field[] = { { c.name, c.value } };
+    uint16_t changed = 0xFFFF;
+    const char* error = nullptr;
+    TEST_ASSERT_FALSE_MESSAGE(applyHaForm(field, 1, &s, &changed, &error), c.value);
+    TEST_ASSERT_NOT_NULL(error);
+    TEST_ASSERT_EQUAL_MEMORY(&before, &s, sizeof(Settings));
+  }
+
+  Settings s = configDefaults();
+  FormField onWithoutBroker[] = { { "on", "1" } };
+  uint16_t changed = 0;
+  const char* error = nullptr;
+  TEST_ASSERT_FALSE(applyHaForm(onWithoutBroker, 1, &s, &changed, &error));
+  TEST_ASSERT_EQUAL_STRING("Set the broker first.", error);
+
+  FormField good[] = { { "host", longHost }, { "user", "a b!~" }, { "password", "p@ss w0rd" } };
+  TEST_ASSERT_TRUE(applyHaForm(good, 3, &s, &changed, &error));
+  FormField ip[] = { { "host", "192.168.1.20" }, { "on", "1" } };
+  TEST_ASSERT_TRUE(applyHaForm(ip, 2, &s, &changed, &error));
+}
+
+static void test_power_saving_stays_off_with_home_assistant() {
+  Settings s = configDefaults();
+  s.haOn = 1;
+  strcpy(s.haHost, "broker.lan");
+  bool h24 = true;
+  FormField fields[] = { { "saving", "1" } };
+  uint16_t changed = 0;
+  const char* error = nullptr;
+  TEST_ASSERT_FALSE(applySettingsForm(fields, 1, &s, &h24, &changed, &error));
+  TEST_ASSERT_EQUAL_STRING("Power saving stays off while Home Assistant is on.", error);
+  TEST_ASSERT_EQUAL_UINT8(0, s.powerSaving);
+
+  FormField offAgain[] = { { "saving", "0" } };  // off is always fine
+  TEST_ASSERT_TRUE(applySettingsForm(offAgain, 1, &s, &h24, &changed, &error));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_json_out_writes_nested_values_with_commas);
@@ -1091,5 +1216,9 @@ int main() {
   RUN_TEST(test_reminders_form_reads_each_kind);
   RUN_TEST(test_reminders_form_refuses_bad_reminders_and_changes_nothing);
   RUN_TEST(test_message_form);
+  RUN_TEST(test_ha_json_never_has_the_password);
+  RUN_TEST(test_ha_form_saves_only_what_was_sent);
+  RUN_TEST(test_ha_form_refuses_bad_values);
+  RUN_TEST(test_power_saving_stays_off_with_home_assistant);
   return UNITY_END();
 }

@@ -218,8 +218,27 @@ void writeSettingsJson(JsonOut& out, const Settings& settings, bool is24Hour) {
   out.number("infoEvery", settings.infoEverySeconds);
   out.text("welcome", settings.welcomeText);
   out.boolean("saving", settings.powerSaving != 0);
+  out.boolean("ha", settings.haOn != 0);  // power saving stays off while Home Assistant is on
   out.decimal("lat", settings.latitude);
   out.decimal("lon", settings.longitude);
+  out.endObject();
+}
+
+void writeHaJson(JsonOut& out, const HaView& view) {
+  static const char* const STATES[] = { "off", "nowifi", "connecting", "online", "waiting" };  // HaStateView order
+  const Settings& settings = *view.settings;
+  char device[24];
+  snprintf(device, sizeof(device), "gps_clock_%s", view.id);
+  out.beginObject();
+  out.boolean("on", settings.haOn != 0);
+  out.text("host", settings.haHost);
+  out.number("port", settings.haPort);
+  out.text("user", settings.haUser);
+  out.boolean("password", settings.haPassword[0] != '\0');
+  out.text("state", view.state < sizeof(STATES) / sizeof(STATES[0]) ? STATES[view.state] : STATES[0]);
+  out.number("retry", view.state == HA_STATE_WAITING ? view.retrySeconds : 0);
+  out.text("error", view.error ? view.error : "");
+  out.text("device", device);
   out.endObject();
 }
 
