@@ -7,7 +7,11 @@
  * needs only a PlatformIO env; a new core needs a new block here.
  * The matrix CS pin, the GPS pins, the button and the buzzer can be changed
  * per env with a build flag, for example -D PIN_GPS_RX=7. The matrix DIN and
- * CLK pins are the board's hardware SPI pins (MOSI and SCK).
+ * CLK pins are the board's hardware SPI pins (MOSI and SCK). These are the
+ * board's own pins. On the Wi-Fi boards the Hardware screen of the web page
+ * can move them, but for DIN, CLK and the light sensor on the D1 mini
+ * (lib/ClockLogic/PinRules.h lists the pins it offers). The clock uses the new
+ * pins from the next start.
  *
  * The button goes from its pin to GND and uses the internal pull-up. The
  * buzzer is a passive buzzer from 5 V to an NPN transistor, with 1k from the
@@ -49,7 +53,14 @@
 //   buzzerTone(hz)  plays a tone until the next call; 0 is quiet
 //   ldrBegin()      sets up the light sensor pin
 //   ldrRead()       the light sensor reading, 0 to 1023
-// The Wi-Fi boards also define:
+//   buttonPin()     the button pin
+//   matrixCsPin()   the matrix CS pin
+// The Wi-Fi boards also define (board_pins.h):
+//   PIN_CHIP          the chip, for the pins the Hardware screen offers (PinRules.h)
+//   BOARD_PINS        the board's own pins, in PinRole order
+//   pinsNow()         the pins the clock runs with: BOARD_PINS until pinsStart()
+//   pinsStart(saved)  takes the pins saved from the Hardware screen. Call it once,
+//                     before any pin starts.
 //   hardwareRandom()  a random number from the hardware, for the hotspot password,
 //                     the web PIN and the web session. Call it with the radio on,
 //                     which feeds the random number generator.
@@ -153,6 +164,14 @@ inline uint16_t ldrRead() {
   return analogRead(PIN_LDR);
 }
 
+inline uint8_t buttonPin() {
+  return PIN_BUTTON;
+}
+
+inline uint8_t matrixCsPin() {
+  return PIN_MATRIX_CS;
+}
+
 #elif defined(ARDUINO_ARCH_ESP8266)
 
 // Wemos D1 mini (ESP8266). The matrix is on hardware SPI:
@@ -186,8 +205,12 @@ inline uint16_t ldrRead() {
 #define PIN_LDR A0         // the only analog pin. The D1 mini scales 3.3 V on it to 0 to 1023
 #endif
 
+#define PIN_CHIP CHIP_ESP8266
+
+#include "board_pins.h"
+
 inline SoftwareSerial& gpsSerial() {
-  static SoftwareSerial port(PIN_GPS_RX, -1);   // receive only
+  static SoftwareSerial port(pinsNow()[ROLE_GPS], -1);   // receive only
   return port;
 }
 
@@ -197,7 +220,7 @@ inline SoftwareSerial& gpsSerial() {
 // changes hold about 400 ms of GPS data at 9600 baud, longer than the Wi-Fi and web
 // work blocks the loop. Left at 0, its size would be 10 times the 512 characters: 20 KB.
 inline void gpsBegin() {
-  gpsSerial().begin(GPS_BAUD, SWSERIAL_8N1, PIN_GPS_RX, -1, false, 512, 2048);
+  gpsSerial().begin(GPS_BAUD, SWSERIAL_8N1, pinsNow()[ROLE_GPS], -1, false, 512, 2048);
 }
 
 inline void spiBegin() {
@@ -231,25 +254,25 @@ inline uint32_t freeHeap() {
 }
 
 inline void buzzerBegin() {
-  pinMode(PIN_BUZZER, OUTPUT);
-  digitalWrite(PIN_BUZZER, LOW);
+  pinMode(pinsNow()[ROLE_BUZZER], OUTPUT);
+  digitalWrite(pinsNow()[ROLE_BUZZER], LOW);
 }
 
 // The core's waveform generator; noTone() also drives the pin low.
 inline void buzzerTone(uint16_t hz) {
-  if (hz == 0) noTone(PIN_BUZZER);
-  else tone(PIN_BUZZER, hz);
+  if (hz == 0) noTone(pinsNow()[ROLE_BUZZER]);
+  else tone(pinsNow()[ROLE_BUZZER], hz);
 }
 
 inline void ldrBegin() {}
 
 inline uint16_t ldrRead() {
-  return analogRead(PIN_LDR);
+  return analogRead(PIN_LDR);  // A0 is the only analog pin, so it never moves
 }
 
 #elif defined(ARDUINO_ARCH_ESP32)
 
-// ESP32 family (classic, S2, S3, C3, C6). The matrix uses the board's
+// ESP32 family (classic, S2, S3, C3, C6). The board's own matrix pins are its
 // default SPI pins; each env in platformio.ini sets PIN_GPS_RX, PIN_BUTTON,
 // PIN_BUZZER and PIN_LDR, because one core block cannot tell the boards apart.
 
@@ -270,6 +293,22 @@ inline uint16_t ldrRead() {
 #error "Set PIN_BUTTON, PIN_BUZZER and PIN_LDR for this board in platformio.ini, for example -D PIN_BUTTON=27 -D PIN_BUZZER=25 -D PIN_LDR=34"
 #endif
 
+#if CONFIG_IDF_TARGET_ESP32
+#define PIN_CHIP CHIP_ESP32
+#elif CONFIG_IDF_TARGET_ESP32S2
+#define PIN_CHIP CHIP_ESP32S2
+#elif CONFIG_IDF_TARGET_ESP32S3
+#define PIN_CHIP CHIP_ESP32S3
+#elif CONFIG_IDF_TARGET_ESP32C3
+#define PIN_CHIP CHIP_ESP32C3
+#elif CONFIG_IDF_TARGET_ESP32C6
+#define PIN_CHIP CHIP_ESP32C6
+#else
+#error "PinRules.h has no pin list for this chip yet"
+#endif
+
+#include "board_pins.h"
+
 inline HardwareSerial& gpsSerial() {
   return Serial1;
 }
@@ -281,12 +320,14 @@ inline HardwareSerial& gpsSerial() {
 inline void gpsBegin() {
   Serial1.setRxBufferSize(1024);
   Serial1.enableRxInternalPull(true);
-  Serial1.begin(GPS_BAUD, SERIAL_8N1, PIN_GPS_RX, -1);
+  Serial1.begin(GPS_BAUD, SERIAL_8N1, pinsNow()[ROLE_GPS], -1);
 }
 
-// No MISO: the MAX7219 only receives.
+// No MISO: the MAX7219 only receives. Pins other than the board's SPI pins go
+// through the GPIO matrix, which carries far more than the 4 MHz the matrix uses
+// (MAX72XX_SPI_HZ).
 inline void spiBegin() {
-  SPI.begin(SCK, -1, MOSI, -1);
+  SPI.begin(pinsNow()[ROLE_CLK], -1, pinsNow()[ROLE_DIN], -1);
 }
 
 // EEPROM is kept in NVS, buffered in RAM.
@@ -322,22 +363,23 @@ inline uint32_t freeHeap() {
 // LEDC in hardware. On the S2 mini, C3 and C6 the buzzer pin is the board's
 // SPI MISO pin, which is free because spiBegin() passes -1 for MISO.
 inline void buzzerBegin() {
-  ledcAttach(PIN_BUZZER, 2000, 10);
-  ledcWrite(PIN_BUZZER, 0);
+  ledcAttach(pinsNow()[ROLE_BUZZER], 2000, 10);
+  ledcWrite(pinsNow()[ROLE_BUZZER], 0);
 }
 
 // ledcWriteTone() with 0 sets the duty to 0, so the pin stays low.
 inline void buzzerTone(uint16_t hz) {
-  ledcWriteTone(PIN_BUZZER, hz);
+  ledcWriteTone(pinsNow()[ROLE_BUZZER], hz);
 }
 
-// 10 bits like the other boards. PIN_LDR is an ADC1 pin: ADC2 does not work with Wi-Fi on.
+// 10 bits like the other boards. The light sensor is on an ADC1 pin: ADC2 does not
+// work with Wi-Fi on.
 inline void ldrBegin() {
   analogReadResolution(10);
 }
 
 inline uint16_t ldrRead() {
-  return analogRead(PIN_LDR);
+  return analogRead(pinsNow()[ROLE_LDR]);
 }
 
 #else

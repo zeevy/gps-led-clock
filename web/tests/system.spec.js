@@ -24,7 +24,7 @@ test('the firmware version, the board, the up time and the last start', async ({
   await expect(fw).toContainText('SDKv5.5.1');
 });
 
-test('the chip, its memory, its sensors, the GPS and the wiring', async ({ page }) => {
+test('the chip, its memory, its sensors and the GPS', async ({ page }) => {
   await open(page);
   const chip = card(page, 'Chip');
   await expect(chip).toContainText('ModelESP32-S3, revision 0.2');
@@ -51,15 +51,12 @@ test('the chip, its memory, its sensors, the GPS and the wiring', async ({ page 
   await expect(gps).toContainText('Characters read123,456');
   await expect(gps).toContainText('Good sentences1,000');
   await expect(gps).toContainText('Bad checksums2');
-  const wiring = card(page, 'Wiring');
-  await expect(wiring).toContainText('Matrix DINGPIO 11');
-  await expect(wiring).toContainText('Matrix CSGPIO 10');
-  await expect(wiring).toContainText('Matrix modules4');
-  await expect(wiring).toContainText('GPS TX wireGPIO 6');
-  await expect(wiring).toContainText('Light sensorGPIO 1');
+  // The pins are on the Hardware screen now
+  await card(page, 'Wiring').getByRole('button', { name: 'Open Hardware' }).click();
+  await expect(page).toHaveURL(/#hardware$/);
 });
 
-test('a D1 mini: pin names, no temperature sensor, no PSRAM and no heap size', async ({ page }) => {
+test('a D1 mini: no temperature sensor, no PSRAM and no heap size', async ({ page }) => {
   await open(page, {
     change: (s) => Object.assign(s, { board: 'd1_mini', up: 3725 }),
     facts: (h) =>
@@ -75,7 +72,6 @@ test('a D1 mini: pin names, no temperature sensor, no PSRAM and no heap size', a
         heap: 21000,
         heapMin: null,
         light: 300,
-        pins: { din: 13, clk: 14, cs: 15, gpsRx: 4, button: 0, buzzer: 5, ldr: 17 },
       }),
   });
   const fw = card(page, 'Firmware');
@@ -90,17 +86,12 @@ test('a D1 mini: pin names, no temperature sensor, no PSRAM and no heap size', a
   await expect(memory).toContainText('Free heap21 KB');
   await expect(memory).not.toContainText('Lowest free heap');
   await expect(card(page, 'Sensors')).toContainText('Chip temperatureNo sensor on this chip');
-  const wiring = card(page, 'Wiring');
-  await expect(wiring).toContainText('Matrix DINGPIO 13 (D7)');
-  await expect(wiring).toContainText('ButtonGPIO 0 (D3)');
-  await expect(wiring).toContainText('Light sensorGPIO 17 (A0)');
 });
 
 test('no light sensor, and the temperature to 1 decimal', async ({ page }) => {
-  await open(page, { facts: (h) => Object.assign(h, { light: null, temp: 82.25, pins: { ...h.pins, ldr: -1 } }) });
+  await open(page, { facts: (h) => Object.assign(h, { light: null, temp: 82.25 }) });
   await expect(card(page, 'Sensors')).toContainText('Light sensorNot fitted');
   await expect(card(page, 'Sensors')).toContainText('Chip temperature82.3 °C');
-  await expect(card(page, 'Wiring')).toContainText('Light sensorNot used');
 });
 
 test('the facts are read again every 5 s, and a failed read says so with a retry', async ({ page }) => {

@@ -42,6 +42,11 @@ public:
   Max72xxPanel(byte csPin, byte hDisplays=1, byte vDisplays=1);
 
   /*
+   * Use another CS pin, for a pin set at run time. Call it before begin().
+   */
+  void setCsPin(byte csPin) { SPI_CS = csPin; }
+
+  /*
    * Set up the CS pin and the displays, and switch them on with a
    * blank screen. Start the SPI bus (SPI.begin()) before calling this.
    */

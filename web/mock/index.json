@@ -26,5 +26,9 @@
   "/api/system": {
     "file": "system.json",
     "type": "application/json"
+  },
+  "/api/pins": {
+    "file": "pins.json",
+    "type": "application/json"
   }
 }

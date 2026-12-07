@@ -1,12 +1,12 @@
 // System: the firmware and its update, the chip, its memory and sensors,
-// the GPS, the wiring, signing in, a new PIN, and a restart. The hardware
+// the GPS, signing in, a new PIN, and a restart. The hardware
 // facts are read when the screen opens and again every 5 s while it shows.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { checkSignIn, pinAsked, signedIn, state, upload } from '../data/clock.js';
 import { act, say } from '../data/act.js';
 import { checkFirmware } from '../data/firmware.js';
 import { system } from '../data/reads.js';
-import { BOARDS, count, duration, kb, pinText, size } from '../data/format.js';
+import { BOARDS, count, duration, kb, size } from '../data/format.js';
 import { Ask, Banner, Bar, Button, Card, Chip, FactRows, INPUT, Loading, Modal, SettingRow, StatusHead, Unread } from '../ui/kit.jsx';
 
 const EVERY_MS = 5000;
@@ -157,18 +157,10 @@ export function System() {
             />
           </Card>
           <Card title="Wiring" icon="cable">
-            <FactRows
-              rows={[
-                ['Matrix DIN', pinText(h.pins.din, s.board)],
-                ['Matrix CLK', pinText(h.pins.clk, s.board)],
-                ['Matrix CS', pinText(h.pins.cs, s.board)],
-                ['Matrix modules', String(h.modules)],
-                ['GPS TX wire', pinText(h.pins.gpsRx, s.board)],
-                ['Button', pinText(h.pins.button, s.board)],
-                ['Buzzer', pinText(h.pins.buzzer, s.board)],
-                ['Light sensor', pinText(h.pins.ldr, s.board)],
-              ]}
-            />
+            <p class="text-sm">The pins the clock uses, and a way to move them, are on the Hardware screen.</p>
+            <Button kind="secondary" icon="cable" class="mt-4 w-full" onClick={() => (location.hash = 'hardware')}>
+              Open Hardware
+            </Button>
           </Card>
         </>
       ) : (

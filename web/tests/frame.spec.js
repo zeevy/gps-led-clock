@@ -6,7 +6,7 @@ import { clockState, phone, stopClock } from './clock.js';
 // The tabs at the foot of a phone, then the screens under More there. A
 // laptop's menu shows them all in this order.
 const TABS = ['Home', 'Alarms', 'Reminders', 'Message'];
-const REST = ['Settings', 'Wi-Fi', 'System'];
+const REST = ['Settings', 'Wi-Fi', 'Hardware', 'System'];
 
 test('a phone has four tabs at the foot and More for the rest; a laptop a menu across the top with all', async ({ page }, testInfo) => {
   await page.goto('/');
@@ -27,6 +27,15 @@ test('a phone has four tabs at the foot and More for the rest; a laptop a menu a
     expect(nav.y).toBeLessThan(100);
     await expect(page.getByRole('banner')).toContainText('GPS clock');
   }
+});
+
+test('at 768 px, the narrowest width with the top menu, every screen fits in it without scrolling', async ({ page }, testInfo) => {
+  test.skip(phone(testInfo), 'laptop only');
+  await page.setViewportSize({ width: 768, height: 600 });
+  await page.goto('/');
+  const row = page.locator('nav:visible > div');
+  await expect(row.getByRole('link')).toHaveText([...TABS, ...REST]);
+  expect(await row.evaluate((r) => r.scrollWidth <= r.clientWidth)).toBe(true);
 });
 
 test('moves between screens without reloading the page, the open one marked', async ({ page }, testInfo) => {

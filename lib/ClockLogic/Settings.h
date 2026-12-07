@@ -20,6 +20,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "PinRules.h"
 #include "Reminders.h"
 
 const uint16_t SETTINGS_MAGIC = 0x4743;  // "GC", GPS clock
@@ -71,13 +72,18 @@ struct Settings {
   Reminder reminders[SETTINGS_MAX_REMINDERS];
   uint8_t spare4[2];                             // keeps the size a multiple of 4
 
+  // Version 4: the pins set on the Hardware screen, in PinRole order (PinRules.h).
+  // PIN_DEFAULT: the board's own pin.
+  int8_t pins[PIN_ROLES];
+  uint8_t spare5[1];  // keeps the size a multiple of 4
+
   // New fields go here, at the end
 };
 
 // Only the Wi-Fi boards save settings. AVR packs a Reminder in 41 bytes, so the Nano skips the check.
 #if !defined(__AVR__)
 static_assert(sizeof(AlarmSetting) == 3 && sizeof(Reminder) == 42, "Settings: the alarm and reminder layout is saved");
-static_assert(sizeof(Settings) == 636, "Settings: version 3 is 636 bytes; add new fields at the end only");
+static_assert(sizeof(Settings) == 644, "Settings: version 4 is 644 bytes; add new fields at the end only");
 #endif
 
 /**

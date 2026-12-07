@@ -347,23 +347,34 @@ void writeSystemJson(JsonOut& out, const SystemView& view) {
   out.text("mac", mac);
   out.text("reset", resetName(view.reset));
 
-  out.beginObject("pins");
-  out.number("din", view.pins.din);
-  out.number("clk", view.pins.clk);
-  out.number("cs", view.pins.cs);
-  out.number("gpsRx", view.pins.gpsRx);
-  out.number("button", view.pins.button);
-  out.number("buzzer", view.pins.buzzer);
-  out.number("ldr", view.pins.ldr);
-  out.endObject();
-
-  out.number("modules", view.modules);
   out.unsignedNumber("gpsBaud", view.gpsBaud);
   out.unsignedNumber("gpsChars", view.gpsChars);
   out.unsignedNumber("gpsGood", view.gpsGood);
   out.unsignedNumber("gpsBad", view.gpsBad);
   numberOrNull(out, "light", view.light);
   out.number("lightMax", view.lightMax);
+  out.endObject();
+}
+
+void writePinsJson(JsonOut& out, const PinsView& view) {
+  out.beginObject();
+  out.boolean("trial", view.trial);
+  out.number("modules", view.modules);
+  out.beginArray("pins");
+  for (uint8_t role = 0; role < PIN_ROLES; role++) {
+    out.beginObject();
+    out.text("key", pinRoleKey((PinRole)role));
+    out.text("name", pinRoleName((PinRole)role));
+    out.number("pin", view.inUse[role]);
+    out.number("board", view.board[role]);
+    int8_t options[PIN_OPTIONS_MAX];
+    size_t count = pinOptions(view.chip, (PinRole)role, view.board, options, PIN_OPTIONS_MAX);
+    out.beginArray("options");
+    for (size_t i = 0; i < count; i++) out.number(nullptr, options[i]);
+    out.endArray();
+    out.endObject();
+  }
+  out.endArray();
   out.endObject();
 }
 

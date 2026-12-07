@@ -15,6 +15,7 @@ const SCREENS = [
   ['message', '/#message', (page) => card(page, 'Showing now'), (s) => (s.msg = { text: 'TEA IS READY', left: 240 })],
   ['settings', '/#settings', (page) => page.getByRole('navigation', { name: 'Groups' })],
   ['wifi', '/#wifi', (page) => card(page, 'Join a network')],
+  ['hardware', '/#hardware', (page) => page.getByRole('combobox', { name: 'Matrix CS' })],
   ['system', '/#system', (page) => card(page, 'Firmware')],
 ];
 

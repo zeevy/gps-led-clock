@@ -407,12 +407,19 @@ static void handleSystem() {
   fillChip(&view);
   fwFillSystem(&view);
   view.freeHeap = freeHeap();
-  view.pins = { (int8_t)MOSI, (int8_t)SCK, (int8_t)PIN_MATRIX_CS, (int8_t)PIN_GPS_RX, (int8_t)PIN_BUTTON,
-                (int8_t)PIN_BUZZER, (int8_t)PIN_LDR };
   view.gpsBaud = GPS_BAUD;
   clockSystemView(&view);
   JsonOut out(reply, sizeof(reply));
   writeSystemJson(out, view);
+  sendJson(out);
+}
+
+static void handlePins() {
+  if (!onHomeNetwork()) return;
+  PinsView view = { PIN_CHIP, pinsNow(), BOARD_PINS, fwOnTrial(), 0 };
+  clockPinsView(&view);
+  JsonOut out(reply, sizeof(reply));
+  writePinsJson(out, view);
   sendJson(out);
 }
 
@@ -585,6 +592,30 @@ static void handleReboot() {
     return;
   }
   sendText(200, "Restarting.");
+  restartDue = true;
+  restartAtMs = millis();
+}
+
+/** New pins are read only at the start, so a saved set restarts the clock. */
+static void handlePinsChange() {
+  if (!onHomeNetwork() || !requirePin()) return;
+  if (fwOnTrial()) {
+    sendText(409, "The new firmware is on trial, and the restart for new pins brings the old one back. "
+                  "Wait until it is kept, 10 seconds after it joins the Wi-Fi.");
+    return;
+  }
+  FormField fields[FORM_FIELDS_MAX];
+  int count = readFormOr413(fields);
+  if (count < 0) return;
+  int8_t saved[PIN_ROLES];
+  char error[80];
+  if (!applyPinsForm(fields, (uint8_t)count, PIN_CHIP, pinsNow(), BOARD_PINS, saved, error, sizeof(error))) {
+    sendText(400, error);
+    return;
+  }
+  memcpy(settings->pins, saved, sizeof(saved));
+  clockSettingsChanged(0, clockIs24Hour());  // webLoop() saves it before the restart
+  sendText(200, "Saved. The clock restarts with the new pins.");
   restartDue = true;
   restartAtMs = millis();
 }
@@ -872,6 +903,8 @@ void webBegin(PageServer& pageServer, Settings* savedSettings) {
   server->on("/api/time", HTTP_POST, handleTime);
   server->on("/api/reboot", HTTP_POST, handleReboot);
   server->on("/api/system", HTTP_GET, handleSystem);
+  server->on("/api/pins", HTTP_GET, handlePins);
+  server->on("/api/pins", HTTP_POST, handlePinsChange);
   server->on("/api/firmware", HTTP_POST, handleFirmwareDone, handleFirmwarePiece);
 #if defined(ARDUINO_ARCH_ESP32)
   server->on("/api/live", HTTP_GET, handleLive);

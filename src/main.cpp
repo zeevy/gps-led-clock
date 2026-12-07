@@ -155,7 +155,7 @@ TinyGPSPlus gps;  // Parses the NMEA sentences from the GPS
 TinyGPSCustom satsInViewGps(gps, "GPGSV", 3);
 TinyGPSCustom satsInViewBeidou(gps, "BDGSV", 3);
 
-Max72xxPanel ledMatrix(PIN_MATRIX_CS, MATRIX_MODULES, 1);
+Max72xxPanel ledMatrix(PIN_MATRIX_CS, MATRIX_MODULES, 1);  // setup() sets the CS pin in use
 
 OwnClock ownClock;         // The GPS time plus the time since then
 bool timeValid = false;    // The clock has the time: from the GPS in the last hour, or a test time
@@ -365,7 +365,7 @@ int countSatsInView() {
 /**
  * Prints one GPS status line, for example "GPS chars=12127 ok=444 bad=0 sats=0".
  *
- * chars stays at 0: nothing arrives. Check the wire from GPS TX to PIN_GPS_RX, and the GPS power.
+ * chars stays at 0: nothing arrives. Check the wire from GPS TX to the GPS pin, and the GPS power.
  * bad keeps going up: the GPS sends at another baud rate than GPS_BAUD.
  * sats is the satellites used for a position fix. Indoors it is often 0, and that is fine.
  * In BRIGHTNESS_LDR mode the line ends with the light sensor reading, for LDR_DARK and LDR_BRIGHT.
@@ -1082,7 +1082,7 @@ void serviceEvents() {
   readSerialCommand();
   #endif
 
-  ButtonEvent press = button.update(digitalRead(PIN_BUTTON) == LOW, now);
+  ButtonEvent press = button.update(digitalRead(buttonPin()) == LOW, now);
 
   static uint32_t lastCheckMs = 0;
   uint8_t happened = 0;
@@ -1393,12 +1393,16 @@ void clockStateView(StateView* view) {
 
 /** The clock part of GET /api/system. */
 void clockSystemView(SystemView* view) {
-  view->modules = MATRIX_MODULES;
   view->gpsChars = gps.charsProcessed();
   view->gpsGood = gps.passedChecksum();
   view->gpsBad = gps.failedChecksum();
   view->light = ldrRead();  // read now, in any brightness mode: one read per request
   view->lightMax = 1023;  // ldrRead() reads 10 bits on every board (board.h)
+}
+
+/** The clock part of GET /api/pins. */
+void clockPinsView(PinsView* view) {
+  view->modules = MATRIX_MODULES;
 }
 
 static bool firmwareBar = false;  // the matrix shows the firmware upload
@@ -1439,13 +1443,16 @@ void setup() {
   #if ENABLE_SERIAL_DEBUG
   Serial.begin(115200);
   #endif
-  gpsBegin();
   storageBegin();
-  pinMode(PIN_BUTTON, INPUT_PULLUP);
+  #if HAS_WIFI
+  loadSettings();
+  pinsStart(settings.pins);  // the pins from the Hardware screen, before any pin starts
+  #endif
+  gpsBegin();
+  pinMode(buttonPin(), INPUT_PULLUP);
   buzzerBegin();
   ldrBegin();
   #if HAS_WIFI
-  loadSettings();
   if (settings.powerSaving) cpuSpeed(true);
   events.setChime(settings.hourlyChime, nightStartHour(), nightEndHour());
   lightSensor.setRange(nightBrightness(), dayBrightness());
@@ -1459,6 +1466,7 @@ void setup() {
   #endif
 
   spiBegin();
+  ledMatrix.setCsPin(matrixCsPin());
   ledMatrix.begin();
   ledMatrix.setIntensity(LED_BRIGHTNESS_LOW);
   ledMatrix.setTextWrap(false);  // letters slide in at the right edge instead of jumping to a new line

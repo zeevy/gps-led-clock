@@ -151,17 +151,6 @@ enum ResetView : uint8_t {
 
 const uint16_t NO_REVISION = 0xFFFF;  // SystemView::revision when the chip does not tell
 
-/** @brief The pins the build uses, as GPIO numbers. -1 for a pin it does not use. */
-struct PinsView {
-  int8_t din;     // the matrix data pin, SPI MOSI
-  int8_t clk;     // the matrix clock pin, SPI SCK
-  int8_t cs;      // the matrix CS pin
-  int8_t gpsRx;   // the GPS module's TX goes here
-  int8_t button;
-  int8_t buzzer;
-  int8_t ldr;
-};
-
 /** @brief Everything GET /api/system shows. A size the board cannot tell is -1, written as null. */
 struct SystemView {
   const char* chip;       // "ESP32-S3", "ESP8266EX"
@@ -187,8 +176,6 @@ struct SystemView {
   const char* core;       // the Arduino core version
   uint8_t mac[6];         // the Wi-Fi station MAC
   uint8_t reset;          // ResetView
-  PinsView pins;
-  uint8_t modules;        // 8x8 matrix modules
   uint32_t gpsBaud;
   uint32_t gpsChars;      // characters the GPS sent
   uint32_t gpsGood;       // sentences with a good checksum
@@ -197,8 +184,20 @@ struct SystemView {
   uint16_t lightMax;      // the top of its range
 };
 
-/** @brief GET /api/system: the chip, the memory, the pins and the GPS counts */
+/** @brief GET /api/system: the chip, the memory and the GPS counts */
 void writeSystemJson(JsonOut& out, const SystemView& view);
+
+/** @brief Everything GET /api/pins shows */
+struct PinsView {
+  PinChip chip;
+  const int8_t* inUse;  // the pins the clock runs with now, in PinRole order
+  const int8_t* board;  // the board's own pins, in PinRole order
+  bool trial;           // a firmware from the web page is on trial: the pins cannot change now
+  uint8_t modules;      // 8x8 matrix modules
+};
+
+/** @brief GET /api/pins: each pin in use, the board's own pin and the pins it may move to */
+void writePinsJson(JsonOut& out, const PinsView& view);
 
 /** @brief The networks of a scan, read through the caller's functions */
 struct NetworkList {

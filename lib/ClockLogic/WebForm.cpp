@@ -8,6 +8,7 @@
 #include "WebForm.h"
 
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -451,6 +452,40 @@ bool messageForm(const char* text, const char* minutes, char* out, uint8_t* minu
   }
   memcpy(out, clean, REMINDER_TEXT_SIZE);
   *minutesOut = (uint8_t)number;
+  return true;
+}
+
+// ----------------------------------------------------------------------------
+// Pins
+// ----------------------------------------------------------------------------
+
+bool applyPinsForm(const FormField* fields, uint8_t count, PinChip chip, const int8_t* inUse, const int8_t* board,
+                   int8_t* saved, char* error, size_t errorSize) {
+  int8_t chosen[PIN_ROLES];
+  for (uint8_t role = 0; role < PIN_ROLES; role++) {
+    chosen[role] = inUse[role];
+    const char* text = formValue(fields, count, pinRoleKey((PinRole)role));
+    if (!text) continue;
+    uint32_t pin;
+    if (!readNumber(text, 63, &pin)) {
+      snprintf(error, errorSize, "The %s pin is a GPIO number.", pinRoleName((PinRole)role));
+      return false;
+    }
+    chosen[role] = (int8_t)pin;
+  }
+  PinRole role, other;
+  switch (pinsCheck(chip, chosen, board, &role, &other)) {
+    case PINS_NOT_ALLOWED:
+      snprintf(error, errorSize, "GPIO %d cannot be the %s pin on this board.", chosen[role], pinRoleName(role));
+      return false;
+    case PINS_TWICE:
+      snprintf(error, errorSize, "The %s and the %s are both on GPIO %d.", pinRoleName(role), pinRoleName(other),
+               chosen[role]);
+      return false;
+    case PINS_OK:
+      break;
+  }
+  pinsToSave(chosen, board, saved);
   return true;
 }
 
