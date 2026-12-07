@@ -289,6 +289,171 @@ bool wifiFormLogin(const char* ssid, const char* password, const Settings& saved
   return true;
 }
 
+// ----------------------------------------------------------------------------
+// Alarms, reminders and the message
+// ----------------------------------------------------------------------------
+
+/**
+ * Splits "a,b,c" at the commas, into at most max parts. The last part keeps any
+ * commas after it. Returns how many parts there are.
+ */
+static uint8_t splitAtCommas(char* text, char** parts, uint8_t max) {
+  uint8_t found = 0;
+  parts[found++] = text;
+  for (char* p = text; *p && found < max; p++) {
+    if (*p == ',') {
+      *p = '\0';
+      parts[found++] = p + 1;
+    }
+  }
+  return found;
+}
+
+/** The list size from the field n, at most max. */
+static bool readListSize(const FormField* fields, uint8_t count, uint8_t max, uint8_t* size, const char** error,
+                         const char* tooMany) {
+  uint32_t number = 0;
+  if (!readNumber(formValue(fields, count, "n"), 255, &number)) {
+    *error = "Send the list size as n.";
+    return false;
+  }
+  if (number > max) {
+    *error = tooMany;
+    return false;
+  }
+  *size = (uint8_t)number;
+  return true;
+}
+
+bool applyAlarmsForm(const FormField* fields, uint8_t count, AlarmSetting* alarms, uint8_t* alarmCount,
+                     const char** error) {
+  uint8_t size = 0;
+  if (!readListSize(fields, count, SETTINGS_MAX_ALARMS, &size, error, "Up to 8 alarms.")) return false;
+  AlarmSetting next[SETTINGS_MAX_ALARMS];
+  for (uint8_t i = 0; i < size; i++) {
+    char name[4] = { 'a', (char)('0' + i), '\0', '\0' };
+    const char* value = formValue(fields, count, name);
+    char copy[24];
+    char* parts[4];
+    uint32_t hour, minute, days, on;
+    if (!value || strlen(value) >= sizeof(copy)) {
+      *error = "Send each alarm as hour,minute,days,on.";
+      return false;
+    }
+    strcpy(copy, value);
+    if (splitAtCommas(copy, parts, 4) != 4 || !readNumber(parts[0], 255, &hour) ||
+        !readNumber(parts[1], 255, &minute) || !readNumber(parts[2], 255, &days) || !readNumber(parts[3], 1, &on)) {
+      *error = "Send each alarm as hour,minute,days,on.";
+      return false;
+    }
+    if (hour > 23 || minute > 59) {
+      *error = "An alarm time is 00:00 to 23:59.";
+      return false;
+    }
+    if (days < 1 || days > EVERY_DAY) {
+      *error = "Pick at least one day for each alarm.";
+      return false;
+    }
+    next[i].hour = (uint8_t)hour;
+    next[i].minute = (uint8_t)minute;
+    next[i].days = (uint8_t)(days | (on ? 0 : ALARM_OFF));
+  }
+  memcpy(alarms, next, sizeof(AlarmSetting) * size);
+  *alarmCount = size;
+  return true;
+}
+
+bool applyRemindersForm(const FormField* fields, uint8_t count, Reminder* reminders, uint8_t* reminderCount,
+                        const char** error) {
+  uint8_t size = 0;
+  if (!readListSize(fields, count, SETTINGS_MAX_REMINDERS, &size, error, "Up to 8 reminders.")) return false;
+  static const char* const FORM = "Send each reminder as repeat,days,year,day,month,hour,minute,countdown,text.";
+  Reminder next[SETTINGS_MAX_REMINDERS];
+  for (uint8_t i = 0; i < size; i++) {
+    char name[4] = { 'r', (char)('0' + i), '\0', '\0' };
+    const char* value = formValue(fields, count, name);
+    char copy[160];  // the numbers and a text of up to 32 characters, some of them 3 bytes
+    char* parts[9];
+    if (!value || strlen(value) >= sizeof(copy)) {
+      *error = FORM;
+      return false;
+    }
+    strcpy(copy, value);
+    uint32_t numbers[7];  // days, year, day, month, hour, minute, countdown
+    static const uint32_t MAX[7] = { EVERY_DAY, 2135, 31, 12, 23, 59, 255 };
+    bool ok = splitAtCommas(copy, parts, 9) == 9;
+    for (uint8_t k = 0; ok && k < 7; k++) ok = readNumber(parts[k + 1], 0xFFFF, &numbers[k]);
+    if (!ok) {
+      *error = FORM;
+      return false;
+    }
+    if (numbers[4] > MAX[4] || numbers[5] > MAX[5]) {
+      *error = "A reminder time is 00:00 to 23:59.";
+      return false;
+    }
+    if (numbers[6] > MAX[6]) {
+      *error = "The countdown is 0 to 255 days.";
+      return false;
+    }
+    Reminder& reminder = next[i];
+    memset(&reminder, 0, sizeof(reminder));
+    const char* repeat = parts[0];
+    if (strcmp(repeat, "days") == 0) {
+      if (numbers[0] < 1 || numbers[0] > EVERY_DAY) {
+        *error = "Pick at least one day for each weekly reminder.";
+        return false;
+      }
+      reminder.repeat = (uint8_t)numbers[0];
+    } else if (strcmp(repeat, "once") == 0) {
+      reminder.repeat = ONCE;
+      reminder.year = (uint16_t)(numbers[1] <= MAX[1] ? numbers[1] : 0);
+    } else if (strcmp(repeat, "monthly") == 0) {
+      reminder.repeat = MONTHLY;
+    } else if (strcmp(repeat, "yearly") == 0) {
+      reminder.repeat = YEARLY;
+    } else {
+      *error = "A reminder repeats once, days, monthly or yearly.";
+      return false;
+    }
+    if (reminder.repeat >= ONCE) {
+      reminder.day = (uint8_t)(numbers[2] <= MAX[2] ? numbers[2] : 0);
+      if (reminder.repeat != MONTHLY) reminder.month = (uint8_t)(numbers[3] <= MAX[3] ? numbers[3] : 0);
+    }
+    reminder.hour = (uint8_t)numbers[4];
+    reminder.minute = (uint8_t)numbers[5];
+    reminder.countdownDays = (uint8_t)numbers[6];
+    size_t length = fontSafeText(reminder.text, REMINDER_TEXT_SIZE, parts[8]);
+    if (length == 0 || length > REMINDER_TEXT_SIZE - 1) {
+      *error = "Each reminder needs a text of 1 to 32 characters.";
+      return false;
+    }
+    if (!validReminder(reminder)) {
+      *error = "That reminder date does not exist.";
+      return false;
+    }
+  }
+  memcpy(reminders, next, sizeof(Reminder) * size);
+  *reminderCount = size;
+  return true;
+}
+
+bool messageForm(const char* text, const char* minutes, char* out, uint8_t* minutesOut, const char** error) {
+  char clean[REMINDER_TEXT_SIZE];
+  size_t length = text ? fontSafeText(clean, sizeof(clean), text) : 0;
+  if (length == 0 || length > REMINDER_TEXT_SIZE - 1) {
+    *error = "Type a message of 1 to 32 characters.";
+    return false;
+  }
+  uint32_t number = 0;
+  if (minutes && *minutes && !readNumber(minutes, 60, &number)) {
+    *error = "Repeat it for 0 to 60 minutes.";
+    return false;
+  }
+  memcpy(out, clean, REMINDER_TEXT_SIZE);
+  *minutesOut = (uint8_t)number;
+  return true;
+}
+
 bool parsePhoneTime(const char* text, uint32_t* utc2000, uint16_t* millisPart, const char** error) {
   static const uint64_t FIRST_MS = 1704067200000ULL;  // 2024-01-01, the same limit as the GPS time
   static const uint64_t SECONDS_1970_TO_2000 = 946684800ULL;

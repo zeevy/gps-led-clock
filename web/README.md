@@ -1,6 +1,6 @@
 # The clock's web page
 
-The page the clock serves in a browser on the home Wi-Fi, as one Preact app. It is built into one `index.html`, which the firmware stores gzipped and serves from flash. It shows the clock's display and time, and changes its settings and its Wi-Fi.
+The page the clock serves in a browser on the home Wi-Fi, as one Preact app. It is built into one `index.html`, which the firmware stores gzipped and serves from flash. It shows the clock's display and time, sets its alarms and reminders, sends it a message to scroll, and changes its settings and its Wi-Fi.
 
 ## Run it
 
@@ -39,13 +39,14 @@ The tests need their browser once: `npx playwright install chromium`. They also 
 
 | | |
 |---|---|
-| `src/app.jsx` | The screens, one hash route each |
-| `src/frame.jsx` | The frame round every screen: the header, the tabs on a phone or the menu on a wider screen, the PIN dialog, the notes and the footer |
-| `src/screens/` | One file a screen: Home, Settings, Wi-Fi and System |
-| `src/ui/` | The parts the screens are built from. `kit.jsx` has the buttons, cards and other small parts. `matrix.jsx` draws the LED display |
+| `src/app.jsx` | The screens, one hash route each, in the order the menus show them |
+| `src/frame.jsx` | The frame round every screen: the header, the tabs on a phone or the menu on a wider screen, the PIN dialog, the notes and the footer. A phone has Home, Alarms, Reminders and Message as tabs, and More for Settings, Wi-Fi and System |
+| `src/screens/` | One file a screen: Home, Alarms, Reminders, Message, Settings, Wi-Fi and System |
+| `src/ui/` | The parts the screens are built from. `kit.jsx` has the buttons, cards and other small parts. `fields.jsx` has the day chips and the text box for what the clock scrolls. `matrix.jsx` draws the LED display |
 | `src/data/clock.js` | Every call to the clock. The state comes over the `/api/live` WebSocket on the ESP32 boards. On the D1 mini, and while the socket is not open, the page reads `/api/state` once a second. A hidden tab does neither |
 | `src/data/reads.js` | The settings and the Wi-Fi details, read when their screen opens |
-| `src/data/format.js` | How the page writes times, spans and the clock's words |
+| `src/data/lists.js` | The alarms and the reminders, read when their screen opens. A change sends the whole list, which the clock takes in place of its own |
+| `src/data/format.js` | How the page writes times, spans, days, dates and the clock's words |
 | `src/data/zones.json` | The 461 time zones and their rules, from posix_tz_db |
 | `mock/` | Sample answers of the clock, one file a GET route, listed in `mock/index.json` |
 | `tests/` | The browser tests, one file a screen |

@@ -3,20 +3,27 @@ import { signal } from '@preact/signals';
 import { useErrorBoundary } from 'preact/hooks';
 import { Frame } from './frame.jsx';
 import { Home } from './screens/home.jsx';
+import { Alarms } from './screens/alarms.jsx';
+import { Reminders } from './screens/reminders.jsx';
+import { Message } from './screens/message.jsx';
 import { Settings } from './screens/settings.jsx';
 import { Wifi } from './screens/wifi.jsx';
 import { System } from './screens/system.jsx';
 import { Button, Card } from './ui/kit.jsx';
 import { withMotion } from './data/motion.js';
 
-// Each screen: its route, its name and icon in the menus, and its view.
-// tab: one of the tabs along the foot of a phone. A screen without it goes
-// under More there, which shows only when such a screen exists.
+// Each screen: its route, its name and icon in the menus, and its view, in
+// the order the menus show them. tab: one of the tabs along the foot of a
+// phone. A screen without it goes under More there, which shows only when
+// such a screen exists.
 const SCREENS = [
   { id: '', name: 'Home', icon: 'house', tab: true, view: Home },
-  { id: 'settings', name: 'Settings', icon: 'settings', tab: true, view: Settings },
-  { id: 'wifi', name: 'Wi-Fi', icon: 'wifi', tab: true, view: Wifi },
-  { id: 'system', name: 'System', icon: 'cpu', tab: true, view: System },
+  { id: 'alarms', name: 'Alarms', icon: 'alarm-clock', tab: true, view: Alarms },
+  { id: 'reminders', name: 'Reminders', icon: 'calendar', tab: true, view: Reminders },
+  { id: 'message', name: 'Message', icon: 'message-square', tab: true, view: Message },
+  { id: 'settings', name: 'Settings', icon: 'settings', view: Settings },
+  { id: 'wifi', name: 'Wi-Fi', icon: 'wifi', view: Wifi },
+  { id: 'system', name: 'System', icon: 'cpu', view: System },
 ];
 
 const route = signal(location.hash.slice(1));

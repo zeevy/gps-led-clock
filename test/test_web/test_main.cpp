@@ -137,7 +137,7 @@ static void test_state_json() {
     "{\"ver\":\"2.1.0\",\"board\":\"esp32dev\",\"up\":86400,\"heap\":182340,\"live\":true,"
     "\"utc\":1765101600,\"off\":19800,\"src\":\"gps\",\"ago\":3,\"h24\":true,"
     "\"gps\":{\"data\":true,\"seen\":11,\"used\":4,\"fix\":true},"
-    "\"alarm\":{\"h\":6,\"m\":30,\"days\":1},\"ring\":\"idle\",\"wifi\":\"online\",\"rssi\":-61,"
+    "\"alarm\":{\"h\":6,\"m\":30,\"days\":1},\"ring\":\"idle\",\"msg\":null,\"wifi\":\"online\",\"rssi\":-61,"
     "\"ip\":\"192.168.1.23\",\"host\":\"gps-clock-1a2b\",\"bri\":10,"
     "\"frame\":\"8000000000000000000000000000000000000000000000000000000000000001\"}",
     buffer);
@@ -599,6 +599,236 @@ static void test_post_body_limit() {
   TEST_ASSERT_TRUE(webPostBodyTooLarge(0x7FFFFFFFL, WEB_MAX_POST_BODY_BYTES));
 }
 
+// ---------------------------------------------------------------------------
+// Alarms, reminders and the message
+// ---------------------------------------------------------------------------
+
+static void test_state_json_with_a_message() {
+  StateView v = sampleState();
+  v.message = "TEA \"NOW\"";
+  v.messageLeft = 240;
+  char buffer[700];
+  JsonOut out(buffer, sizeof(buffer));
+  writeStateJson(out, v);
+  TEST_ASSERT_TRUE(out.ok());
+  TEST_ASSERT_NOT_NULL(strstr(buffer, "\"ring\":\"idle\",\"msg\":{\"text\":\"TEA \\\"NOW\\\"\",\"left\":240},\"wifi\":"));
+}
+
+static void test_alarms_json() {
+  AlarmSetting alarms[] = { { 6, 30, MONDAY_TO_FRIDAY }, { 8, 0, WEEKEND | ALARM_OFF } };
+  char buffer[200];
+  JsonOut out(buffer, sizeof(buffer));
+  writeAlarmsJson(out, alarms, 2);
+  TEST_ASSERT_TRUE(out.ok());
+  TEST_ASSERT_EQUAL_STRING(
+    "{\"max\":8,\"alarms\":[{\"h\":6,\"m\":30,\"days\":62,\"on\":true},{\"h\":8,\"m\":0,\"days\":65,\"on\":false}]}",
+    buffer);
+
+  JsonOut none(buffer, sizeof(buffer));
+  writeAlarmsJson(none, alarms, 0);
+  TEST_ASSERT_EQUAL_STRING("{\"max\":8,\"alarms\":[]}", buffer);
+}
+
+static void test_reminders_json() {
+  Reminder reminders[] = {
+    { YEARLY, 0, 25, 12, 9, 0, 10, "CHRISTMAS" },
+    { MONTHLY, 0, 31, 0, 10, 5, 0, "RENT \"NOW\"" },
+    { ONCE, 2027, 15, 3, 16, 30, 0, "DENTIST" },
+    { MONDAY | THURSDAY, 0, 0, 0, 18, 0, 0, "GYM" },
+  };
+  char buffer[700];
+  JsonOut out(buffer, sizeof(buffer));
+  writeRemindersJson(out, reminders, 4);
+  TEST_ASSERT_TRUE(out.ok());
+  TEST_ASSERT_EQUAL_STRING(
+    "{\"max\":8,\"reminders\":["
+    "{\"repeat\":\"yearly\",\"days\":0,\"year\":0,\"day\":25,\"month\":12,\"h\":9,\"m\":0,\"countdown\":10,"
+    "\"text\":\"CHRISTMAS\"},"
+    "{\"repeat\":\"monthly\",\"days\":0,\"year\":0,\"day\":31,\"month\":0,\"h\":10,\"m\":5,\"countdown\":0,"
+    "\"text\":\"RENT \\\"NOW\\\"\"},"
+    "{\"repeat\":\"once\",\"days\":0,\"year\":2027,\"day\":15,\"month\":3,\"h\":16,\"m\":30,\"countdown\":0,"
+    "\"text\":\"DENTIST\"},"
+    "{\"repeat\":\"days\",\"days\":18,\"year\":0,\"day\":0,\"month\":0,\"h\":18,\"m\":0,\"countdown\":0,"
+    "\"text\":\"GYM\"}]}",
+    buffer);
+}
+
+static void test_eight_long_reminders_fit_the_reply() {
+  Reminder reminders[SETTINGS_MAX_REMINDERS];
+  for (Reminder& r : reminders) {
+    r = { ONCE, 2135, 31, 12, 23, 59, 255, "" };
+    memset(r.text, '"', REMINDER_TEXT_SIZE - 1);  // each one doubles in the JSON
+    r.text[REMINDER_TEXT_SIZE - 1] = '\0';
+  }
+  char buffer[2048];  // the reply buffer of WebUi.cpp
+  JsonOut out(buffer, sizeof(buffer));
+  writeRemindersJson(out, reminders, SETTINGS_MAX_REMINDERS);
+  TEST_ASSERT_TRUE(out.ok());
+}
+
+static void test_alarms_form_reads_the_whole_list() {
+  FormField fields[] = { { "n", "2" }, { "a1", "23,59,65,0" }, { "a0", "6,30,62,1" } };
+  AlarmSetting alarms[SETTINGS_MAX_ALARMS];
+  uint8_t count = 99;
+  const char* error = nullptr;
+  TEST_ASSERT_TRUE(applyAlarmsForm(fields, 3, alarms, &count, &error));
+  TEST_ASSERT_EQUAL_UINT8(2, count);
+  TEST_ASSERT_EQUAL_UINT8(6, alarms[0].hour);
+  TEST_ASSERT_EQUAL_UINT8(30, alarms[0].minute);
+  TEST_ASSERT_EQUAL_HEX8(MONDAY_TO_FRIDAY, alarms[0].days);
+  TEST_ASSERT_EQUAL_UINT8(23, alarms[1].hour);
+  TEST_ASSERT_EQUAL_UINT8(59, alarms[1].minute);
+  TEST_ASSERT_EQUAL_HEX8(WEEKEND | ALARM_OFF, alarms[1].days);  // on=0 switches it off
+
+  FormField empty[] = { { "n", "0" } };
+  TEST_ASSERT_TRUE(applyAlarmsForm(empty, 1, alarms, &count, &error));
+  TEST_ASSERT_EQUAL_UINT8(0, count);
+}
+
+static void assertAlarmsRefused(const FormField* fields, uint8_t count, const char* expected) {
+  AlarmSetting alarms[SETTINGS_MAX_ALARMS];
+  memset(alarms, 0xEE, sizeof(alarms));
+  uint8_t size = 99;
+  const char* error = nullptr;
+  TEST_ASSERT_FALSE_MESSAGE(applyAlarmsForm(fields, count, alarms, &size, &error), expected);
+  TEST_ASSERT_EQUAL_STRING(expected, error);
+  TEST_ASSERT_EQUAL_UINT8(99, size);
+  for (size_t i = 0; i < sizeof(alarms); i++) TEST_ASSERT_EQUAL_HEX8(0xEE, reinterpret_cast<uint8_t*>(alarms)[i]);
+}
+
+static void test_alarms_form_refuses_bad_lists_and_changes_nothing() {
+  const char* shape = "Send each alarm as hour,minute,days,on.";
+  FormField noSize[] = { { "a0", "6,30,62,1" } };
+  assertAlarmsRefused(noSize, 1, "Send the list size as n.");
+  FormField nine[] = { { "n", "9" } };
+  assertAlarmsRefused(nine, 1, "Up to 8 alarms.");
+  FormField missing[] = { { "n", "2" }, { "a0", "6,30,62,1" } };
+  assertAlarmsRefused(missing, 2, shape);
+  FormField three[] = { { "n", "1" }, { "a0", "6,30,62" } };
+  assertAlarmsRefused(three, 2, shape);
+  FormField five[] = { { "n", "1" }, { "a0", "6,30,62,1,1" } };
+  assertAlarmsRefused(five, 2, shape);
+  FormField onTwo[] = { { "n", "1" }, { "a0", "6,30,62,2" } };
+  assertAlarmsRefused(onTwo, 2, shape);
+  FormField hour24[] = { { "n", "1" }, { "a0", "24,0,62,1" } };
+  assertAlarmsRefused(hour24, 2, "An alarm time is 00:00 to 23:59.");
+  FormField minute60[] = { { "n", "1" }, { "a0", "6,60,62,1" } };
+  assertAlarmsRefused(minute60, 2, "An alarm time is 00:00 to 23:59.");
+  FormField noDay[] = { { "n", "1" }, { "a0", "6,30,0,1" } };
+  assertAlarmsRefused(noDay, 2, "Pick at least one day for each alarm.");
+  FormField offBit[] = { { "n", "1" }, { "a0", "6,30,128,1" } };
+  assertAlarmsRefused(offBit, 2, "Pick at least one day for each alarm.");
+  FormField secondBad[] = { { "n", "2" }, { "a0", "6,30,62,1" }, { "a1", "6,30,62,x" } };
+  assertAlarmsRefused(secondBad, 3, shape);  // the good first one is not kept either
+}
+
+static void test_reminders_form_reads_each_kind() {
+  FormField fields[] = {
+    { "n", "4" },
+    { "r0", "yearly,5,1999,25,12,9,0,10,CHRISTMAS" },
+    { "r1", "monthly,5,1999,31,7,10,5,0,PAY RENT, GAS" },
+    { "r2", "once,5,2027,15,3,16,30,0,DENTIST" },
+    { "r3", "days,18,1999,4,7,18,0,0,\xE2\x80\x9CGYM\xE2\x80\x9D" },
+  };
+  Reminder reminders[SETTINGS_MAX_REMINDERS];
+  uint8_t count = 99;
+  const char* error = nullptr;
+  TEST_ASSERT_TRUE(applyRemindersForm(fields, 5, reminders, &count, &error));
+  TEST_ASSERT_EQUAL_UINT8(4, count);
+  // Each kind keeps only its own fields, the others are 0
+  Reminder expected[] = {
+    { YEARLY, 0, 25, 12, 9, 0, 10, "CHRISTMAS" },
+    { MONTHLY, 0, 31, 0, 10, 5, 0, "PAY RENT, GAS" },  // the text keeps its comma
+    { ONCE, 2027, 15, 3, 16, 30, 0, "DENTIST" },
+    { MONDAY | THURSDAY, 0, 0, 0, 18, 0, 0, "\"GYM\"" },  // curly quotes made plain
+  };
+  for (uint8_t i = 0; i < 4; i++) {
+    TEST_ASSERT_EQUAL_HEX8(expected[i].repeat, reminders[i].repeat);
+    TEST_ASSERT_EQUAL_UINT16(expected[i].year, reminders[i].year);
+    TEST_ASSERT_EQUAL_UINT8(expected[i].day, reminders[i].day);
+    TEST_ASSERT_EQUAL_UINT8(expected[i].month, reminders[i].month);
+    TEST_ASSERT_EQUAL_UINT8(expected[i].hour, reminders[i].hour);
+    TEST_ASSERT_EQUAL_UINT8(expected[i].minute, reminders[i].minute);
+    TEST_ASSERT_EQUAL_UINT8(expected[i].countdownDays, reminders[i].countdownDays);
+    TEST_ASSERT_EQUAL_STRING(expected[i].text, reminders[i].text);
+  }
+}
+
+static void assertRemindersRefused(const char* value, const char* expected) {
+  FormField fields[] = { { "n", "1" }, { "r0", value } };
+  Reminder reminders[SETTINGS_MAX_REMINDERS];
+  memset(reminders, 0xEE, sizeof(reminders));
+  uint8_t size = 99;
+  const char* error = nullptr;
+  TEST_ASSERT_FALSE_MESSAGE(applyRemindersForm(fields, 2, reminders, &size, &error), value);
+  TEST_ASSERT_EQUAL_STRING_MESSAGE(expected, error, value);
+  TEST_ASSERT_EQUAL_UINT8(99, size);
+  for (size_t i = 0; i < sizeof(reminders); i++) {
+    TEST_ASSERT_EQUAL_HEX8(0xEE, reinterpret_cast<uint8_t*>(reminders)[i]);
+  }
+}
+
+static void test_reminders_form_refuses_bad_reminders_and_changes_nothing() {
+  const char* shape = "Send each reminder as repeat,days,year,day,month,hour,minute,countdown,text.";
+  const char* date = "That reminder date does not exist.";
+  const char* text = "Each reminder needs a text of 1 to 32 characters.";
+  assertRemindersRefused("yearly,0,0,25,12,9,0,10", shape);
+  assertRemindersRefused("yearly,0,0,25,12,9,0,x,TEXT", shape);
+  assertRemindersRefused("weekly,1,0,0,0,9,0,0,TEXT", "A reminder repeats once, days, monthly or yearly.");
+  assertRemindersRefused("yearly,0,0,25,12,24,0,0,TEXT", "A reminder time is 00:00 to 23:59.");
+  assertRemindersRefused("yearly,0,0,25,12,9,60,0,TEXT", "A reminder time is 00:00 to 23:59.");
+  assertRemindersRefused("yearly,0,0,25,12,9,0,256,TEXT", "The countdown is 0 to 255 days.");
+  assertRemindersRefused("days,0,0,0,0,9,0,0,TEXT", "Pick at least one day for each weekly reminder.");
+  assertRemindersRefused("days,128,0,0,0,9,0,0,TEXT", "Pick at least one day for each weekly reminder.");
+  assertRemindersRefused("yearly,0,0,25,12,9,0,0,", text);
+  assertRemindersRefused("yearly,0,0,25,12,9,0,0,\xF0\x9F\x98\x80", text);  // only an emoji: nothing to show
+  assertRemindersRefused("yearly,0,0,25,12,9,0,0,123456789012345678901234567890123", text);
+  assertRemindersRefused("once,0,2027,29,2,9,0,0,TEXT", date);   // 2027 is not a leap year
+  assertRemindersRefused("once,0,2023,1,1,9,0,0,TEXT", date);
+  assertRemindersRefused("once,0,2136,1,1,9,0,0,TEXT", date);
+  assertRemindersRefused("yearly,0,0,30,2,9,0,0,TEXT", date);
+  assertRemindersRefused("yearly,0,0,31,4,9,0,0,TEXT", date);
+  assertRemindersRefused("monthly,0,0,0,0,9,0,0,TEXT", date);
+  assertRemindersRefused("monthly,0,0,32,0,9,0,0,TEXT", date);
+
+  FormField nine[] = { { "n", "9" } };
+  Reminder reminders[SETTINGS_MAX_REMINDERS];
+  uint8_t size = 0;
+  const char* error = nullptr;
+  TEST_ASSERT_FALSE(applyRemindersForm(nine, 1, reminders, &size, &error));
+  TEST_ASSERT_EQUAL_STRING("Up to 8 reminders.", error);
+}
+
+static void test_message_form() {
+  char text[REMINDER_TEXT_SIZE];
+  uint8_t minutes = 99;
+  const char* error = nullptr;
+  TEST_ASSERT_TRUE(messageForm("Tea is ready", "", text, &minutes, &error));
+  TEST_ASSERT_EQUAL_STRING("Tea is ready", text);
+  TEST_ASSERT_EQUAL_UINT8(0, minutes);
+  TEST_ASSERT_TRUE(messageForm("TEA", nullptr, text, &minutes, &error));
+  TEST_ASSERT_EQUAL_UINT8(0, minutes);
+  TEST_ASSERT_TRUE(messageForm("TEA", "60", text, &minutes, &error));
+  TEST_ASSERT_EQUAL_UINT8(60, minutes);
+  TEST_ASSERT_TRUE(messageForm("\xE2\x80\x9CTEA\xE2\x80\x9D", "1", text, &minutes, &error));
+  TEST_ASSERT_EQUAL_STRING("\"TEA\"", text);
+
+  const char* bad[][2] = {
+    { "TEA", "61" }, { "TEA", "-1" }, { "TEA", "5m" },
+  };
+  for (auto& form : bad) {
+    error = nullptr;
+    TEST_ASSERT_FALSE_MESSAGE(messageForm(form[0], form[1], text, &minutes, &error), form[1]);
+    TEST_ASSERT_EQUAL_STRING("Repeat it for 0 to 60 minutes.", error);
+  }
+  const char* badText[] = { nullptr, "", "\xF0\x9F\x98\x80", "123456789012345678901234567890123" };
+  for (const char* t : badText) {
+    error = nullptr;
+    TEST_ASSERT_FALSE(messageForm(t, "1", text, &minutes, &error));
+    TEST_ASSERT_EQUAL_STRING("Type a message of 1 to 32 characters.", error);
+  }
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_json_out_writes_nested_values_with_commas);
@@ -626,5 +856,14 @@ int main() {
   RUN_TEST(test_next_alarm);
   RUN_TEST(test_light_sensor_new_range);
   RUN_TEST(test_post_body_limit);
+  RUN_TEST(test_state_json_with_a_message);
+  RUN_TEST(test_alarms_json);
+  RUN_TEST(test_reminders_json);
+  RUN_TEST(test_eight_long_reminders_fit_the_reply);
+  RUN_TEST(test_alarms_form_reads_the_whole_list);
+  RUN_TEST(test_alarms_form_refuses_bad_lists_and_changes_nothing);
+  RUN_TEST(test_reminders_form_reads_each_kind);
+  RUN_TEST(test_reminders_form_refuses_bad_reminders_and_changes_nothing);
+  RUN_TEST(test_message_form);
   return UNITY_END();
 }

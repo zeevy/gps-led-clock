@@ -86,6 +86,8 @@ jobs:
 
           Coming from a release without the web UI on esp32dev, lolin_s2_mini, esp32c3 or esp32c6: flash the factory file once. These boards now have two app slots of 1.94 MB in their flash layout, so the web UI can take a firmware file. The factory file clears the saved settings, so set up the Wi-Fi again. The esp32s3 keeps its layout.
 
+          Going back to an older release resets the saved settings, so set up the Wi-Fi again.
+
           ```
           esptool --port /dev/ttyUSB0 write-flash 0x0 gps-led-clock-@TAG@-esp32dev.factory.bin
           esptool --port /dev/ttyUSB0 write-flash 0x10000 gps-led-clock-@TAG@-esp32dev.bin

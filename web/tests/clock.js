@@ -43,6 +43,40 @@ export async function clockSettings(page, change) {
   await page.route('**/api/settings', (route) => (route.request().method() === 'GET' ? route.fulfill({ json: now }) : route.fallback()));
 }
 
+// A list the clock keeps whole, the sample changed by `change`. A POST is
+// taken as the clock takes it: the list sent is the list read after.
+// `item` turns one sent item, such as a0, back into the JSON's shape.
+async function clockList(page, name, key, change, item) {
+  const now = sample(name);
+  change?.(now);
+  await page.route(`**/api/${name}`, (route) => {
+    const r = route.request();
+    if (r.method() === 'GET') return route.fulfill({ json: now });
+    const f = Object.fromEntries(new URLSearchParams(r.postData() ?? ''));
+    now[name] = Array.from({ length: Number(f.n) }, (_, i) => item(f[`${key}${i}`]));
+    return route.fulfill({ contentType: 'text/plain', body: 'Saved.' });
+  });
+}
+
+// The alarms the clock answers and takes. Each is hour,minute,days,on.
+export const clockAlarms = (page, change) =>
+  clockList(page, 'alarms', 'a', change, (v) => {
+    const [h, m, days, on] = v.split(',').map(Number);
+    return { h, m, days, on: on === 1 };
+  });
+
+// The reminders the clock answers and takes. Each is
+// repeat,days,year,day,month,hour,minute,countdown,text.
+export const clockReminders = (page, change) =>
+  clockList(page, 'reminders', 'r', change, (v) => {
+    const [repeat, ...rest] = v.split(',');
+    const [days, year, day, month, h, m, countdown] = rest.slice(0, 7).map(Number);
+    return { repeat, days, year, day, month, h, m, countdown, text: rest.slice(7).join(',') };
+  });
+
+// The next GET of a route, as after a change the page reads a list again.
+export const nextGet = (page, path) => page.waitForRequest((r) => r.method() === 'GET' && new URL(r.url()).pathname === path);
+
 // An ESP32 clock: the state says "live": true, and each socket the page
 // opens gets the state at once. push(more) changes it and sends it again.
 // `sockets` holds each socket the page opened.

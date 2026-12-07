@@ -1,0 +1,177 @@
+// Alarms: the list by time with the days in words, the on and off switch,
+// adding, changing and deleting in the dialog, the whole list sent each
+// time, the limit of 8, and the clock's refusal.
+import { expect, test } from '@playwright/test';
+import { allPosts, card, clockAlarms, clockState, nextGet, nextPost } from './clock.js';
+
+async function open(page, { change, state } = {}) {
+  await clockState(page, state);
+  await clockAlarms(page, change);
+  await page.goto('/#alarms');
+  await expect(card(page, 'Alarms')).toBeVisible();
+}
+
+const rows = (page) => page.getByRole('list', { name: 'Alarms' }).getByRole('listitem');
+const refuse = (page, status, body) => page.route('**/api/alarms', (route) => (route.request().method() === 'POST' ? route.fulfill({ status, contentType: 'text/plain', body }) : route.fallback()));
+
+test('the list from the sample answer: the time, the days in words, and on or off', async ({ page }) => {
+  await clockState(page);
+  await page.goto('/#alarms');
+  await expect(rows(page)).toHaveText([/^06:30\s*Mon to Fri\s*On$/, /^08:00\s*Weekend\s*Off$/]);
+  await expect(page.getByRole('switch', { name: 'Alarm 06:30' })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByRole('switch', { name: 'Alarm 08:00' })).toHaveAttribute('aria-checked', 'false');
+  await expect(card(page, 'Alarms')).toContainText('2 of 8 alarms.');
+});
+
+test('sorted by time, on a 12 hour clock face, and each way of writing the days', async ({ page }) => {
+  await open(page, {
+    state: (s) => (s.h24 = false),
+    change: (a) =>
+      (a.alarms = [
+        { h: 18, m: 5, days: 18, on: true },
+        { h: 6, m: 0, days: 127, on: true },
+        { h: 12, m: 30, days: 126, on: false },
+        { h: 0, m: 15, days: 28, on: true },
+      ]),
+  });
+  await expect(rows(page)).toHaveText([/^12:15 AM\s*Tue to Thu/, /^6:00 AM\s*Every day/, /^12:30 PM\s*Mon to Sat/, /^6:05 PM\s*Mon, Thu/]);
+});
+
+test('the switch sends the whole list at once, then reads it again', async ({ page }) => {
+  await open(page);
+  const off = page.getByRole('switch', { name: 'Alarm 08:00' });
+  const sent = nextPost(page, '/api/alarms');
+  const read = nextGet(page, '/api/alarms');
+  await off.click();
+  expect(await sent).toEqual({ n: '2', a0: '6,30,62,1', a1: '8,0,65,1' });
+  await read;
+  await expect(off).toHaveAttribute('aria-checked', 'true');
+  await expect(off).toHaveText('On');
+  const on = page.getByRole('switch', { name: 'Alarm 06:30' });
+  const again = nextPost(page, '/api/alarms');
+  await on.click();
+  expect(await again).toEqual({ n: '2', a0: '6,30,62,0', a1: '8,0,65,1' });
+  await expect(on).toHaveAttribute('aria-checked', 'false');
+});
+
+test('Add alarm: 07:00 Monday to Friday to start, the days Monday first, sent in time order', async ({ page }) => {
+  await open(page);
+  await card(page, 'Alarms').getByRole('button', { name: 'Add alarm' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: 'New alarm' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Delete' })).toHaveCount(0);
+  await expect(dialog.getByLabel('Time')).toHaveValue('07:00');
+  const days = dialog.getByRole('group', { name: 'Days' }).getByRole('button');
+  await expect(days).toHaveText(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']);
+  for (const [i, on] of [true, true, true, true, true, false, false].entries()) await expect(days.nth(i)).toHaveAttribute('aria-pressed', String(on));
+  await dialog.getByLabel('Time').fill('05:15');
+  for (const d of ['Tue', 'Wed', 'Thu', 'Fri', 'Sat']) await dialog.getByRole('button', { name: d, exact: true }).click();
+  const sent = nextPost(page, '/api/alarms');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  expect(await sent).toEqual({ n: '3', a0: '5,15,66,1', a1: '6,30,62,1', a2: '8,0,65,0' });
+  await expect(dialog).toHaveCount(0);
+  await expect(rows(page)).toHaveText([/^05:15\s*Mon, Sat\s*On$/, /^06:30/, /^08:00/]);
+  await expect(card(page, 'Alarms')).toContainText('3 of 8 alarms.');
+});
+
+test('a tap on an alarm opens it, and Save sends it changed and turned on', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: 'Edit alarm 08:00, Weekend' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: 'Edit alarm' })).toBeVisible();
+  await expect(dialog.getByLabel('Time')).toHaveValue('08:00');
+  await expect(dialog.getByRole('button', { name: 'Sat', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(dialog.getByRole('button', { name: 'Sun', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(dialog.getByRole('button', { name: 'Mon', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  await dialog.getByLabel('Time').fill('09:45');
+  await dialog.getByRole('button', { name: 'Sat', exact: true }).click();
+  const sent = nextPost(page, '/api/alarms');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  expect(await sent).toEqual({ n: '2', a0: '6,30,62,1', a1: '9,45,1,1' });
+  await expect(dialog).toHaveCount(0);
+  await expect(rows(page)).toHaveText([/^06:30/, /^09:45\s*Sun\s*On$/]);
+});
+
+test('Cancel sends nothing, and an alarm with no day is not sent', async ({ page }) => {
+  await open(page);
+  const posts = allPosts(page, '/api/alarms');
+  await page.getByRole('button', { name: 'Edit alarm 06:30, Mon to Fri' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Time').fill('04:00');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(rows(page).first()).toContainText('06:30');
+  await page.getByRole('button', { name: 'Edit alarm 06:30, Mon to Fri' }).click();
+  for (const d of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']) await dialog.getByRole('button', { name: d, exact: true }).click();
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog.getByText('Pick at least one day.')).toBeVisible();
+  expect(posts).toEqual([]);
+});
+
+test('Delete sends the list without the alarm, down to none', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: 'Edit alarm 06:30, Mon to Fri' }).click();
+  let sent = nextPost(page, '/api/alarms');
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+  expect(await sent).toEqual({ n: '1', a0: '8,0,65,0' });
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(rows(page)).toHaveText([/^08:00/]);
+  await page.getByRole('button', { name: 'Edit alarm 08:00, Weekend' }).click();
+  sent = nextPost(page, '/api/alarms');
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+  expect(await sent).toEqual({ n: '0' });
+  await expect(card(page, 'Alarms')).toContainText('No alarms yet.');
+  await expect(card(page, 'Alarms')).toContainText('0 of 8 alarms.');
+});
+
+test('Add alarm is off when the clock has 8, and on again after a delete', async ({ page }) => {
+  await open(page, { change: (a) => (a.alarms = Array.from({ length: 8 }, (_, i) => ({ h: 6 + i, m: 0, days: 127, on: true }))) });
+  await expect(rows(page)).toHaveCount(8);
+  const add = page.getByRole('button', { name: 'Add alarm' });
+  await expect(add).toBeDisabled();
+  await expect(card(page, 'Alarms')).toContainText('The clock keeps 8 alarms at most. Delete one to add another.');
+  await page.getByRole('button', { name: 'Edit alarm 13:00, Every day' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+  await expect(rows(page)).toHaveCount(7);
+  await expect(add).toBeEnabled();
+});
+
+test("a refusal shows the clock's words in the dialog, and the list stays as it was", async ({ page }) => {
+  await open(page);
+  await refuse(page, 400, 'An alarm time is 00:00 to 23:59.');
+  await page.getByRole('button', { name: 'Edit alarm 06:30, Mon to Fri' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Time').fill('07:10');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog.getByText('An alarm time is 00:00 to 23:59.')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Save' })).toBeEnabled();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(rows(page)).toHaveText([/^06:30/, /^08:00/]);
+});
+
+test("a refused switch says the clock's words and goes back", async ({ page }) => {
+  await open(page);
+  await refuse(page, 400, 'Pick at least one day for each alarm.');
+  const off = page.getByRole('switch', { name: 'Alarm 08:00' });
+  await off.click();
+  await expect(page.getByRole('status').filter({ hasText: 'Pick at least one day for each alarm.' })).toBeVisible();
+  await expect(off).toHaveAttribute('aria-checked', 'false');
+});
+
+test('a change refused for the PIN opens the PIN dialog', async ({ page }) => {
+  await open(page);
+  await refuse(page, 403, 'Enter the PIN first.');
+  await page.getByRole('switch', { name: 'Alarm 08:00' }).click();
+  await expect(page.getByRole('dialog').getByRole('heading', { name: 'Sign in' })).toBeVisible();
+});
+
+test('alarms that could not be read, and Try again', async ({ page }) => {
+  await clockState(page);
+  let fail = true;
+  await page.route('**/api/alarms', (route) => (fail ? route.fulfill({ status: 500, body: '' }) : route.fallback()));
+  await page.goto('/#alarms');
+  await expect(page.getByText('The alarms could not be read.')).toBeVisible();
+  fail = false;
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(rows(page)).toHaveCount(2);
+});

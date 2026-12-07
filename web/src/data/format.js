@@ -67,6 +67,50 @@ export function alarmText(alarm, h24, today) {
   return `${at} ${alarm.days >= 7 ? 'next ' : ''}${day}`;
 }
 
+// The days of the week, Monday first, as the page shows them. The clock
+// keeps them as bits, Sunday first: Sunday 1, Monday 2 ... Saturday 64.
+export const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+export const dayBit = (i) => (i < 6 ? 2 << i : 1);
+export const EVERY_DAY = 127;
+
+// The days an alarm rings, in words: Every day, Weekend, Mon to Fri, or
+// Mon, Thu. Three or more days in a row are written as "from to".
+export function daysText(bits) {
+  if (bits === EVERY_DAY) return 'Every day';
+  if (bits === 65) return 'Weekend';
+  const parts = [];
+  for (let i = 0; i < 7; i++) {
+    if (!(bits & dayBit(i))) continue;
+    let j = i;
+    while (j < 6 && bits & dayBit(j + 1)) j++;
+    if (j - i >= 2) parts.push(`${DAYS[i]} to ${DAYS[j]}`);
+    else for (let k = i; k <= j; k++) parts.push(DAYS[k]);
+    i = j;
+  }
+  return parts.join(', ') || 'No days';
+}
+
+export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+// 1st, 2nd, 3rd, 4th ... 11th, 12th, 13th ... 21st.
+export function nth(n) {
+  const end = n % 10;
+  const teen = n % 100 >= 11 && n % 100 <= 13;
+  return `${n}${teen || end > 3 || end === 0 ? 'th' : ['st', 'nd', 'rd'][end - 1]}`;
+}
+
+// When a reminder falls, in words: "25 December every year at 09:00",
+// "1st of every month at 10:00", "15 March 2027 at 16:30" or
+// "Mon, Thu at 18:00".
+export function whenText(r, h24) {
+  const at = `at ${hm(r.h, r.m, h24)}`;
+  const date = `${r.day} ${MONTHS[r.month - 1]}`;
+  if (r.repeat === 'yearly') return `${date} every year ${at}`;
+  if (r.repeat === 'monthly') return `${nth(r.day)} of every month ${at}`;
+  if (r.repeat === 'once') return `${date} ${r.year} ${at}`;
+  return `${daysText(r.days)} ${at}`;
+}
+
 // The offset from UTC: UTC +5:30, UTC -4, UTC.
 export function offsetText(off) {
   if (!off) return 'UTC';

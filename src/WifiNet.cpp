@@ -456,7 +456,7 @@ void netUpdate(uint32_t nowMs, bool gpsTime) {
   if (portalOn) dns.processNextRequest();
   if (serverOn) {
     server.handleClient();
-    webLoop(nowMs);
+    webLoop(millis());  // not nowMs: a request just handled may have set a time after it
   }
 #if defined(ARDUINO_ARCH_ESP8266)
   if (mdnsOn) MDNS.update();

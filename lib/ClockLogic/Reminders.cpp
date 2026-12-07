@@ -21,6 +21,45 @@ static uint16_t dayOfDate(uint16_t year, uint8_t month, uint8_t day) {
   return secondsSince2000(year, month, day < last ? day : last, 0, 0, 0) / SECONDS_PER_DAY;
 }
 
+bool validReminder(const Reminder& reminder) {
+  if (reminder.hour > 23 || reminder.minute > 59) return false;
+  size_t length = strnlen(reminder.text, REMINDER_TEXT_SIZE);
+  if (length == 0 || length == REMINDER_TEXT_SIZE) return false;
+  switch (reminder.repeat) {
+    case ONCE:
+      return reminder.year >= 2024 && reminder.year <= 2135 && reminder.month >= 1 && reminder.month <= 12 &&
+             reminder.day >= 1 && reminder.day <= daysInMonth(reminder.year, reminder.month);
+    case YEARLY:
+      return reminder.month >= 1 && reminder.month <= 12 && reminder.day >= 1 &&
+             reminder.day <= daysInMonth(2000, reminder.month);  // a leap year, so 29 February is fine
+    case MONTHLY:
+      return reminder.day >= 1 && reminder.day <= 31;
+    default:
+      return reminder.repeat >= 1 && reminder.repeat <= EVERY_DAY;
+  }
+}
+
+static bool sameReminder(const Reminder& a, const Reminder& b) {
+  return a.repeat == b.repeat && a.year == b.year && a.day == b.day && a.month == b.month && a.hour == b.hour &&
+         a.minute == b.minute && a.countdownDays == b.countdownDays &&
+         strncmp(a.text, b.text, REMINDER_TEXT_SIZE) == 0;
+}
+
+void carryClearedDays(const Reminder* oldList, const uint16_t* oldDays, uint8_t oldCount,
+                      const Reminder* newList, uint16_t* newDays, uint8_t newCount) {
+  uint16_t given = 0;  // bit j: old day j went to a new reminder already
+  for (uint8_t i = 0; i < newCount; i++) {
+    newDays[i] = NO_DAY;
+    for (uint8_t j = 0; j < oldCount; j++) {
+      if (!(given & (1u << j)) && sameReminder(newList[i], oldList[j])) {
+        newDays[i] = oldDays[j];
+        given |= 1u << j;
+        break;
+      }
+    }
+  }
+}
+
 uint16_t nextReminderDay(const Reminder& reminder, uint16_t from) {
   if (reminder.repeat < ONCE) {
     for (uint8_t i = 0; i < 7; i++) {

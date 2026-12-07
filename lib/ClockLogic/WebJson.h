@@ -88,6 +88,8 @@ struct StateView {
   uint8_t alarmMinute;
   uint8_t alarmDays;      // 0 today, 1 tomorrow, up to 7
   uint8_t ring;           // RingView
+  const char* message;    // the message from the web UI that shows or waits to, nullptr for none
+  uint16_t messageLeft;   // seconds it still repeats, 0 when it scrolls once
   const char* wifi;       // "off", "joining", "online", "hotspot" or "retrying"
   int rssi;               // dBm, 0 when not online
   const char* ip;         // "" when not online
@@ -97,6 +99,12 @@ struct StateView {
 };
 
 void writeStateJson(JsonOut& out, const StateView& view);
+
+/** @brief GET /api/alarms. An alarm with ALARM_OFF in its days is "on":false. */
+void writeAlarmsJson(JsonOut& out, const AlarmSetting* alarms, uint8_t count);
+
+/** @brief GET /api/reminders */
+void writeRemindersJson(JsonOut& out, const Reminder* reminders, uint8_t count);
 
 /** @brief GET /api/settings. The Wi-Fi password and the PIN are never in it. */
 void writeSettingsJson(JsonOut& out, const Settings& settings, bool is24Hour);

@@ -287,14 +287,21 @@ static int readForm(FormField* fields, char* store, size_t size) {
   return count;
 }
 
+/**
+ * Reads the posted form into fields. Sends 413 when it does not fit.
+ * @return how many fields, or -1 after the 413
+ */
+static int readFormOr413(FormField* fields) {
+  int count = readForm(fields, reply, sizeof(reply));
+  if (count < 0) sendText(413, "Too much in one form.");
+  return count;
+}
+
 static void handleSettingsChange() {
   if (!onHomeNetwork() || !requirePin()) return;
   FormField fields[FORM_FIELDS_MAX];
-  int count = readForm(fields, reply, sizeof(reply));
-  if (count < 0) {
-    sendText(413, "Too much in one form.");
-    return;
-  }
+  int count = readFormOr413(fields);
+  if (count < 0) return;
   bool format24 = clockIs24Hour();
   uint16_t changed = 0;
   const char* error = nullptr;
@@ -304,6 +311,71 @@ static void handleSettingsChange() {
   }
   clockSettingsChanged(changed, format24);
   sendText(200, "Saved.");
+}
+
+static void handleAlarms() {
+  if (!onHomeNetwork()) return;
+  JsonOut out(reply, sizeof(reply));
+  writeAlarmsJson(out, settings->alarms, settings->alarmCount);
+  sendJson(out);
+}
+
+static void handleReminders() {
+  if (!onHomeNetwork()) return;
+  JsonOut out(reply, sizeof(reply));
+  writeRemindersJson(out, settings->reminders, settings->reminderCount);
+  sendJson(out);
+}
+
+static void handleAlarmsChange() {
+  if (!onHomeNetwork() || !requirePin()) return;
+  FormField fields[FORM_FIELDS_MAX];
+  int count = readFormOr413(fields);
+  if (count < 0) return;
+  AlarmSetting list[SETTINGS_MAX_ALARMS];
+  uint8_t size = 0;
+  const char* error = nullptr;
+  if (!applyAlarmsForm(fields, (uint8_t)count, list, &size, &error)) {
+    sendText(400, error);
+    return;
+  }
+  clockSetAlarms(list, size);
+  sendText(200, "Saved.");
+}
+
+static void handleRemindersChange() {
+  if (!onHomeNetwork() || !requirePin()) return;
+  FormField fields[FORM_FIELDS_MAX];
+  int count = readFormOr413(fields);
+  if (count < 0) return;
+  Reminder list[MAX_REMINDERS];
+  uint8_t size = 0;
+  const char* error = nullptr;
+  if (!applyRemindersForm(fields, (uint8_t)count, list, &size, &error)) {
+    sendText(400, error);
+    return;
+  }
+  clockSetReminders(list, size);
+  sendText(200, "Saved.");
+}
+
+static void handleMessage() {
+  if (!onHomeNetwork() || !requirePin()) return;
+  char text[REMINDER_TEXT_SIZE];
+  uint8_t minutes = 0;
+  const char* error = nullptr;
+  if (!messageForm(server->arg("text").c_str(), server->arg("minutes").c_str(), text, &minutes, &error)) {
+    sendText(400, error);
+    return;
+  }
+  clockShowMessage(text, minutes);
+  sendText(200, "Showing.");
+}
+
+static void handleMessageStop() {
+  if (!onHomeNetwork() || !requirePin()) return;
+  clockStopMessage();
+  sendText(200, "Stopped.");
 }
 
 static void handleTime() {
@@ -490,6 +562,12 @@ void webBegin(PageServer& pageServer, Settings* savedSettings) {
   server->on("/api/session", HTTP_GET, handleSession);
   server->on("/api/auth", HTTP_POST, handleAuth);
   server->on("/api/pin", HTTP_POST, handlePin);
+  server->on("/api/alarms", HTTP_GET, handleAlarms);
+  server->on("/api/alarms", HTTP_POST, handleAlarmsChange);
+  server->on("/api/reminders", HTTP_GET, handleReminders);
+  server->on("/api/reminders", HTTP_POST, handleRemindersChange);
+  server->on("/api/message", HTTP_POST, handleMessage);
+  server->on("/api/message/stop", HTTP_POST, handleMessageStop);
   server->on("/api/time", HTTP_POST, handleTime);
   server->on("/api/reboot", HTTP_POST, handleReboot);
 #if defined(ARDUINO_ARCH_ESP32)

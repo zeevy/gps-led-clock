@@ -83,6 +83,33 @@ static void test_yearly_and_29_february() {
   TEST_ASSERT_FALSE(fallsOn(birthday, dayOf(2027, 3, 1)));
 }
 
+static void test_valid_reminder() {
+  TEST_ASSERT_TRUE(validReminder({ ONCE, 2028, 29, 2, 9, 0, 0, "LEAP DAY" }));
+  TEST_ASSERT_FALSE(validReminder({ ONCE, 2027, 29, 2, 9, 0, 0, "X" }));
+  TEST_ASSERT_TRUE(validReminder({ ONCE, 2135, 31, 12, 23, 59, 255, "LAST" }));
+  TEST_ASSERT_FALSE(validReminder({ ONCE, 2023, 31, 12, 9, 0, 0, "X" }));
+  TEST_ASSERT_FALSE(validReminder({ ONCE, 2136, 1, 1, 9, 0, 0, "X" }));
+  TEST_ASSERT_FALSE(validReminder({ ONCE, 2027, 1, 13, 9, 0, 0, "X" }));
+  TEST_ASSERT_TRUE(validReminder({ YEARLY, 0, 29, 2, 9, 0, 0, "X" }));
+  TEST_ASSERT_FALSE(validReminder({ YEARLY, 0, 30, 2, 9, 0, 0, "X" }));
+  TEST_ASSERT_FALSE(validReminder({ YEARLY, 0, 31, 4, 9, 0, 0, "X" }));
+  TEST_ASSERT_TRUE(validReminder({ MONTHLY, 0, 31, 0, 9, 0, 0, "X" }));
+  TEST_ASSERT_FALSE(validReminder({ MONTHLY, 0, 0, 0, 9, 0, 0, "X" }));
+  TEST_ASSERT_FALSE(validReminder({ MONTHLY, 0, 32, 0, 9, 0, 0, "X" }));
+  TEST_ASSERT_TRUE(validReminder({ EVERY_DAY, 0, 0, 0, 9, 0, 0, "X" }));
+  TEST_ASSERT_FALSE(validReminder({ 0, 0, 0, 0, 9, 0, 0, "X" }));
+  TEST_ASSERT_FALSE(validReminder({ YEARLY + 1, 0, 1, 1, 9, 0, 0, "X" }));
+  TEST_ASSERT_FALSE(validReminder({ EVERY_DAY, 0, 0, 0, 24, 0, 0, "X" }));
+  TEST_ASSERT_FALSE(validReminder({ EVERY_DAY, 0, 0, 0, 9, 60, 0, "X" }));
+  TEST_ASSERT_FALSE(validReminder({ EVERY_DAY, 0, 0, 0, 9, 0, 0, "" }));
+
+  Reminder full = { EVERY_DAY, 0, 0, 0, 9, 0, 0, "" };
+  memset(full.text, 'A', REMINDER_TEXT_SIZE - 1);
+  TEST_ASSERT_TRUE(validReminder(full));  // 32 characters
+  full.text[REMINDER_TEXT_SIZE - 1] = 'A';
+  TEST_ASSERT_FALSE(validReminder(full));  // no end mark
+}
+
 static void test_bad_settings_never_fall() {
   uint16_t today = dayOf(2026, 12, 7);
   Reminder month13 = { YEARLY, 0, 1, 13, 9, 0, 0, "X" };
@@ -242,6 +269,72 @@ static void test_clear_leaves_later_reminders() {
 }
 
 // ---------------------------------------------------------------------------
+// Reminder lists from the web UI
+// ---------------------------------------------------------------------------
+
+static void test_new_reminder_list_keeps_the_cleared_days() {
+  Reminder before[] = {
+    { EVERY_DAY, 0, 0, 0, 9, 0, 0, "TABLETS" },
+    { MONDAY, 0, 0, 0, 10, 0, 0, "CALL HOME" },
+  };
+  uint16_t beforeDays[] = { 9837, 9830 };
+  Reminder after[] = {
+    { MONDAY, 0, 0, 0, 10, 0, 0, "CALL HOME" },
+    { EVERY_DAY, 0, 0, 0, 9, 0, 0, "TABLETS!" },  // a new text is a change
+    { EVERY_DAY, 0, 0, 0, 9, 0, 0, "TABLETS" },
+    { EVERY_DAY, 0, 0, 0, 9, 0, 0, "TABLETS" },   // the same again gets no day
+  };
+  uint16_t afterDays[4];
+  carryClearedDays(before, beforeDays, 2, after, afterDays, 4);
+  TEST_ASSERT_EQUAL_UINT16(9830, afterDays[0]);
+  TEST_ASSERT_EQUAL_UINT16(NO_DAY, afterDays[1]);
+  TEST_ASSERT_EQUAL_UINT16(9837, afterDays[2]);
+  TEST_ASSERT_EQUAL_UINT16(NO_DAY, afterDays[3]);
+}
+
+static void test_new_reminder_list_shows_without_a_second_beep() {
+  static Reminder table[MAX_REMINDERS] = { { EVERY_DAY, 0, 0, 0, 9, 0, 0, "TABLETS" } };
+  uint16_t cleared[MAX_REMINDERS];
+  for (uint16_t& day : cleared) day = NO_DAY;
+  Reminders reminders(table, cleared, 1, MISSED_SECONDS);
+  reminders.update(true, at(2026, 12, 7, 8, 59, 59));
+  TEST_ASSERT_TRUE(reminders.update(true, at(2026, 12, 7, 9, 0, 0)));
+  TEST_ASSERT_EQUAL_UINT8(0x01, reminders.showing());
+
+  // A new reminder for 08:00 comes first, so TABLETS moves to place 1
+  Reminder next[] = { { EVERY_DAY, 0, 0, 0, 8, 0, 0, "WALK" }, table[0] };
+  uint16_t days[2];
+  carryClearedDays(table, cleared, 1, next, days, 2);
+  for (uint8_t i = 0; i < 2; i++) {
+    table[i] = next[i];
+    cleared[i] = days[i];
+  }
+  reminders.setTable(table, 2);
+  TEST_ASSERT_EQUAL_UINT8(0, reminders.showing());  // the old bits were for the old places
+
+  // Both show; neither beeps, as WALK's time had passed when it was added
+  TEST_ASSERT_FALSE(reminders.update(true, at(2026, 12, 7, 9, 0, 5)));
+  TEST_ASSERT_EQUAL_UINT8(0x03, reminders.showing());
+  TEST_ASSERT_TRUE(reminders.clear());
+  TEST_ASSERT_EQUAL_UINT16(dayOf(2026, 12, 7), cleared[0]);
+  TEST_ASSERT_EQUAL_UINT16(dayOf(2026, 12, 7), cleared[1]);
+}
+
+static void test_reminder_added_to_an_empty_list_after_its_time_does_not_beep() {
+  static Reminder table[MAX_REMINDERS];
+  uint16_t cleared[MAX_REMINDERS];
+  for (uint16_t& day : cleared) day = NO_DAY;
+  Reminders reminders(table, cleared, 0, MISSED_SECONDS);
+  // main.cpp runs update() on the Wi-Fi boards with an empty list too
+  reminders.update(true, at(2026, 12, 7, 8, 0, 0));
+  reminders.update(true, at(2026, 12, 7, 9, 35, 0));
+  table[0] = { EVERY_DAY, 0, 0, 0, 9, 30, 0, "TABLETS" };
+  reminders.setTable(table, 1);
+  TEST_ASSERT_FALSE(reminders.update(true, at(2026, 12, 7, 9, 35, 1)));
+  TEST_ASSERT_EQUAL_UINT8(0x01, reminders.showing());  // it shows with the date, no beep
+}
+
+// ---------------------------------------------------------------------------
 // Text
 // ---------------------------------------------------------------------------
 
@@ -293,6 +386,7 @@ int main() {
   RUN_TEST(test_once_on_its_date_only);
   RUN_TEST(test_monthly_day_31_falls_on_the_last_day_of_a_shorter_month);
   RUN_TEST(test_yearly_and_29_february);
+  RUN_TEST(test_valid_reminder);
   RUN_TEST(test_bad_settings_never_fall);
   RUN_TEST(test_countdown_days);
   RUN_TEST(test_beeps_at_its_time_and_shows_until_cleared);
@@ -302,6 +396,9 @@ int main() {
   RUN_TEST(test_lost_time_and_a_test_time);
   RUN_TEST(test_clock_going_back_an_hour_does_not_beep_again);
   RUN_TEST(test_clear_leaves_later_reminders);
+  RUN_TEST(test_new_reminder_list_keeps_the_cleared_days);
+  RUN_TEST(test_new_reminder_list_shows_without_a_second_beep);
+  RUN_TEST(test_reminder_added_to_an_empty_list_after_its_time_does_not_beep);
   RUN_TEST(test_keep_font_characters);
   RUN_TEST(test_format_reminder);
   RUN_TEST(test_format_reminder_keeps_32_characters);

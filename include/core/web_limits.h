@@ -21,9 +21,10 @@
 #include <stdint.h>
 
 /*
- * The longest form the page sends is the settings form with every field: about 400
+ * The longest forms the page sends are the settings form with every field (about 400
  * bytes, and up to 3 times that when every character of the zone rule and the welcome
- * text is sent as %XX. 2048 leaves room and keeps the D1 mini heap safe.
+ * text is sent as %XX) and a list of 8 reminders (up to about 1.2 KB the same way).
+ * 2048 leaves room and keeps the D1 mini heap safe.
  */
 #define WEB_MAX_POST_BODY_BYTES 2048u
 

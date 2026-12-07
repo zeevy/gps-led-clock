@@ -319,7 +319,24 @@ static Settings configDefaults() {
   settingsDefaults(&d);
   strcpy(d.zoneRule, "IST-5:30");
   strcpy(d.welcomeText, "HELLO");
+  d.alarmCount = 1;  // the config.h lists
+  d.alarms[0] = { 6, 30, MONDAY_TO_FRIDAY };
+  d.reminderCount = 1;
+  d.reminders[0] = { YEARLY, 0, 25, 12, 9, 0, 10, "CHRISTMAS" };
   return d;
+}
+
+// The lists of configDefaults(): with alarms false, only the reminders are checked
+static void assertDefaultLists(const Settings& s, bool alarms = true) {
+  if (alarms) {
+    TEST_ASSERT_EQUAL_UINT8(1, s.alarmCount);
+    TEST_ASSERT_EQUAL_UINT8(6, s.alarms[0].hour);
+    TEST_ASSERT_EQUAL_UINT8(30, s.alarms[0].minute);
+    TEST_ASSERT_EQUAL_HEX8(MONDAY_TO_FRIDAY, s.alarms[0].days);
+  }
+  TEST_ASSERT_EQUAL_UINT8(1, s.reminderCount);
+  TEST_ASSERT_EQUAL_HEX8(YEARLY, s.reminders[0].repeat);
+  TEST_ASSERT_EQUAL_STRING("CHRISTMAS", s.reminders[0].text);
 }
 
 static void assertDefaults(const Settings& s) {
@@ -357,6 +374,12 @@ static void test_settings_layout_never_moves() {
   TEST_ASSERT_EQUAL_UINT32(236, offsetof(Settings, infoEverySeconds));
   TEST_ASSERT_EQUAL_UINT32(238, offsetof(Settings, welcomeText));
   TEST_ASSERT_EQUAL_UINT32(271, offsetof(Settings, spare3));
+  TEST_ASSERT_EQUAL_UINT32(272, offsetof(Settings, alarmCount));
+  TEST_ASSERT_EQUAL_UINT32(273, offsetof(Settings, reminderCount));
+  TEST_ASSERT_EQUAL_UINT32(274, offsetof(Settings, alarms));
+  TEST_ASSERT_EQUAL_UINT32(298, offsetof(Settings, reminders));
+  TEST_ASSERT_EQUAL_UINT32(634, offsetof(Settings, spare4));
+  TEST_ASSERT_EQUAL_UINT32(636, sizeof(Settings));
 }
 
 static void test_settings_defaults_and_blank_storage() {
@@ -532,6 +555,85 @@ static void test_zones_with_odd_offsets() {
   TEST_ASSERT_EQUAL_INT32(45900, zoneOffsetSeconds(835358400));
 }
 
+// A version 2 copy: everything up to spare3. Its alarm and reminder lists were config.h only.
+static void test_settings_version_2_takes_the_default_lists() {
+  Settings v2 = configDefaults();
+  strcpy(v2.wifiName, "Home");
+  v2.webPin = 482913;
+  v2.alarmDoneDays[0] = 9837;
+  settingsStamp(&v2);
+  const uint16_t V2_SIZE = 272;
+  uint8_t bytes[1008];
+  memset(bytes, 0x5A, sizeof(bytes));  // what follows it is not read
+  memcpy(bytes, &v2, V2_SIZE);
+  bytes[2] = V2_SIZE & 0xFF;
+  bytes[3] = V2_SIZE >> 8;
+  Settings s;
+  TEST_ASSERT_TRUE(settingsFromBytes(bytes, sizeof(bytes), configDefaults(), &s));
+  TEST_ASSERT_EQUAL_STRING("Home", s.wifiName);
+  TEST_ASSERT_EQUAL_UINT32(482913, s.webPin);
+  TEST_ASSERT_EQUAL_UINT16(9837, s.alarmDoneDays[0]);  // still the day of the same first alarm
+  assertDefaultLists(s);
+}
+
+static Settings loadCopy(Settings saved) {
+  settingsStamp(&saved);
+  Settings s;
+  TEST_ASSERT_TRUE(settingsFromBytes(reinterpret_cast<const uint8_t*>(&saved), sizeof(saved), configDefaults(), &s));
+  return s;
+}
+
+static Settings savedLists() {
+  Settings saved = configDefaults();
+  saved.alarmCount = 2;
+  saved.alarms[0] = { 5, 0, EVERY_DAY | ALARM_OFF };
+  saved.alarms[1] = { 7, 0, SUNDAY };
+  saved.reminderCount = 2;
+  saved.reminders[1] = { MONTHLY, 0, 31, 0, 8, 0, 0, "RENT" };
+  return saved;
+}
+
+static void test_settings_lists_load_and_bad_ones_take_the_defaults() {
+  Settings s = loadCopy(savedLists());
+  TEST_ASSERT_EQUAL_UINT8(2, s.alarmCount);
+  TEST_ASSERT_EQUAL_HEX8(EVERY_DAY | ALARM_OFF, s.alarms[0].days);
+  TEST_ASSERT_EQUAL_UINT8(2, s.reminderCount);
+  TEST_ASSERT_EQUAL_STRING("RENT", s.reminders[1].text);
+
+  // A bad alarm list takes the default list, and the reminder list stays
+  Settings bad = savedLists();
+  bad.alarmCount = 9;
+  s = loadCopy(bad);
+  TEST_ASSERT_EQUAL_UINT8(1, s.alarmCount);
+  TEST_ASSERT_EQUAL_UINT8(2, s.reminderCount);
+  bad = savedLists();
+  bad.alarms[1].hour = 24;
+  TEST_ASSERT_EQUAL_UINT8(1, loadCopy(bad).alarmCount);
+  bad = savedLists();
+  bad.alarms[1].days = ALARM_OFF;  // no day
+  TEST_ASSERT_EQUAL_UINT8(1, loadCopy(bad).alarmCount);
+
+  // A bad reminder list takes the default list, and the alarm list stays
+  bad = savedLists();
+  bad.reminderCount = 9;
+  s = loadCopy(bad);
+  assertDefaultLists(s, false);
+  TEST_ASSERT_EQUAL_UINT8(2, s.alarmCount);
+  bad = savedLists();
+  bad.reminders[1].day = 32;
+  assertDefaultLists(loadCopy(bad), false);
+  bad = savedLists();
+  memset(bad.reminders[0].text, 'X', REMINDER_TEXT_SIZE);  // no end mark
+  assertDefaultLists(loadCopy(bad), false);
+
+  // A place after the list gets an end mark too
+  bad = savedLists();
+  memset(bad.reminders[5].text, 'Y', REMINDER_TEXT_SIZE);
+  s = loadCopy(bad);
+  TEST_ASSERT_EQUAL_UINT8(2, s.reminderCount);
+  TEST_ASSERT_EQUAL_UINT32(32, strlen(s.reminders[5].text));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_first_start_opens_the_hotspot_and_keeps_it);
@@ -558,6 +660,8 @@ int main() {
   RUN_TEST(test_settings_newer_longer_copy_loads_known_fields);
   RUN_TEST(test_settings_bad_sizes_and_missing_end_marks);
   RUN_TEST(test_settings_values_out_of_range_take_the_defaults);
+  RUN_TEST(test_settings_version_2_takes_the_default_lists);
+  RUN_TEST(test_settings_lists_load_and_bad_ones_take_the_defaults);
   RUN_TEST(test_valid_wifi_login);
   RUN_TEST(test_zone_without_daylight_saving);
   RUN_TEST(test_zones_with_daylight_saving);

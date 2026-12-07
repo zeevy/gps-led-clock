@@ -36,6 +36,10 @@ While an alarm rings, the whole time blinks at day brightness and the buzzer bee
 
 At its time a reminder beeps and scrolls, for example `PAY THE RENT`. After that it scrolls with the date until a short press of the button clears it, or the day ends. See [Reminders and countdowns](#reminders-and-countdowns).
 
+### Message
+
+On the Wi-Fi boards, a message typed on the [web page](#web-page) beeps once and scrolls, for example `TEA IS READY`. It scrolls once, or again every 5 seconds for up to 60 minutes with the time in between. A short press of the button stops it. A ringing alarm and a reminder go first.
+
 ### Waiting for GPS time
 
 When the GPS stops sending the time, the clock keeps counting on its own for 1 hour, and the colon keeps blinking. While the GPS has no time after that, for example after a long power cut, the clock scrolls how many satellites it sees. The Wi-Fi boards take the time from the internet meanwhile, see [Wi-Fi](#wi-fi-esp32-and-d1-mini).
@@ -60,7 +64,7 @@ These are all the moon pictures the clock can draw. The phase is worked out from
 - Works indoors. The clock needs only the GPS time, not a position fix.
 - Keeps the time on its own for 1 hour when the GPS time stops.
 - Wi-Fi on the ESP32 boards and the D1 mini: set up from a phone, time from the internet when the GPS has none, and daylight saving from a time zone rule. A power saving mode, off by default.
-- A web page on the Wi-Fi boards, behind a 6 digit PIN: see the clock face live, and change the time zone, brightness, chime, info scroll and welcome text with no new upload.
+- A web page on the Wi-Fi boards, behind a 6 digit PIN: see the clock face live, set the alarms and reminders, send a message to the matrix, and change the time zone, brightness, chime, info scroll and welcome text with no new upload.
 - Up to 4 alarms with weekdays, snooze and auto stop, with a buzzer and one button. 8 on the Wi-Fi boards.
 - Up to 8 reminders: once, every day, on chosen weekdays, monthly or yearly, with a countdown like `12 DAYS TO CHRISTMAS`.
 - An hourly chime, off by default and quiet at night.
@@ -233,17 +237,20 @@ The clock makes the PIN once and keeps it after a restart. A 5 second hold scrol
 | Home | The clock face as it is on the matrix, the time and where it comes from, the GPS, the next alarm and the Wi-Fi signal. A button sets the clock from the phone's time |
 | Settings | Time zone, 12 or 24 hour, day and night brightness, dim by sun, hours or light sensor, the hourly chime, how often the info scroll comes, the welcome text, power saving, and the place for the sun times |
 | Wi-Fi | The networks nearby, and joining another one |
+| Alarms | Up to 8 alarms: the time, the days, and a switch to turn one off without deleting it |
+| Reminders | Up to 8 reminders: once, on weekdays, monthly or yearly, with the time, a countdown and the text |
+| Message | A text of up to 32 characters to scroll on the matrix, once or for up to 60 minutes, and a button to stop it |
 | System | Firmware version, board, uptime and free memory, a new PIN, and a restart |
 
 On the ESP32 boards the clock face updates twice a second. The D1 mini updates it once a second.
 
 The page is built into the firmware, so it works with no internet. It runs on plain HTTP inside your home network, so do not open the clock to the internet from your router.
 
-The values on the Settings screen are saved on the clock. After the first start they take the place of the same values in `src/config.h`, so a later upload with a new `config.h` does not change them. The [web API](docs/web-api.md) lists every request the page makes.
+The values on the Settings, Alarms and Reminders screens are saved on the clock. After the first start they take the place of the same values in `src/config.h`, so a later upload with a new `config.h` does not change them. Going back to an older release resets them, and the Wi-Fi must be set up again. The [web API](docs/web-api.md) lists every request the page makes.
 
 ## Settings
 
-The settings are in [`src/config.h`](src/config.h). On the Wi-Fi boards, the time zone, brightness, night hours, chime, info scroll, welcome text and power saving are set on the [web page](#web-page), and `config.h` gives only their first values. The pins are in [`src/board.h`](src/board.h).
+The settings are in [`src/config.h`](src/config.h). On the Wi-Fi boards, the time zone, brightness, night hours, chime, info scroll, welcome text, power saving, alarms and reminders are set on the [web page](#web-page), and `config.h` gives only their first values. The pins are in [`src/board.h`](src/board.h).
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -270,7 +277,9 @@ The settings are in [`src/config.h`](src/config.h). On the Wi-Fi boards, the tim
 
 ### Alarms and the button
 
-Set the alarms in `src/config.h`. Remove the `//` in front of `ALARM_LIST`, change the times and upload:
+On the Wi-Fi boards, set the alarms on the Alarms screen of the [web page](#web-page). There `ALARM_LIST` gives only the first list.
+
+On the Nano, set the alarms in `src/config.h`. Remove the `//` in front of `ALARM_LIST`, change the times and upload:
 
 ```cpp
 #define ALARM_LIST  { 6, 30, MONDAY_TO_FRIDAY }, { 8, 0, WEEKEND }
@@ -280,7 +289,7 @@ Each alarm is `{ hour, minute, days }` in your local time, 24 hour. The days are
 
 | Button | What it does |
 |---|---|
-| Short press, under 1 second | Alarm ringing: snooze for 9 minutes. Alarm snoozed: scroll when it rings again, for example `SNOOZE 06:39`. Reminders showing: clear them for today. Nothing going on: scroll the date and the info now |
+| Short press, under 1 second | Alarm ringing: snooze for 9 minutes. Alarm snoozed: scroll when it rings again, for example `SNOOZE 06:39`. Message showing: stop it. Reminders showing: clear them for today. Nothing going on: scroll the date and the info now |
 | Hold 2 seconds or longer | Stop the alarm for today, ringing or snoozed. A short beep at 2 seconds tells you to let go. On the Wi-Fi boards, let go before 5 seconds: the 5 and 10 second holds are for the [Wi-Fi](#wi-fi-esp32-and-d1-mini) |
 
 A press counts when you let go. While you hold the button, the alarm sound pauses.
@@ -289,7 +298,9 @@ An alarm that was stopped is saved as done for the day, so a power cut does not 
 
 ### Reminders and countdowns
 
-Set the reminders in `src/config.h`, the same way as the alarms. A long list can go over several lines, with a `\` at the end of each line but the last:
+On the Wi-Fi boards, set the reminders on the Reminders screen of the [web page](#web-page). There `REMINDER_LIST` gives only the first list.
+
+On the Nano, set the reminders in `src/config.h`, the same way as the alarms. A long list can go over several lines, with a `\` at the end of each line but the last:
 
 ```cpp
 #define REMINDER_LIST \

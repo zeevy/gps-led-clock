@@ -1,5 +1,5 @@
 // Home: the clock's display as it is now, the local time and where it came
-// from, the GPS, the next alarm and the Wi-Fi.
+// from, the GPS, the next alarm, which opens Alarms, and the Wi-Fi.
 import { useLayoutEffect, useState } from 'preact/hooks';
 import { sinceState, state } from '../data/clock.js';
 import { act } from '../data/act.js';
@@ -101,10 +101,17 @@ function Alarm({ s }) {
   const ring = RING[s.ring];
   return (
     <Card title="Next alarm" end={ring && <Chip tone={ring[0]} icon="bell">{ring[1]}</Chip>}>
-      <p class="num flex items-center gap-2 text-2xl" aria-label="Next alarm">
-        <Icon name="bell" class="text-muted" />
-        {alarmText(s.alarm, s.h24, today)}
-      </p>
+      {/* A tap opens Alarms, to change them. */}
+      <a href="#alarms" class="flex items-center gap-2">
+        <p class="num flex min-w-0 flex-1 items-center gap-2 text-2xl" aria-label="Next alarm">
+          <Icon name="bell" class="text-muted" />
+          {alarmText(s.alarm, s.h24, today)}
+        </p>
+        <span class="flex items-center text-sm text-accent-ink">
+          Alarms
+          <Icon name="chevron-right" size={18} />
+        </span>
+      </a>
     </Card>
   );
 }

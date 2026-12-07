@@ -1,7 +1,7 @@
 /**
  * @file WebForm.h
- * @brief Reads the forms the web UI posts: the settings, the Wi-Fi network and the time
- * from the phone (tested on the PC)
+ * @brief Reads the forms the web UI posts: the settings, the alarms, the reminders, a
+ * message, the Wi-Fi network and the time from the phone (tested on the PC)
  *
  * The web server gives the fields as name and value pairs. Each reader checks every
  * field before it changes anything, so a form with one bad field changes nothing.
@@ -53,6 +53,34 @@ const uint16_t CHANGED_POSITION = 0x80;
  */
 bool applySettingsForm(const FormField* fields, uint8_t count, Settings* settings, bool* is24Hour,
                        uint16_t* changed, const char** error);
+
+/**
+ * @brief Reads a POST /api/alarms form, the whole list: n, then a0 to a(n-1), each
+ * "hour,minute,days,on" with days as the bits of Events.h (Sunday is 1)
+ * @param alarms room for SETTINGS_MAX_ALARMS
+ * @return false with the reason when a field is wrong: then nothing changed
+ */
+bool applyAlarmsForm(const FormField* fields, uint8_t count, AlarmSetting* alarms, uint8_t* alarmCount,
+                     const char** error);
+
+/**
+ * @brief Reads a POST /api/reminders form, the whole list: n, then r0 to r(n-1), each
+ * "repeat,days,year,day,month,hour,minute,countdown,text" with repeat once, days,
+ * monthly or yearly. The text comes last, so it may hold commas.
+ * @param reminders room for SETTINGS_MAX_REMINDERS
+ * @return false with the reason when a field is wrong: then nothing changed
+ */
+bool applyRemindersForm(const FormField* fields, uint8_t count, Reminder* reminders, uint8_t* reminderCount,
+                        const char** error);
+
+/**
+ * @brief Reads a POST /api/message form
+ * @param text 1 to 32 characters once cleaned with fontSafeText()
+ * @param minutes how long it repeats, 0 to 60. nullptr or empty: 0, it scrolls once
+ * @param out REMINDER_TEXT_SIZE bytes
+ * @return false with the reason
+ */
+bool messageForm(const char* text, const char* minutes, char* out, uint8_t* minutesOut, const char** error);
 
 /**
  * @brief The network to save from a POST /api/wifi form

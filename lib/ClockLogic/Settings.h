@@ -20,6 +20,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "Reminders.h"
+
 const uint16_t SETTINGS_MAGIC = 0x4743;  // "GC", GPS clock
 const uint8_t SETTINGS_MAX_ALARMS = 8;
 const uint8_t SETTINGS_MAX_REMINDERS = 8;
@@ -62,14 +64,26 @@ struct Settings {
   char welcomeText[WELCOME_TEXT_SIZE];  // scrolls once at start
   uint8_t spare3[1];               // keeps the size a multiple of 4
 
+  // Version 3: alarms and reminders set in the web UI. config.h gives the first lists.
+  uint8_t alarmCount;                            // 0 to SETTINGS_MAX_ALARMS
+  uint8_t reminderCount;                         // 0 to SETTINGS_MAX_REMINDERS
+  AlarmSetting alarms[SETTINGS_MAX_ALARMS];      // days with ALARM_OFF: switched off
+  Reminder reminders[SETTINGS_MAX_REMINDERS];
+  uint8_t spare4[2];                             // keeps the size a multiple of 4
+
   // New fields go here, at the end
 };
 
-static_assert(sizeof(Settings) == 272, "Settings: version 2 is 272 bytes; add new fields at the end only");
+// Only the Wi-Fi boards save settings. AVR packs a Reminder in 41 bytes, so the Nano skips the check.
+#if !defined(__AVR__)
+static_assert(sizeof(AlarmSetting) == 3 && sizeof(Reminder) == 42, "Settings: the alarm and reminder layout is saved");
+static_assert(sizeof(Settings) == 636, "Settings: version 3 is 636 bytes; add new fields at the end only");
+#endif
 
 /**
  * @brief The settings of a board that has saved nothing yet, without the values that
- * come from config.h: the zone rule and the welcome text are empty. main.cpp fills them.
+ * come from config.h: the zone rule, the welcome text, the alarms and the reminders are
+ * empty. main.cpp fills them.
  */
 void settingsDefaults(Settings* settings);
 

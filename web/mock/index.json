@@ -14,5 +14,13 @@
   "/api/session": {
     "file": "session.json",
     "type": "application/json"
+  },
+  "/api/alarms": {
+    "file": "alarms.json",
+    "type": "application/json"
+  },
+  "/api/reminders": {
+    "file": "reminders.json",
+    "type": "application/json"
   }
 }

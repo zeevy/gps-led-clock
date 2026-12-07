@@ -20,13 +20,13 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LIB = ROOT / "lib" / "ClockLogic"
 MOCK = ROOT / "web" / "mock"
-FILES = ["state.json", "settings.json", "wifi.json", "session.json"]
+FILES = ["state.json", "settings.json", "wifi.json", "session.json", "alarms.json", "reminders.json"]
 
 
 def build(folder: pathlib.Path) -> pathlib.Path:
     program = folder / "web_mock"
     compiler = os.environ.get("CXX", "c++")
-    sources = [ROOT / "tools" / "web_mock.cpp", LIB / "WebJson.cpp", LIB / "Settings.cpp"]
+    sources = [ROOT / "tools" / "web_mock.cpp"] + [LIB / name for name in ("WebJson.cpp", "Settings.cpp", "Events.cpp", "Reminders.cpp", "ClockLogic.cpp")]
     subprocess.run(
         [compiler, "-std=c++17", "-Wall", "-Wextra", "-Werror", "-I", str(LIB), "-o", str(program)] + [str(s) for s in sources],
         check=True,

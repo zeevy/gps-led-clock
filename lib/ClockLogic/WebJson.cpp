@@ -174,6 +174,14 @@ void writeStateJson(JsonOut& out, const StateView& view) {
     out.null("alarm");
   }
   out.text("ring", ringName(view.ring));
+  if (view.message) {
+    out.beginObject("msg");
+    out.text("text", view.message);
+    out.number("left", view.messageLeft);
+    out.endObject();
+  } else {
+    out.null("msg");
+  }
   out.text("wifi", view.wifi);
   out.number("rssi", view.rssi);
   out.text("ip", view.ip);
@@ -212,6 +220,54 @@ void writeSettingsJson(JsonOut& out, const Settings& settings, bool is24Hour) {
   out.boolean("saving", settings.powerSaving != 0);
   out.decimal("lat", settings.latitude);
   out.decimal("lon", settings.longitude);
+  out.endObject();
+}
+
+void writeAlarmsJson(JsonOut& out, const AlarmSetting* alarms, uint8_t count) {
+  out.beginObject();
+  out.number("max", SETTINGS_MAX_ALARMS);
+  out.beginArray("alarms");
+  for (uint8_t i = 0; i < count; i++) {
+    out.beginObject();
+    out.number("h", alarms[i].hour);
+    out.number("m", alarms[i].minute);
+    out.number("days", alarms[i].days & EVERY_DAY);
+    out.boolean("on", !(alarms[i].days & ALARM_OFF));
+    out.endObject();
+  }
+  out.endArray();
+  out.endObject();
+}
+
+static const char* reminderKindName(uint8_t repeat) {
+  switch (repeat) {
+    case ONCE: return "once";
+    case MONTHLY: return "monthly";
+    case YEARLY: return "yearly";
+    default: return "days";
+  }
+}
+
+void writeRemindersJson(JsonOut& out, const Reminder* reminders, uint8_t count) {
+  out.beginObject();
+  out.number("max", SETTINGS_MAX_REMINDERS);
+  out.beginArray("reminders");
+  for (uint8_t i = 0; i < count; i++) {
+    const Reminder& reminder = reminders[i];
+    bool days = reminder.repeat < ONCE;
+    out.beginObject();
+    out.text("repeat", reminderKindName(reminder.repeat));
+    out.number("days", days ? reminder.repeat : 0);
+    out.number("year", reminder.repeat == ONCE ? reminder.year : 0);
+    out.number("day", days ? 0 : reminder.day);
+    out.number("month", reminder.repeat == ONCE || reminder.repeat == YEARLY ? reminder.month : 0);
+    out.number("h", reminder.hour);
+    out.number("m", reminder.minute);
+    out.number("countdown", reminder.countdownDays);
+    out.text("text", reminder.text);
+    out.endObject();
+  }
+  out.endArray();
   out.endObject();
 }
 
