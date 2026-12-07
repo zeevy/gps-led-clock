@@ -170,6 +170,8 @@ int main(int argc, char** argv) {
   system.heapBlock = 110000;
   system.appSize = 1142228;
   system.appSlot = 2031616;
+  system.slot = "app0";
+  system.updateMax = 2031616;
   system.sdk = "v5.5.1";
   system.core = "3.3.0";
   const uint8_t mac[6] = { 0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF };

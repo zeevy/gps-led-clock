@@ -228,7 +228,7 @@ export const INPUT = 'h-11 w-full min-w-0 rounded-ctl border border-line bg-surf
 // under each. A row is [name, value]. A value not known is ---.
 export function FactRows({ rows }) {
   return (
-    <dl class="grid [&>:last-child]:border-b-0">
+    <dl class="grid grid-cols-1 [&>:last-child]:border-b-0">
       {rows.map(([name, value]) => (
         <div class="flex items-center justify-between gap-2 border-b border-line py-2">
           <dt class="shrink-0 text-sm whitespace-nowrap text-muted">{name}</dt>
@@ -345,7 +345,7 @@ export function Modal({ title, onClose, onSubmit, cancel = 'Cancel', actions, ch
   const Body = onSubmit ? 'form' : 'div';
   return (
     <Dialog onClose={onClose} class="m-auto w-[min(32rem,calc(100%-2rem))] max-w-none rounded-card">
-      <Body onSubmit={onSubmit} class="grid gap-4 p-4">
+      <Body onSubmit={onSubmit} class="grid grid-cols-1 gap-4 p-4">
         <div class={`flex items-center justify-between gap-2 ${actions ? '' : '-my-2'}`}>
           <h2 class="min-w-0 text-lg font-semibold wrap-anywhere">{title}</h2>
           {!actions && <IconButton icon="x" label="Close" kind="quiet" onClick={onClose} />}

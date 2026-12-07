@@ -688,6 +688,8 @@ static SystemView sampleSystem() {
   v.heapBlock = 110000;
   v.appSize = 1142228;
   v.appSlot = 2031616;
+  v.slot = "app1";
+  v.updateMax = 2031616;
   v.sdk = "v5.5.1";
   v.core = "3.3.0";
   const uint8_t mac[6] = { 0xAA, 0xBB, 0xCC, 0x0D, 0xEE, 0xFF };
@@ -712,7 +714,8 @@ static void test_system_json() {
   TEST_ASSERT_EQUAL_STRING(
     "{\"chip\":\"ESP32-S3\",\"rev\":\"0.2\",\"cores\":2,\"mhz\":240,\"temp\":41.5,\"flash\":4194304,\"flashMhz\":80,"
     "\"psram\":2097152,\"psramFree\":2090000,\"heapSize\":327680,\"heap\":182340,\"heapMin\":150000,"
-    "\"heapBlock\":110000,\"app\":1142228,\"appSlot\":2031616,\"sdk\":\"v5.5.1\",\"core\":\"3.3.0\","
+    "\"heapBlock\":110000,\"app\":1142228,\"appSlot\":2031616,\"slot\":\"app1\",\"trial\":false,"
+    "\"rolledBack\":false,\"updateMax\":2031616,\"sdk\":\"v5.5.1\",\"core\":\"3.3.0\","
     "\"mac\":\"AA:BB:CC:0D:EE:FF\",\"reset\":\"power on\","
     "\"pins\":{\"din\":11,\"clk\":12,\"cs\":10,\"gpsRx\":6,\"button\":4,\"buzzer\":5,\"ldr\":1},"
     "\"modules\":4,\"gpsBaud\":9600,\"gpsChars\":123456,\"gpsGood\":1000,\"gpsBad\":2,\"light\":512,\"lightMax\":1023}",
@@ -723,6 +726,7 @@ static void test_system_json_writes_null_for_what_the_board_cannot_tell() {
   SystemView v = sampleSystem();
   v.chip = "ESP8266EX";
   v.revision = NO_REVISION;
+  v.slot = nullptr;
   v.temperature = NAN;
   v.heapSize = -1;
   v.heapMin = -1;
@@ -734,8 +738,20 @@ static void test_system_json_writes_null_for_what_the_board_cannot_tell() {
   TEST_ASSERT_TRUE(out.ok());
   TEST_ASSERT_NOT_NULL(strstr(buffer, "{\"chip\":\"ESP8266EX\",\"rev\":\"\",\"cores\":2,\"mhz\":240,\"temp\":null,"));
   TEST_ASSERT_NOT_NULL(strstr(buffer, "\"heapSize\":null,\"heap\":182340,\"heapMin\":null,\"heapBlock\":110000,"));
+  TEST_ASSERT_NOT_NULL(strstr(buffer, "\"slot\":null,\"trial\":false,\"rolledBack\":false,"));
   TEST_ASSERT_NOT_NULL(strstr(buffer, "\"ldr\":-1},"));
   TEST_ASSERT_NOT_NULL(strstr(buffer, "\"light\":null,\"lightMax\":1023}"));
+}
+
+static void test_system_json_tells_the_firmware_trial() {
+  SystemView v = sampleSystem();
+  v.trial = true;
+  v.rolledBack = true;
+  char buffer[900];
+  JsonOut out(buffer, sizeof(buffer));
+  writeSystemJson(out, v);
+  TEST_ASSERT_TRUE(out.ok());
+  TEST_ASSERT_NOT_NULL(strstr(buffer, "\"slot\":\"app1\",\"trial\":true,\"rolledBack\":true,\"updateMax\":2031616,"));
 }
 
 static void test_system_json_names_each_reset_and_rounds_the_temperature() {
@@ -784,7 +800,9 @@ static void test_system_json_fits_the_reply_with_long_texts_and_big_numbers() {
   v.cpuMhz = 65535;
   v.temperature = -12345.6f;
   v.flashSize = v.psramSize = v.psramFree = v.freeHeap = v.heapBlock = 4294967295UL;
-  v.appSize = v.appSlot = v.gpsBaud = v.gpsChars = v.gpsGood = v.gpsBad = 4294967295UL;
+  v.appSize = v.appSlot = v.updateMax = v.gpsBaud = v.gpsChars = v.gpsGood = v.gpsBad = 4294967295UL;
+  v.slot = longText;
+  v.trial = v.rolledBack = true;
   v.heapSize = v.heapMin = 2147483647L;
   v.flashMhz = v.lightMax = 65535;
   v.light = 32767;
@@ -994,6 +1012,7 @@ int main() {
   RUN_TEST(test_eight_long_reminders_fit_the_reply);
   RUN_TEST(test_system_json);
   RUN_TEST(test_system_json_writes_null_for_what_the_board_cannot_tell);
+  RUN_TEST(test_system_json_tells_the_firmware_trial);
   RUN_TEST(test_system_json_names_each_reset_and_rounds_the_temperature);
   RUN_TEST(test_system_json_fits_the_reply_with_long_texts_and_big_numbers);
   RUN_TEST(test_alarms_form_reads_the_whole_list);

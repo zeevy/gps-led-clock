@@ -6,6 +6,12 @@ JSON replies: `application/json`, `Cache-Control: no-store`. Refusals: `text/pla
 
 Every GET needs no PIN. Every POST except `/api/auth` needs the session cookie (`gcsid`, `HttpOnly; SameSite=Strict; Path=/; Max-Age=1800`), else `403` with the text `Enter the PIN first.`. POST bodies are `application/x-www-form-urlencoded`. Plain and url-encoded bodies over 2048 bytes are refused with `413`, and so is a `POST /api/settings`, `/api/alarms` or `/api/reminders` with more than 16 fields.
 
+Limits that keep one slow or large request from holding the clock (`include/core/web_limits.h`, `tools/patch_webserver.py`):
+
+- ESP32 boards: a multipart body is refused with `415` on every route. A plain or url-encoded body must come within 5 s, else the connection closes.
+- D1 mini: a request line, a header or a line of a form over 1024 bytes ends the request with `431`. The whole request must come within 8 s, else `408`. A url-encoded body or a query string has at most 32 fields. A multipart form has at most 4 fields that are not files, each at most 256 bytes. Over that is `413`.
+- The firmware upload, signed in, has 2 minutes.
+
 | Route | Answer |
 |---|---|
 | `GET /` | the page, gzipped, with an ETag (`304` when the browser has it) |
@@ -21,7 +27,8 @@ Every GET needs no PIN. Every POST except `/api/auth` needs the session cookie (
 | `POST /api/wifi/scan` | starts a scan in the background. `200` `Scanning.` `GET /api/wifi` shows `"scan":"busy"` until it is done |
 | `POST /api/wifi` | `ssid=<name>` and, only when typed, `pass=<password>`. No `pass` with the saved name keeps the saved password. A new name with no `pass` is an open network. `200` `Saved. The clock now joins <name>.` `400` with the reason |
 | `POST /api/pin` | `pin=<6 digits>`. `200` `PIN changed. Sign in again with the new PIN.` Every browser is signed out |
-| `POST /api/reboot` | `200` `Restarting.` The clock restarts about 1 s later |
+| `POST /api/reboot` | `200` `Restarting.` The clock restarts about 1 s later. `409` while a new firmware is on trial: a restart then brings the old one back |
+| `POST /api/firmware` | a new firmware, the app file of a release for this board (`gps-led-clock-<tag>-<env>.bin`, not the `.factory.bin`). ESP32 boards: the file as the body (`Content-Type: application/octet-stream`, with `Content-Length`). D1 mini: a `multipart/form-data` form with the file. `200` `Written. The clock restarts into the new firmware.` The clock restarts about 1 s later. See [Firmware update](#firmware-update) for the checks and the refusals |
 | `GET /api/alarms` | the alarms, below |
 | `POST /api/alarms` | the whole list, below. `200` `Saved.` `400` with the reason; then nothing was changed |
 | `GET /api/reminders` | the reminders, below |
@@ -143,6 +150,10 @@ POST field rules (a POST may carry any subset; all fields are checked before any
   "heapBlock": 110000,
   "app": 1142228,
   "appSlot": 2031616,
+  "slot": "app0",
+  "trial": false,
+  "rolledBack": false,
+  "updateMax": 2031616,
   "sdk": "v5.5.1",
   "core": "3.3.0",
   "mac": "AA:BB:CC:DD:EE:FF",
@@ -163,6 +174,7 @@ POST field rules (a POST may carry any subset; all fields are checked before any
 - `flash`: flash size in bytes. `flashMhz`: flash speed. `psram` and `psramFree`: PSRAM in bytes, `0` when there is none.
 - `heapSize`: heap in all, `heap`: free heap now (as in the state), `heapMin`: the least free heap since the start, `heapBlock`: the biggest free block. All in bytes. `heapSize` and `heapMin` are `null` on the D1 mini.
 - `app`: the firmware's size in bytes. `appSlot`: the most it can be: the app partition on the ESP32 boards, the 1 MB code area on the D1 mini (1044464 bytes).
+- `slot`: the app slot the firmware runs from, `app0` or `app1`. `null` on the D1 mini. `trial`: a new firmware from the web page is on trial (ESP32). `rolledBack`: the last firmware from the web page did not pass its trial, so the clock went back to this one. It stays `true` until the next upload starts writing. `updateMax`: the largest firmware file `POST /api/firmware` takes, in bytes: the other app slot on the ESP32 boards, the free space after the firmware on the D1 mini. `0` when the board has no room for an update.
 - `sdk`: the Espressif SDK version. `core`: the Arduino core version. `mac`: the Wi-Fi MAC.
 - `reset`: why the chip last started: `power on`, `restart` (the firmware restarted it, as after `POST /api/reboot`), `panic` (a crash), `watchdog`, `brownout` (the supply dropped too low), `deep sleep`, `external pin`, `reset over USB` (as after an upload on the S3, C3 and C6) or `unknown`.
 - `pins`: the GPIO numbers this build uses: the matrix `din` (SPI MOSI), `clk` (SPI SCK) and `cs`, the GPS module's TX on `gpsRx`, the button, the buzzer and the light sensor. The GPS only sends to the clock, so it has no TX pin. On the D1 mini `ldr` is `17`, its only analog pin A0.
@@ -212,3 +224,24 @@ POST field rules (a POST may carry any subset; all fields are checked before any
 - At its time a reminder beeps and scrolls, then scrolls with the date until a short press clears it or the day ends.
 
 `POST /api/reminders` sends the whole list and replaces it: `n=<0 to 8>`, then `r0` to `r<n-1>`, each `repeat,days,year,day,month,hour,minute,countdown,text` with every number present (0 where unused). The text comes last, so it may hold commas. For example `n=1&r0=yearly,0,0,25,12,9,0,10,CHRISTMAS`. A date that does not exist (31 April, 29 February in a once reminder of a year that has none) is refused. A reminder sent the same as before keeps its "cleared today".
+
+## Firmware update
+
+`POST /api/firmware` takes the app file of a release. The clock checks it as it comes in, and refuses it at once when a check fails. Then it closes the connection, so a browser may see the connection drop instead of the answer. The page checks the same before it sends, so it can say why first.
+
+| Status | Answer |
+|---|---|
+| `400` | `This is not a firmware file.` (the first byte is not 0xE9), `This is the factory file. Pick the file without .factory in its name.` (ESP32: the first byte is 0xFF, or there is no app description at byte 32), `This file is not firmware for this clock's board.` (no `GPSCLK-FW:<env>:` tag for this board in the file), `The file ended too soon.` or `No firmware file came.` |
+| `403` | `Enter the PIN first.` The PIN is checked before the file is read |
+| `408` | `The upload took too long.` The whole file must come within 2 minutes |
+| `409` | ESP32: `The new firmware is still on trial. ...` A new file would go into the slot of the old firmware |
+| `411` | ESP32: `Send the file with its length.` |
+| `413` | `The file is too big for this clock.` (over `updateMax`) |
+| `415` | ESP32: a multipart form. Send the file as the body |
+| `500` | the update library's reason, as `Writing failed: ...` |
+
+Each build has a tag, `GPSCLK-FW:<env>:<version>`, for example `GPSCLK-FW:esp32s3:v2.1.0`. A file is taken only with the tag of the clock's own env, so a file for another board, or from another project, is refused before the clock starts from it.
+
+On the ESP32 boards the new firmware goes into the other app slot, and starts on trial. It is kept once it has been on the home Wi-Fi for 10 seconds. A crash, a hang, or no Wi-Fi for 10 minutes brings the old firmware back: the bootloader starts it at the next restart. While on trial, power saving keeps the Wi-Fi on, `POST /api/reboot` and `POST /api/firmware` answer `409`, and `GET /api/system` says `"trial": true`.
+
+The D1 mini writes the new firmware after the running one, and copies it over at the next start. It has no rollback, so a firmware that does not start needs the USB cable.

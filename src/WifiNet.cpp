@@ -36,6 +36,7 @@
 #include <WifiJoin.h>
 
 #include "config.h"
+#include "Firmware.h"
 #include "WebUi.h"
 
 static const uint32_t NET_STEP_MS = 100;                  // the Wi-Fi rules run this often
@@ -378,6 +379,7 @@ static void step(uint32_t nowMs, bool gpsTime) {
   bool ntpSeen = ntpTimeSeen;
   ntpTimeSeen = false;
   in.radioWanted = saver.radioWanted(nowMs, in.hasLogin, gpsTime, ntpSeen);
+  if (fwOnTrial()) in.radioWanted = true;  // a new firmware proves itself on the Wi-Fi
 
   switch (join.update(in)) {
     case WIFI_DO_JOIN:
@@ -454,10 +456,11 @@ void netUpdate(uint32_t nowMs, bool gpsTime) {
     step(nowMs, gpsTime);
   }
   if (portalOn) dns.processNextRequest();
-  if (serverOn) {
-    server.handleClient();
-    webLoop(millis());  // not nowMs: a request just handled may have set a time after it
-  }
+  if (serverOn) server.handleClient();
+  // Also with the server off: power saving may turn the radio off while a restart into
+  // a new firmware is due. millis(), not nowMs: a request just handled may have set a
+  // time after it.
+  webLoop(millis());
 #if defined(ARDUINO_ARCH_ESP8266)
   if (mdnsOn) MDNS.update();
 #endif
@@ -505,6 +508,18 @@ void netStatusText(char* text, size_t size) {
 
 bool netHotspotOpen() {
   return portalOn;
+}
+
+bool netOnline() {
+  return join.state() == WIFI_STATE_ONLINE;
+}
+
+void netStayAwake(bool awake) {
+#if defined(ARDUINO_ARCH_ESP8266)
+  (void)awake;
+#else
+  WiFi.setSleep(!awake);
+#endif
 }
 
 const char* netStateName() {

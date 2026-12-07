@@ -71,7 +71,7 @@ jobs:
 
           ## Wemos D1 mini (d1_mini)
 
-          Flash `gps-led-clock-@TAG@-d1_mini.bin` at 0x0 with [esptool](https://docs.espressif.com/projects/esptool/) (`pip install esptool`). The saved settings stay.
+          Flash `gps-led-clock-@TAG@-d1_mini.bin` at 0x0 with [esptool](https://docs.espressif.com/projects/esptool/) (`pip install esptool`). The saved settings stay. A clock that already runs a release with the web firmware update can also take this file on its web page (System, Update).
 
           ```
           esptool --port /dev/ttyUSB0 write-flash 0x0 gps-led-clock-@TAG@-d1_mini.bin
@@ -82,7 +82,9 @@ jobs:
           Each board has two files:
 
           - `gps-led-clock-@TAG@-<env>.factory.bin` is for a new board. Flash it at 0x0. It has the bootloader and the partition table, and it clears the saved settings.
-          - `gps-led-clock-@TAG@-<env>.bin` is the app only, for an update. Flash it at 0x10000. The saved settings stay.
+          - `gps-led-clock-@TAG@-<env>.bin` is the app only, for an update. Upload it on the clock's web page (System, Update), or flash it at 0x10000. The saved settings stay.
+
+          After an update from the web page the clock may run from its second app slot, and then a flash at 0x10000 does not take effect. Clear the slot choice first with `esptool --port /dev/ttyUSB0 erase-region 0xe000 0x2000`, then flash at 0x10000. The saved settings stay. Or flash the factory file.
 
           Coming from a release without the web UI on esp32dev, lolin_s2_mini, esp32c3 or esp32c6: flash the factory file once. These boards now have two app slots of 1.94 MB in their flash layout, so the web UI can take a firmware file. The factory file clears the saved settings, so set up the Wi-Fi again. The esp32s3 keeps its layout.
 

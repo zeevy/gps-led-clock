@@ -59,6 +59,16 @@ void netHotspotText(char* text, size_t size);
 
 bool netHotspotOpen();
 
+/** @brief Joined the home network */
+bool netOnline();
+
+/**
+ * @brief Keeps the radio awake while a firmware file comes, on the ESP32 boards. With
+ * the modem sleep the ESP32 has by default, an upload took over 2 minutes at -79 dBm,
+ * and 78 s without it at -83 dBm. Nothing on the D1 mini, which has no board to test.
+ */
+void netStayAwake(bool awake);
+
 /**
  * @brief The time from NTP, once after each NTP sync
  * @param utcSeconds UTC seconds from 2000-01-01

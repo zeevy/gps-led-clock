@@ -240,13 +240,23 @@ The clock makes the PIN once and keeps it after a restart. A 5 second hold scrol
 | Alarms | Up to 8 alarms: the time, the days, and a switch to turn one off without deleting it |
 | Reminders | Up to 8 reminders: once, on weekdays, monthly or yearly, with the time, a countdown and the text |
 | Message | A text of up to 32 characters to scroll on the matrix, once or for up to 60 minutes, and a button to stop it |
-| System | Firmware version, board, uptime, why it last started, the core and SDK versions; the chip model, cores, CPU speed, flash, PSRAM and MAC; heap, PSRAM and firmware space used; the chip temperature (ESP32-S2, S3, C3 and C6, and classic ESP32 chips that have the sensor) and the light sensor reading; the GPS serial speed and sentence counts; the pins in use; a new PIN, and a restart |
+| System | Firmware version, board, uptime, why it last started, the core and SDK versions; the chip model, cores, CPU speed, flash, PSRAM and MAC; heap, PSRAM and firmware space used; the chip temperature (ESP32-S2, S3, C3 and C6, and classic ESP32 chips that have the sensor) and the light sensor reading; the GPS serial speed and sentence counts; the pins in use; a new PIN, a restart, and a [firmware update](#firmware-update) |
 
 On the ESP32 boards the clock face updates twice a second. The D1 mini updates it once a second.
 
 The page is built into the firmware, so it works with no internet. It runs on plain HTTP inside your home network, so do not open the clock to the internet from your router.
 
 The values on the Settings, Alarms and Reminders screens are saved on the clock. After the first start they take the place of the same values in `src/config.h`, so a later upload with a new `config.h` does not change them. Going back to an older release resets them, and the Wi-Fi must be set up again. The [web API](docs/web-api.md) lists every request the page makes.
+
+### Firmware update
+
+On the System screen, Update takes the `.bin` file of a [release](https://github.com/zeevy/gps-led-clock/releases) for the clock's board: `gps-led-clock-<tag>-<board>.bin`, not the `.factory.bin`. The page checks the file before it sends it, and the clock checks it again as it comes in, so a file for another board is refused. The matrix shows a bar while the clock writes, then it restarts into the new firmware. The saved settings stay.
+
+On the ESP32 boards the new firmware starts on trial. It is kept once it has been on your Wi-Fi for 10 seconds. If it crashes, hangs, or does not join the Wi-Fi within 10 minutes, the clock goes back to the old firmware, and the System screen says so. While on trial, power saving keeps the Wi-Fi on, and a restart or a second update has to wait.
+
+The D1 mini has no trial. If a new firmware does not start, flash it again over USB.
+
+After a web update an ESP32 may run from its second app slot. `pio run -t upload` sets it back to the first slot by itself. A bare esptool write of the app file at 0x10000 does not, so then flash the factory file of a release, or clear the slot choice first with `esptool --port <port> erase-region 0xe000 0x2000`. The saved settings stay.
 
 ## Settings
 
