@@ -69,6 +69,7 @@
 #include "board.h"
 #include "WifiNet.h"
 #include "WebUi.h"
+#include "Firmware.h"
 
 // ============================================================================
 // FIXED VALUES (the settings are in config.h)
@@ -1065,6 +1066,7 @@ void serviceEvents() {
   syncClockFromGps();
   #if HAS_WIFI
   netUpdate(now, gpsHasTime());
+  fwUpdate(now, netOnline());
   syncClockFromNtp();
   if (settingsDirty && now - settingsChangedMs >= SETTINGS_SAVE_DELAY_MS) saveSettings();
   #endif
@@ -1398,6 +1400,32 @@ void clockSystemView(SystemView* view) {
   view->light = ldrRead();  // read now, in any brightness mode: one read per request
   view->lightMax = 1023;  // ldrRead() reads 10 bits on every board (board.h)
 }
+
+static bool firmwareBar = false;  // the matrix shows the firmware upload
+
+/**
+ * The firmware upload runs inside the web server, so the loop and any scroll wait for it.
+ * A frame across the matrix fills from the left. The bar stays until the restart.
+ */
+void clockFirmwareProgress(int8_t percent) {
+  if (percent < 0) {
+    if (!firmwareBar) return;
+    firmwareBar = false;
+    ledMatrix.fillScreen(LOW);
+    ledMatrix.write();
+    shownDigits = TimeDigits();  // all digits are drawn again
+    return;
+  }
+  if (!firmwareBar) {
+    firmwareBar = true;
+    scrollBreaks++;  // a scroll that was running stops after the upload
+  }
+  int width = ledMatrix.width();
+  ledMatrix.fillScreen(LOW);
+  ledMatrix.drawRect(0, 1, width, 6, HIGH);
+  ledMatrix.fillRect(1, 2, (width - 2) * percent / 100, 4, HIGH);
+  ledMatrix.write();
+}
 #endif
 
 // ============================================================================
@@ -1405,6 +1433,9 @@ void clockSystemView(SystemView* view) {
 // ============================================================================
 
 void setup() {
+  #if HAS_WIFI
+  fwBegin();  // first: a new firmware that hangs in setup() still goes back to the old one
+  #endif
   #if ENABLE_SERIAL_DEBUG
   Serial.begin(115200);
   #endif
@@ -1465,6 +1496,9 @@ void setup() {
 void loop() {
   readGps();
   serviceEvents();
+  #if HAS_WIFI
+  if (firmwareBar) return;  // a new firmware is written: the bar stays until the restart
+  #endif
 
   #if ENABLE_SERIAL_DEBUG
   static unsigned long lastStatusMs = 0;

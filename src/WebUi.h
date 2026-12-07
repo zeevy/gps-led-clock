@@ -59,6 +59,11 @@ void clockSetReminders(const Reminder* list, uint8_t count);
 void clockShowMessage(const char* text, uint8_t minutes);
 /** @brief Stops the message */
 void clockStopMessage();
+/**
+ * @brief The firmware upload: 0 to 100 draws its progress as a bar, which stays until the
+ * restart. -1: the upload failed, and the clock shows again.
+ */
+void clockFirmwareProgress(int8_t percent);
 
 #endif
 

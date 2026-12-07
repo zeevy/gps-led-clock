@@ -17,12 +17,16 @@
 #include <WebJson.h>
 #include <WebSocketText.h>
 
+#include "Firmware.h"
 #include "WifiNet.h"
 #include "web_page.h"
+#include "core/web_limits.h"
 
 #if defined(ARDUINO_ARCH_ESP8266)
 #include <flash_hal.h>
 #include <user_interface.h>
+
+#include "core/web_read.h"
 #else
 #include <errno.h>
 #include <esp_image_format.h>
@@ -401,6 +405,7 @@ static void handleSystem() {
   if (!onHomeNetwork()) return;
   SystemView view = {};
   fillChip(&view);
+  fwFillSystem(&view);
   view.freeHeap = freeHeap();
   view.pins = { (int8_t)MOSI, (int8_t)SCK, (int8_t)PIN_MATRIX_CS, (int8_t)PIN_GPS_RX, (int8_t)PIN_BUTTON,
                 (int8_t)PIN_BUZZER, (int8_t)PIN_LDR };
@@ -573,9 +578,153 @@ static void handleWifiChange() {
 
 static void handleReboot() {
   if (!onHomeNetwork() || !requirePin()) return;
+  if (fwOnTrial()) {
+    // The bootloader takes any restart before the new firmware is kept as a failure
+    sendText(409, "The new firmware is on trial, and a restart now brings the old one back. "
+                  "Wait until it is kept, 10 seconds after it joins the Wi-Fi.");
+    return;
+  }
   sendText(200, "Restarting.");
   restartDue = true;
   restartAtMs = millis();
+}
+
+// ----------------------------------------------------------------------------
+// A new firmware: POST /api/firmware (Firmware.h). The ESP32 boards take the file
+// as the plain body: the server hands it over in pieces of 1436 bytes, and refuses
+// multipart (tools/patch_webserver.py). The D1 mini server has no such way, so its
+// page sends a form, and the server hands over the file part in pieces of 2048 bytes.
+// The piece handler checks the PIN at the first piece, so a stranger's file is not
+// read. The done handler runs after the last piece and answers.
+// ----------------------------------------------------------------------------
+
+static bool uploadStarted = false;   // a file began in this request
+static bool uploadAnswered = false;  // refused during the body: answered, and the connection closed
+static bool uploadWritten = false;   // the whole file is written and checked
+static uint16_t uploadStatus = 0;    // why it failed at the end, with the text in fwError()
+static uint32_t uploadStartMs = 0;
+static uint32_t uploadLength = 0;    // the whole body, for the progress, 0 when not known
+static int8_t uploadPercent = -1;
+
+/** An upload that does not end in a restart: drop what is written, and show the time again */
+static void uploadStopped() {
+  fwAbort();
+  clockFirmwareProgress(-1);
+  netStayAwake(false);
+}
+
+/** Refuses during the body: the answer, then the connection closes, so the server reads no more. */
+static void refuseUpload(uint16_t status, const char* text) {
+  uploadAnswered = true;
+  uploadStopped();
+  sendText(status, text);
+  server->client().stop();
+}
+
+static void uploadBegin(long length) {
+  bool again = uploadWritten;
+  uploadStarted = true;
+  uploadAnswered = false;
+  uploadStatus = 0;
+  uploadPercent = -1;
+  if (netHotspotOpen()) return refuseUpload(404, "Not found");
+  if (!signedIn()) return refuseUpload(403, "Enter the PIN first.");
+  // A second file in one form: the first is written already
+  if (again) return refuseUpload(400, "Send one firmware file at a time.");
+#if defined(ARDUINO_ARCH_ESP8266)
+  webRequestAllowUpload();
+#endif
+  uploadLength = length > 0 ? (uint32_t)length : 0;
+  uint16_t status = fwStart(length);
+  if (status != 0) return refuseUpload(status, fwError());
+  uploadStartMs = millis();
+  netStayAwake(true);
+}
+
+static void uploadPiece(const uint8_t* data, size_t size, uint32_t doneBytes) {
+  if (!uploadStarted || uploadAnswered) return;
+  if (millis() - uploadStartMs >= WEB_MAX_UPLOAD_MS) return refuseUpload(408, "The upload took too long.");
+  uint16_t status = fwWrite(data, size);
+  if (status != 0) return refuseUpload(status, fwError());
+  int8_t percent = uploadLength > 0 ? (int8_t)((uint64_t)doneBytes * 100 / uploadLength) : 0;
+  if (percent > 100) percent = 100;
+  if (percent != uploadPercent) {
+    uploadPercent = percent;
+    clockFirmwareProgress(percent);
+  }
+}
+
+static void uploadEnd() {
+  if (!uploadStarted || uploadAnswered) return;
+  uploadStatus = fwFinish();
+  uploadWritten = uploadStatus == 0;
+  if (!uploadWritten) {
+    uploadStopped();
+    return;
+  }
+  // The new firmware is set to start. The clock restarts into it even when the
+  // request then fails and the done handler never runs.
+  restartDue = true;
+  restartAtMs = millis();
+}
+
+static void uploadBrokeOff() {
+  if (uploadStarted && !uploadAnswered) uploadStopped();
+  uploadStarted = false;
+  uploadAnswered = false;
+  uploadWritten = false;
+}
+
+#if defined(ARDUINO_ARCH_ESP8266)
+
+static void handleFirmwarePiece() {
+  HTTPUpload& upload = server->upload();
+  switch (upload.status) {
+    case UPLOAD_FILE_START: uploadBegin(0); uploadLength = upload.contentLength; break;
+    case UPLOAD_FILE_WRITE: uploadPiece(upload.buf, upload.currentSize, upload.totalSize + upload.currentSize); break;
+    case UPLOAD_FILE_END: uploadEnd(); break;
+    default: uploadBrokeOff(); break;
+  }
+}
+
+#else
+
+static void handleFirmwarePiece() {
+  HTTPRaw& raw = server->raw();
+  switch (raw.status) {
+    case RAW_START: uploadBegin(server->clientContentLength()); break;
+    case RAW_WRITE:
+      uploadPiece(raw.buf, raw.currentSize, raw.totalSize);
+      delay(1);  // the idle task runs too, on the boards with one core
+      break;
+    case RAW_END: uploadEnd(); break;
+    default: uploadBrokeOff(); break;
+  }
+}
+
+#endif
+
+static void handleFirmwareDone() {
+  bool started = uploadStarted;
+  bool answered = uploadAnswered;
+  bool written = uploadWritten;
+  uploadStarted = false;
+  uploadAnswered = false;
+  uploadWritten = false;
+  if (answered) return;
+  // The PIN was checked at the first piece. A sign in that ran out during the
+  // upload does not undo a file that is written and set to start.
+  if (written) {
+    sendText(200, "Written. The clock restarts into the new firmware.");
+    return;
+  }
+  uploadStopped();
+  if (!onHomeNetwork() || !requirePin()) return;
+  if (!started) {
+    sendText(400, "No firmware file came.");  // a form without a file
+    return;
+  }
+  sendText(uploadStatus != 0 ? uploadStatus : 500, fwError());
 }
 
 // ----------------------------------------------------------------------------
@@ -723,6 +872,7 @@ void webBegin(PageServer& pageServer, Settings* savedSettings) {
   server->on("/api/time", HTTP_POST, handleTime);
   server->on("/api/reboot", HTTP_POST, handleReboot);
   server->on("/api/system", HTTP_GET, handleSystem);
+  server->on("/api/firmware", HTTP_POST, handleFirmwareDone, handleFirmwarePiece);
 #if defined(ARDUINO_ARCH_ESP32)
   server->on("/api/live", HTTP_GET, handleLive);
 #endif

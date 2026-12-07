@@ -179,6 +179,10 @@ struct SystemView {
   uint32_t heapBlock;     // the biggest free block
   uint32_t appSize;       // bytes of the running firmware
   uint32_t appSlot;       // the most the firmware can be
+  const char* slot;       // the app slot it runs from, "app0" or "app1", nullptr on the D1 mini
+  bool trial;             // a firmware from the web page is on trial (ESP32, see src/Firmware.h)
+  bool rolledBack;        // the last firmware from the web page did not prove itself (ESP32)
+  uint32_t updateMax;     // the largest firmware file the web page can send, 0 for none
   const char* sdk;        // the Espressif SDK version
   const char* core;       // the Arduino core version
   uint8_t mac[6];         // the Wi-Fi station MAC

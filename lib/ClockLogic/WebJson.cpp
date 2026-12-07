@@ -337,6 +337,11 @@ void writeSystemJson(JsonOut& out, const SystemView& view) {
   out.unsignedNumber("heapBlock", view.heapBlock);
   out.unsignedNumber("app", view.appSize);
   out.unsignedNumber("appSlot", view.appSlot);
+  if (view.slot) out.text("slot", view.slot);
+  else out.null("slot");
+  out.boolean("trial", view.trial);
+  out.boolean("rolledBack", view.rolledBack);
+  out.unsignedNumber("updateMax", view.updateMax);
   out.text("sdk", view.sdk);
   out.text("core", view.core);
   out.text("mac", mac);

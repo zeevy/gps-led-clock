@@ -70,13 +70,51 @@ export async function post(path, fields = {}) {
 }
 
 // Asks whether this browser is signed in. The session cookie is out of the
-// page's reach, so the clock has a route for it.
-async function checkSignIn() {
+// page's reach, so the clock has a route for it. Resolves to the answer.
+export async function checkSignIn() {
   try {
     signedIn.value = !!(await getJson('/api/session')).in;
   } catch {
     // Not known while the clock does not answer.
   }
+  return signedIn.value;
+}
+
+// The firmware upload can take a minute on a slow Wi-Fi. The clock gives up
+// after 2 minutes.
+const UPLOAD_MS = 150000;
+
+// Sends a firmware file, and tells its progress from 0 to 1. The ESP32
+// boards take the file as the body. The D1 mini takes it as a form, the one
+// way its server reads a file. Resolves to the clock's words. Throws as post
+// does.
+export function upload(path, file, asForm, progress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', path);
+    xhr.timeout = UPLOAD_MS;
+    xhr.upload.onprogress = (e) => e.lengthComputable && progress(e.loaded / e.total);
+    xhr.onload = () => {
+      const words = xhr.responseText.trim();
+      if (xhr.status === 403) {
+        signedIn.value = false;
+        pinAsked.value = true;
+      }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(words);
+      else reject(Object.assign(new Error(words || `The clock refused it (${xhr.status}).`), { status: xhr.status }));
+    };
+    // The clock closes the connection when it refuses the file part way. It
+    // still runs the old firmware then.
+    xhr.onerror = xhr.ontimeout = () => reject(new Error('The upload stopped. The clock still runs its old firmware.'));
+    if (asForm) {
+      const form = new FormData();
+      form.append('file', file, file.name);
+      xhr.send(form);
+    } else {
+      xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+      xhr.send(file);
+    }
+  });
 }
 
 // Signs in with the PIN. Resolves on success. Throws with the clock's
