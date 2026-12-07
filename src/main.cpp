@@ -17,10 +17,10 @@
  *   Without any GPS data it scrolls NO_GPS_DATA_MESSAGE.
  * - Lower brightness at night: by the hours, or from sunset to sunrise. Or the brightness
  *   follows a light sensor (LDR).
- * - Alarms from config.h. The time blinks and the buzzer sounds. A short press of
+ * - Alarms from config.h, or from the web UI on the Wi-Fi boards. The time blinks and the buzzer sounds. A short press of
  *   the button snoozes, a 2 second hold stops it for the day. A short press with
  *   no alarm scrolls the date now.
- * - Reminders from config.h: a beep and a scroll at their time. Then they scroll with
+ * - Reminders from config.h, or from the web UI on the Wi-Fi boards: a beep and a scroll at their time. Then they scroll with
  *   the date until a short press clears them or the day ends.
  * - An hourly chime, off by default.
  * - 12 or 24 hour format. Nano: cut the power during the start up animation 5 times in
@@ -30,12 +30,13 @@
  *   A 5 second hold scrolls the address and the web PIN, a 10 second hold opens the
  *   hotspot. The Wi-Fi code is in WifiNet.cpp.
  * - Wi-Fi boards: a web UI on the home network (WebUi.cpp) with the live matrix, the
- *   settings, the Wi-Fi network, the time from the phone and the PIN. Its settings
- *   replace the config.h values below; config.h gives their first values.
+ *   settings, the alarms, the reminders, a message to scroll, the Wi-Fi network, the time
+ *   from the phone and the PIN. Its settings replace the config.h values below; config.h
+ *   gives their first values.
  *
  * Settings are in config.h, pins in board.h, and the logic that needs no hardware
- * (date maths, moon, sun, light sensor, text, alarms, reminders, button, sounds, the rule
- * table, Wi-Fi rules, saved settings, time zones) in lib/ClockLogic.
+ * (date maths, moon, sun, light sensor, text, alarms, reminders, the message, button, sounds,
+ * the rule table, Wi-Fi rules, saved settings, time zones) in lib/ClockLogic.
  * setup() and loop() are at the end of this file.
  *
  * @author zeevy
@@ -54,6 +55,7 @@
 #include <Sound.h>
 #include <Rules.h>
 #include <Reminders.h>
+#include <Message.h>
 #include <Sun.h>
 #include <LightSensor.h>
 #include <FlashTables.h>
@@ -117,7 +119,8 @@ static_assert(EEPROM_POSITION_ADDR + 8 <= STORAGE_SIZE, "board.h: STORAGE_SIZE i
 #define USE_SUN (ENABLE_SUN_TIMES || BRIGHTNESS_MODE == BRIGHTNESS_SUN || HAS_WIFI)
 #define USE_LDR (BRIGHTNESS_MODE == BRIGHTNESS_LDR || HAS_WIFI)
 
-// Alarms from config.h
+// Alarms from config.h. On the Wi-Fi boards these are only the first list: after that
+// the web UI keeps the list in the settings.
 #ifdef ALARM_LIST
 const AlarmSetting ALARMS[] = { ALARM_LIST };
 const uint8_t ALARM_COUNT = sizeof(ALARMS) / sizeof(ALARMS[0]);
@@ -163,15 +166,27 @@ bool colonOn = false;
 unsigned long lastGoodSentenceMs = 0;  // When the last GPS sentence with a good checksum arrived
 TimeDigits shownDigits;                // The digits on the screen now. A space means "draw it again".
 
+#if HAS_WIFI
+// The alarms of the settings, with no days for one switched off (useEventLists())
+AlarmSetting activeAlarms[MAX_ALARMS];
+AlarmState alarmStates[MAX_ALARMS];
+TimedEvents events(activeAlarms, alarmStates, 0, EVENT_TIMES, ENABLE_HOURLY_CHIME, NIGHT_START_HOUR, NIGHT_END_HOUR);
+#else
 AlarmState alarmStates[ALARM_COUNT > 0 ? ALARM_COUNT : 1];
 TimedEvents events(ALARMS, alarmStates, ALARM_COUNT, EVENT_TIMES, ENABLE_HOURLY_CHIME,
                    NIGHT_START_HOUR, NIGHT_END_HOUR);
+#endif
 Button button;
 SoundPlayer sound;
 PressAction pendingAction = ACTION_NONE;  // A press that needs a scroll; loop() does it
 
+#if HAS_WIFI
+uint16_t reminderClearedDays[MAX_REMINDERS];
+Reminders reminders(nullptr, reminderClearedDays, 0, ALARM_MISSED_MINUTES * 60UL);  // the table comes from the settings
+#else
 uint16_t reminderClearedDays[REMINDER_COUNT > 0 ? REMINDER_COUNT : 1];
 Reminders reminders(REMINDERS, reminderClearedDays, REMINDER_COUNT, ALARM_MISSED_MINUTES * 60UL);
+#endif
 bool reminderScrollDue = false;  // A reminder reached its time: loop() beeps and scrolls it
 
 #if USE_SUN
@@ -204,10 +219,16 @@ uint32_t lastGpsTimeMs = 0;        // when the GPS last set the clock
 bool ntpTimeSeen = false;          // NTP set the clock at least once, for the serial monitor
 uint8_t timeSource = TIME_FROM_NONE;  // where the own clock got its time, for the web UI
 uint32_t timeSetMs = 0;               // when
+Message message;                   // the message from the web UI
+bool messageScrolling = false;     // its scroll is on the matrix now
 #endif
 
 // The values the web UI changes on the Wi-Fi boards. The Nano has the config.h values.
 #if HAS_WIFI
+inline uint8_t alarmCount() { return settings.alarmCount; }
+inline uint8_t reminderCount() { return settings.reminderCount; }
+inline const Reminder* reminderTable() { return settings.reminders; }
+inline bool messageShowing() { return message.showing(); }
 inline uint8_t dayBrightness() { return settings.dayBrightness; }
 inline uint8_t nightBrightness() { return settings.nightBrightness; }
 inline uint8_t brightnessMode() { return settings.brightnessMode; }
@@ -215,6 +236,10 @@ inline uint8_t nightStartHour() { return settings.nightStartHour; }
 inline uint8_t nightEndHour() { return settings.nightEndHour; }
 inline uint32_t infoEveryMs() { return settings.infoEverySeconds * 1000UL; }
 #else
+constexpr uint8_t alarmCount() { return ALARM_COUNT; }
+constexpr uint8_t reminderCount() { return REMINDER_COUNT; }
+inline const Reminder* reminderTable() { return REMINDERS; }
+constexpr bool messageShowing() { return false; }
 inline uint8_t dayBrightness() { return LED_BRIGHTNESS_HIGH; }
 inline uint8_t nightBrightness() { return LED_BRIGHTNESS_LOW; }
 inline uint8_t brightnessMode() { return BRIGHTNESS_MODE; }
@@ -542,6 +567,10 @@ void loadSettings() {
   defaults.powerSaving = ENABLE_POWER_SAVING;
   defaults.infoEverySeconds = DATE_DISPLAY_INTERVAL_MS / 1000;
   fontSafeText(defaults.welcomeText, WELCOME_TEXT_SIZE, WELCOME_MESSAGE);
+  defaults.alarmCount = ALARM_COUNT;
+  for (uint8_t i = 0; i < ALARM_COUNT; i++) defaults.alarms[i] = ALARMS[i];
+  defaults.reminderCount = REMINDER_COUNT;
+  for (uint8_t i = 0; i < REMINDER_COUNT; i++) defaults.reminders[i] = REMINDERS[i];
 
   uint8_t bytes[STORAGE_SIZE - EEPROM_SETTINGS_ADDR];
   for (size_t i = 0; i < sizeof(bytes); i++) bytes[i] = EEPROM.read(EEPROM_SETTINGS_ADDR + i);
@@ -569,6 +598,16 @@ void settingsChanged() {
 
 bool clockIs24Hour() {
   return is24Hour;
+}
+
+/** Gives the alarm and reminder lists of the settings to the event code. */
+void useEventLists() {
+  for (uint8_t i = 0; i < MAX_ALARMS; i++) {
+    activeAlarms[i] = settings.alarms[i];
+    if (activeAlarms[i].days & ALARM_OFF) activeAlarms[i].days = 0;  // switched off: never due
+  }
+  events.setCount(settings.alarmCount);
+  reminders.setTable(settings.reminders, settings.reminderCount);
 }
 
 void clockSaveSettingsNow() {
@@ -806,10 +845,10 @@ void scrollReminder(const Reminder& reminder, uint8_t daysLeft) {
  */
 void scrollTodaysReminders() {
   uint8_t breaks = scrollBreaks;
-  for (uint8_t i = 0; i < REMINDER_COUNT && scrollBreaks == breaks; i++) {
+  for (uint8_t i = 0; i < reminderCount() && scrollBreaks == breaks; i++) {
     if (!(reminders.showing() & (1 << i))) continue;
     Reminder reminder;
-    copyFromFlash(&reminder, &REMINDERS[i], sizeof(reminder));
+    copyFromFlash(&reminder, &reminderTable()[i], sizeof(reminder));
     scrollReminder(reminder, 0);
   }
 }
@@ -822,9 +861,9 @@ bool scrollCountdowns() {
   uint16_t today = localSecondsNow() / 86400UL;
   uint8_t breaks = scrollBreaks;
   bool scrolled = false;
-  for (uint8_t i = 0; i < REMINDER_COUNT && scrollBreaks == breaks; i++) {
+  for (uint8_t i = 0; i < reminderCount() && scrollBreaks == breaks; i++) {
     Reminder reminder;
-    copyFromFlash(&reminder, &REMINDERS[i], sizeof(reminder));
+    copyFromFlash(&reminder, &reminderTable()[i], sizeof(reminder));
     uint8_t days = daysToReminder(reminder, today);
     if (days == 0) continue;
     scrollReminder(reminder, days);
@@ -901,8 +940,8 @@ void debugLine(const __FlashStringHelper* text) {
  */
 void loadEventDays() {
   #if HAS_WIFI
-  for (uint8_t i = 0; i < ALARM_COUNT; i++) alarmStates[i].doneDay = settings.alarmDoneDays[i];
-  for (uint8_t i = 0; i < REMINDER_COUNT; i++) reminderClearedDays[i] = settings.reminderClearedDays[i];
+  for (uint8_t i = 0; i < MAX_ALARMS; i++) alarmStates[i].doneDay = settings.alarmDoneDays[i];
+  for (uint8_t i = 0; i < MAX_REMINDERS; i++) reminderClearedDays[i] = settings.reminderClearedDays[i];
   #else
   for (uint8_t i = 0; i < ALARM_COUNT; i++) {
     EEPROM.get(EEPROM_ALARM_DONE_ADDR + 2 * i, alarmStates[i].doneDay);
@@ -920,8 +959,8 @@ void loadEventDays() {
 void saveEventDays() {
   if (testTime) return;  // a stop or clear under a test time must not hide the real one on that day
   #if HAS_WIFI
-  for (uint8_t i = 0; i < ALARM_COUNT; i++) settings.alarmDoneDays[i] = alarmStates[i].doneDay;
-  for (uint8_t i = 0; i < REMINDER_COUNT; i++) settings.reminderClearedDays[i] = reminderClearedDays[i];
+  for (uint8_t i = 0; i < MAX_ALARMS; i++) settings.alarmDoneDays[i] = alarmStates[i].doneDay;
+  for (uint8_t i = 0; i < MAX_REMINDERS; i++) settings.reminderClearedDays[i] = reminderClearedDays[i];
   saveSettings();
   #else
   for (uint8_t i = 0; i < ALARM_COUNT; i++) {
@@ -956,8 +995,8 @@ bool runClockCommand(const char* line) {
 
   // Each command starts with no alarm ringing or done and no reminder cleared, so a test
   // time always rings and beeps. 'g' then reads the saved days back.
-  for (uint8_t i = 0; i < ALARM_COUNT; i++) alarmStates[i] = AlarmState();
-  for (uint8_t i = 0; i < REMINDER_COUNT; i++) reminderClearedDays[i] = NO_DAY;
+  for (uint8_t i = 0; i < alarmCount(); i++) alarmStates[i] = AlarmState();
+  for (uint8_t i = 0; i < reminderCount(); i++) reminderClearedDays[i] = NO_DAY;
   reminders.timeJumped();
 
   if (command.type == 'g') {
@@ -1050,7 +1089,9 @@ void serviceEvents() {
     lastCheckMs = now;
     uint32_t local = localSecondsNow();
     happened = events.update(timeValid, local, now);
-    if (REMINDER_COUNT > 0) reminderDue = reminders.update(timeValid, local);  // no reminder code without reminders
+    // No reminder code on the Nano without reminders. The Wi-Fi boards run it with an empty
+    // list too, so a reminder added later knows the time and does not beep for a time passed.
+    if (HAS_WIFI || reminderCount() > 0) reminderDue = reminders.update(timeValid, local);
   }
   if (happened & EVENT_ALARM_STARTED) {
     debugLine(F("ALARM RINGS"));
@@ -1070,7 +1111,8 @@ void serviceEvents() {
   state.alarmRinging = events.ringing();
   state.alarmSnoozed = events.snoozed();
   state.reminderDue = reminderDue;
-  state.remindersToday = REMINDER_COUNT > 0 && reminders.showing() != 0;
+  state.remindersToday = reminderCount() > 0 && reminders.showing() != 0;
+  state.messageShowing = messageShowing();
   state.chimeDue = happened & EVENT_CHIME;
   state.hasWifi = HAS_WIFI;
   RuleResult rules = rulesFor(state, press);
@@ -1083,6 +1125,12 @@ void serviceEvents() {
   }
 
   switch (rules.action) {
+    #if HAS_WIFI
+    case ACTION_STOP_MESSAGE:
+      clockStopMessage();
+      debugLine(F("MESSAGE STOPPED"));
+      break;
+    #endif
     case ACTION_SNOOZE_ALARM:
       events.snooze(now);
       debugLine(F("ALARM SNOOZED"));
@@ -1092,7 +1140,7 @@ void serviceEvents() {
       debugLine(F("ALARM STOPPED"));
       break;
     case ACTION_CLEAR_REMINDERS:
-      if (REMINDER_COUNT > 0 && reminders.clear()) saveEventDays();
+      if (reminderCount() > 0 && reminders.clear()) saveEventDays();
       reminderScrollDue = false;
       scrollBreaks++;  // stops the reminder scroll
       debugLine(F("REMINDERS CLEARED"));
@@ -1230,6 +1278,67 @@ void clockSettingsChanged(uint16_t changed, bool format24) {
   settingsChanged();
 }
 
+/** A new alarm list from the web UI. ALARM_OFF in days switches an alarm off. */
+void clockSetAlarms(const AlarmSetting* list, uint8_t count) {
+  // The live states and the saved days are carried apart: a stop under a test time is not saved
+  AlarmState live[MAX_ALARMS], saved[MAX_ALARMS], savedNew[MAX_ALARMS];
+  for (uint8_t i = 0; i < MAX_ALARMS; i++) saved[i].doneDay = settings.alarmDoneDays[i];
+  carryAlarmStates(settings.alarms, alarmStates, settings.alarmCount, list, live, count);
+  carryAlarmStates(settings.alarms, saved, settings.alarmCount, list, savedNew, count);
+  for (uint8_t i = 0; i < MAX_ALARMS; i++) {
+    alarmStates[i] = i < count ? live[i] : AlarmState();
+    settings.alarmDoneDays[i] = i < count ? savedNew[i].doneDay : NO_DAY;
+    settings.alarms[i] = i < count ? list[i] : AlarmSetting();
+  }
+  settings.alarmCount = count;
+  useEventLists();
+  settingsChanged();
+}
+
+/** A new reminder list from the web UI */
+void clockSetReminders(const Reminder* list, uint8_t count) {
+  // As clockSetAlarms(): a clear under a test time is not saved
+  uint16_t live[MAX_REMINDERS], saved[MAX_REMINDERS];
+  carryClearedDays(settings.reminders, reminderClearedDays, settings.reminderCount, list, live, count);
+  carryClearedDays(settings.reminders, settings.reminderClearedDays, settings.reminderCount, list, saved, count);
+  for (uint8_t i = 0; i < MAX_REMINDERS; i++) {
+    reminderClearedDays[i] = i < count ? live[i] : NO_DAY;
+    settings.reminderClearedDays[i] = i < count ? saved[i] : NO_DAY;
+    settings.reminders[i] = i < count ? list[i] : Reminder();
+  }
+  settings.reminderCount = count;
+  useEventLists();
+  settingsChanged();
+}
+
+/** A message from the web UI. It takes the place of the one before. */
+void clockShowMessage(const char* text, uint8_t minutes) {
+  message.show(text, minutes, millis());
+  if (messageScrolling) scrollBreaks++;  // the old one stops, the new one starts
+  debugLine(F("MESSAGE"));
+}
+
+/** Stops the message, from the web UI or a short press */
+void clockStopMessage() {
+  message.stop();
+  if (messageScrolling) scrollBreaks++;
+}
+
+/** Beeps and scrolls the message when it is due. Called from loop() when no alarm rings and no reminder waits. */
+void showMessage() {
+  if (!message.due(millis())) return;
+  char text[REMINDER_TEXT_SIZE];
+  memcpy(text, message.text(), sizeof(text));  // the web UI may change the message during the scroll
+  bool beep;
+  uint8_t id = message.started(&beep);
+  if (beep) sound.play(SOUND_MESSAGE, millis());
+  uint8_t breaks = scrollBreaks;
+  messageScrolling = true;
+  scrollText(text);
+  messageScrolling = false;
+  message.ended(id, scrollBreaks != breaks, millis());
+}
+
 /** The time from the phone. GPS and NTP take over when they give the time. */
 void clockSetPhoneTime(uint32_t utc2000, uint32_t secondStartMs) {
   testTime = false;
@@ -1261,13 +1370,15 @@ void clockStateView(StateView* view) {
   view->gpsFix = gps.location.isValid() && gps.location.age() < GPS_NO_DATA_TIMEOUT_MS;
 
   NextAlarm next;
-  view->hasAlarm = timeValid && nextAlarm(ALARMS, alarmStates, ALARM_COUNT, localSecondsNow(), &next);
+  view->hasAlarm = timeValid && nextAlarm(activeAlarms, alarmStates, alarmCount(), localSecondsNow(), &next);
   if (view->hasAlarm) {
     view->alarmHour = next.hour;
     view->alarmMinute = next.minute;
     view->alarmDays = next.daysAhead;
   }
   view->ring = events.ringing() ? RING_RINGING : events.snoozed() ? RING_SNOOZED : RING_IDLE;
+  view->message = message.showing() ? message.text() : nullptr;
+  view->messageLeft = message.secondsLeft(now);
   view->brightness = matrixBrightness;
 
   // 8 rows of 32 pixels, 4 bytes a row, the left pixel in the top bit
@@ -1299,6 +1410,9 @@ void setup() {
   lightSensor.setRange(nightBrightness(), dayBrightness());
   #endif
   loadEventDays();
+  #if HAS_WIFI
+  useEventLists();
+  #endif
   #if USE_SUN
   loadPosition();
   #endif
@@ -1356,6 +1470,8 @@ void loop() {
 
   #if HAS_WIFI
   bool wifiScrolled = scrollWifiTexts(action);
+  // A message from the web UI waits while an alarm rings or a reminder waits to scroll
+  if (messageShowing() && !events.ringing() && !reminderScrollDue) showMessage();
   #endif
 
   if (timeValid) {
@@ -1375,9 +1491,9 @@ void loop() {
       else drawClock();
     }
 
-    // The info scroll waits while an alarm rings
+    // The info scroll waits while an alarm rings or a message shows
     static unsigned long lastDateMs = 0;
-    if (millis() - lastDateMs >= infoEveryMs() && !events.ringing()) {
+    if (millis() - lastDateMs >= infoEveryMs() && !events.ringing() && !messageShowing()) {
       lastDateMs = millis();
       scrollDateAndInfo();
     }

@@ -7,6 +7,7 @@
 #include "Button.h"
 #include "ClockLogic.h"
 #include "Events.h"
+#include "Message.h"
 #include "Rules.h"
 #include "Sound.h"
 
@@ -228,6 +229,169 @@ static void test_daylight_saving_jump_back_rings_once() {
   events.update(true, at(2026, 10, 25, 1, 0, 0), 3000);
   events.update(true, at(2026, 10, 25, 1, 29, 59), 4000);
   TEST_ASSERT_EQUAL_UINT8(0, events.update(true, at(2026, 10, 25, 1, 30, 0), 5000));
+}
+
+// ---------------------------------------------------------------------------
+// Alarm lists from the web UI
+// ---------------------------------------------------------------------------
+
+static void test_valid_alarm() {
+  TEST_ASSERT_TRUE(validAlarm({ 6, 30, EVERY_DAY }));
+  TEST_ASSERT_TRUE(validAlarm({ 23, 59, MONDAY | ALARM_OFF }));
+  TEST_ASSERT_FALSE(validAlarm({ 24, 0, EVERY_DAY }));
+  TEST_ASSERT_FALSE(validAlarm({ 6, 60, EVERY_DAY }));
+  TEST_ASSERT_FALSE(validAlarm({ 6, 30, 0 }));
+  TEST_ASSERT_FALSE(validAlarm({ 6, 30, ALARM_OFF }));
+}
+
+static void test_new_alarm_list_keeps_a_ringing_alarm_ringing() {
+  AlarmSetting alarms[8] = { { 6, 30, EVERY_DAY }, { 7, 0, EVERY_DAY } };
+  AlarmState states[8];
+  TimedEvents events(alarms, states, 2, TIMES, false, 21, 7);
+  events.update(true, at(2026, 12, 7, 6, 29, 59), 0);
+  events.update(true, at(2026, 12, 7, 6, 30, 0), 1000);
+  TEST_ASSERT_TRUE(events.ringing());
+
+  // A new alarm comes first, 06:30 stays, 07:00 moves to 07:15
+  AlarmSetting next[] = { { 5, 0, EVERY_DAY }, { 6, 30, EVERY_DAY }, { 7, 15, EVERY_DAY } };
+  AlarmState carried[3];
+  carryAlarmStates(alarms, states, 2, next, carried, 3);
+  TEST_ASSERT_EQUAL_UINT8(ALARM_IDLE, carried[0].mode);
+  TEST_ASSERT_EQUAL_UINT8(ALARM_RINGING, carried[1].mode);
+  TEST_ASSERT_EQUAL_UINT8(ALARM_IDLE, carried[2].mode);
+
+  // As main.cpp does it: the new list and states in place, then the new count
+  for (uint8_t i = 0; i < 3; i++) {
+    alarms[i] = next[i];
+    states[i] = carried[i];
+  }
+  events.setCount(3);
+  TEST_ASSERT_TRUE(events.ringing());
+  TEST_ASSERT_TRUE(events.stop());
+  TEST_ASSERT_EQUAL_UINT16(dayOf(at(2026, 12, 7, 0, 0, 0)), states[1].doneDay);
+  TEST_ASSERT_EQUAL_UINT16(NO_DAY, states[2].doneDay);
+
+  // 05:00 has passed and does not ring; 07:15 rings today
+  TEST_ASSERT_EQUAL_UINT8(0, events.update(true, at(2026, 12, 7, 7, 14, 59), 2000));
+  TEST_ASSERT_EQUAL_UINT8(EVENT_ALARM_STARTED, events.update(true, at(2026, 12, 7, 7, 15, 0), 3000));
+}
+
+static void test_new_alarm_list_gives_each_old_state_once() {
+  AlarmSetting before[] = { { 6, 30, EVERY_DAY }, { 6, 30, EVERY_DAY } };
+  AlarmState beforeStates[2];
+  beforeStates[0].doneDay = 9837;
+  beforeStates[1].doneDay = 9838;
+  AlarmSetting after[] = {
+    { 6, 30, EVERY_DAY | ALARM_OFF },  // switched off is a change
+    { 6, 30, EVERY_DAY },
+    { 6, 30, EVERY_DAY },
+    { 6, 30, EVERY_DAY },
+  };
+  AlarmState afterStates[4];
+  carryAlarmStates(before, beforeStates, 2, after, afterStates, 4);
+  TEST_ASSERT_EQUAL_UINT16(NO_DAY, afterStates[0].doneDay);
+  TEST_ASSERT_EQUAL_UINT16(9837, afterStates[1].doneDay);
+  TEST_ASSERT_EQUAL_UINT16(9838, afterStates[2].doneDay);
+  TEST_ASSERT_EQUAL_UINT16(NO_DAY, afterStates[3].doneDay);
+
+  carryAlarmStates(before, beforeStates, 2, after, afterStates, 0);  // an empty list is fine
+}
+
+// ---------------------------------------------------------------------------
+// Message
+// ---------------------------------------------------------------------------
+
+// One whole scroll that starts at startMs and ends at endMs
+static void scroll(Message& message, uint32_t startMs, uint32_t endMs, bool* beep) {
+  TEST_ASSERT_TRUE(message.due(startMs));
+  uint8_t id = message.started(beep);
+  message.ended(id, false, endMs);
+}
+
+static void test_message_scrolls_once_with_one_beep() {
+  Message message;
+  TEST_ASSERT_FALSE(message.showing());
+  TEST_ASSERT_FALSE(message.due(0));
+  message.show("TEA IS READY", 0, 1000);
+  TEST_ASSERT_TRUE(message.showing());
+  TEST_ASSERT_EQUAL_STRING("TEA IS READY", message.text());
+  TEST_ASSERT_EQUAL_UINT16(0, message.secondsLeft(1000));
+  bool beep = false;
+  scroll(message, 1000, 4000, &beep);
+  TEST_ASSERT_TRUE(beep);
+  TEST_ASSERT_FALSE(message.showing());  // once is done
+}
+
+static void test_message_repeats_with_the_gap_until_its_minutes_pass() {
+  Message message;
+  message.show("TEA", 1, 0);
+  TEST_ASSERT_EQUAL_UINT16(60, message.secondsLeft(0));
+  TEST_ASSERT_EQUAL_UINT16(59, message.secondsLeft(1500));  // 58.5 s, rounded up
+  bool beep = false;
+  scroll(message, 0, 3000, &beep);
+  TEST_ASSERT_TRUE(beep);
+  TEST_ASSERT_TRUE(message.showing());
+  TEST_ASSERT_FALSE(message.due(3000 + MESSAGE_GAP_MS - 1));  // the time shows in between
+  scroll(message, 3000 + MESSAGE_GAP_MS, 11000, &beep);
+  TEST_ASSERT_FALSE(beep);  // one beep only
+  // The last scroll is the one that ends after the minute
+  scroll(message, 57000, 59999, &beep);
+  TEST_ASSERT_TRUE(message.showing());
+  scroll(message, 65000, 68000, &beep);
+  TEST_ASSERT_FALSE(message.showing());
+  TEST_ASSERT_EQUAL_UINT16(0, message.secondsLeft(68000));
+}
+
+static void test_message_cut_by_an_alarm_scrolls_again() {
+  Message message;
+  message.show("TEA", 0, 0);
+  bool beep = false;
+  uint8_t id = message.started(&beep);
+  message.ended(id, true, 2000);  // an alarm started during the scroll
+  TEST_ASSERT_TRUE(message.showing());
+  TEST_ASSERT_TRUE(message.due(2001));  // at once, when the alarm lets it
+  message.started(&beep);
+  TEST_ASSERT_FALSE(beep);  // no second beep
+  message.ended(id, false, 5000);
+  TEST_ASSERT_FALSE(message.showing());
+}
+
+static void test_message_replaced_or_stopped_during_its_scroll() {
+  Message message;
+  message.show("OLD", 5, 0);
+  bool beep = false;
+  uint8_t id = message.started(&beep);
+  message.show("NEW", 0, 1000);  // from the web UI while OLD scrolls
+  message.ended(id, true, 1500);  // the end of OLD's scroll changes nothing for NEW
+  TEST_ASSERT_EQUAL_STRING("NEW", message.text());
+  TEST_ASSERT_TRUE(message.due(1500));
+  scroll(message, 1500, 3000, &beep);
+  TEST_ASSERT_TRUE(beep);  // a new message beeps again
+  TEST_ASSERT_FALSE(message.showing());
+
+  message.show("STOP ME", 10, 0);
+  id = message.started(&beep);
+  message.stop();
+  message.ended(id, true, 1000);
+  TEST_ASSERT_FALSE(message.showing());
+  TEST_ASSERT_FALSE(message.due(10000));
+}
+
+static void test_message_keeps_32_characters() {
+  Message message;
+  message.show("123456789012345678901234567890123", 0, 0);
+  TEST_ASSERT_EQUAL_STRING("12345678901234567890123456789012", message.text());
+}
+
+static void test_message_across_the_millis_wrap() {
+  Message message;
+  uint32_t start = 0xFFFFF000UL;
+  message.show("TEA", 1, start);
+  bool beep = false;
+  scroll(message, start, start + 3000, &beep);
+  TEST_ASSERT_FALSE(message.due(start + 3000 + MESSAGE_GAP_MS - 1));
+  TEST_ASSERT_TRUE(message.due(start + 3000 + MESSAGE_GAP_MS));
+  TEST_ASSERT_EQUAL_UINT16(57, message.secondsLeft(start + 3000));
 }
 
 // ---------------------------------------------------------------------------
@@ -564,6 +728,15 @@ int main() {
   RUN_TEST(test_set_time_does_not_ring_the_alarms_it_jumps_over);
   RUN_TEST(test_daylight_saving_jump_forward_still_rings);
   RUN_TEST(test_daylight_saving_jump_back_rings_once);
+  RUN_TEST(test_valid_alarm);
+  RUN_TEST(test_new_alarm_list_keeps_a_ringing_alarm_ringing);
+  RUN_TEST(test_new_alarm_list_gives_each_old_state_once);
+  RUN_TEST(test_message_scrolls_once_with_one_beep);
+  RUN_TEST(test_message_repeats_with_the_gap_until_its_minutes_pass);
+  RUN_TEST(test_message_cut_by_an_alarm_scrolls_again);
+  RUN_TEST(test_message_replaced_or_stopped_during_its_scroll);
+  RUN_TEST(test_message_keeps_32_characters);
+  RUN_TEST(test_message_across_the_millis_wrap);
   RUN_TEST(test_chime_on_the_hour);
   RUN_TEST(test_no_chime_at_night_after_a_start_or_when_off);
   RUN_TEST(test_button_debounce);

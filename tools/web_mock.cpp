@@ -93,6 +93,7 @@ int main(int argc, char** argv) {
   state.alarmMinute = 30;
   state.alarmDays = 1;
   state.ring = RING_IDLE;
+  state.message = nullptr;  // no message showing
   state.wifi = "online";
   state.rssi = -61;
   state.ip = "192.168.1.23";
@@ -127,6 +128,23 @@ int main(int argc, char** argv) {
   JsonOut wifiOut(buffer, sizeof(buffer));
   writeWifiJson(wifiOut, wifi);
   ok &= write(dir, "wifi.json", wifiOut);
+
+  // Two alarms, the second one switched off
+  const AlarmSetting alarms[] = { { 6, 30, MONDAY_TO_FRIDAY }, { 8, 0, WEEKEND | ALARM_OFF } };
+  JsonOut alarmsOut(buffer, sizeof(buffer));
+  writeAlarmsJson(alarmsOut, alarms, 2);
+  ok &= write(dir, "alarms.json", alarmsOut);
+
+  // One of each repeat
+  const Reminder reminders[] = {
+    { YEARLY, 0, 25, 12, 9, 0, 10, "CHRISTMAS" },
+    { MONTHLY, 0, 1, 0, 10, 0, 0, "PAY THE RENT" },
+    { ONCE, 2027, 15, 3, 16, 30, 0, "DENTIST AT 5" },
+    { MONDAY | THURSDAY, 0, 0, 0, 18, 0, 0, "GYM" },
+  };
+  JsonOut remindersOut(buffer, sizeof(buffer));
+  writeRemindersJson(remindersOut, reminders, 4);
+  ok &= write(dir, "reminders.json", remindersOut);
 
   JsonOut sessionOut(buffer, sizeof(buffer));
   sessionOut.beginObject();

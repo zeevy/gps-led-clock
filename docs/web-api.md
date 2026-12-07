@@ -4,7 +4,7 @@ The clock serves the page and the API on port 80 while it is on the home Wi-Fi. 
 
 JSON replies: `application/json`, `Cache-Control: no-store`. Refusals: `text/plain`, one short line, with the status code.
 
-Every GET needs no PIN. Every POST except `/api/auth` needs the session cookie (`gcsid`, `HttpOnly; SameSite=Strict; Path=/; Max-Age=1800`), else `403` with the text `Enter the PIN first.`. POST bodies are `application/x-www-form-urlencoded`. Plain and url-encoded bodies over 2048 bytes are refused with `413`, and so is a `POST /api/settings` with more than 16 fields.
+Every GET needs no PIN. Every POST except `/api/auth` needs the session cookie (`gcsid`, `HttpOnly; SameSite=Strict; Path=/; Max-Age=1800`), else `403` with the text `Enter the PIN first.`. POST bodies are `application/x-www-form-urlencoded`. Plain and url-encoded bodies over 2048 bytes are refused with `413`, and so is a `POST /api/settings`, `/api/alarms` or `/api/reminders` with more than 16 fields.
 
 | Route | Answer |
 |---|---|
@@ -21,6 +21,12 @@ Every GET needs no PIN. Every POST except `/api/auth` needs the session cookie (
 | `POST /api/wifi` | `ssid=<name>` and, only when typed, `pass=<password>`. No `pass` with the saved name keeps the saved password. A new name with no `pass` is an open network. `200` `Saved. The clock now joins <name>.` `400` with the reason |
 | `POST /api/pin` | `pin=<6 digits>`. `200` `PIN changed. Sign in again with the new PIN.` Every browser is signed out |
 | `POST /api/reboot` | `200` `Restarting.` The clock restarts about 1 s later |
+| `GET /api/alarms` | the alarms, below |
+| `POST /api/alarms` | the whole list, below. `200` `Saved.` `400` with the reason; then nothing was changed |
+| `GET /api/reminders` | the reminders, below |
+| `POST /api/reminders` | the whole list, below. `200` `Saved.` `400` with the reason; then nothing was changed |
+| `POST /api/message` | `text=<1 to 32 characters>` and `minutes=<0 to 60>` (empty or missing is 0). `200` `Showing.` The clock beeps once and scrolls it once, or again and again for that many minutes with the time showing for 5 s between. A ringing alarm or a reminder goes first. A new message takes the place of the old one |
+| `POST /api/message/stop` | `200` `Stopped.` A short press of the button also stops it |
 
 ## State (`GET /api/state` and each WebSocket frame)
 
@@ -39,6 +45,7 @@ Every GET needs no PIN. Every POST except `/api/auth` needs the session cookie (
   "gps": { "data": true, "seen": 11, "used": 4, "fix": true },
   "alarm": { "h": 6, "m": 30, "days": 1 },
   "ring": "idle",
+  "msg": null,
   "wifi": "online",
   "rssi": -61,
   "ip": "192.168.1.23",
@@ -55,6 +62,7 @@ Every GET needs no PIN. Every POST except `/api/auth` needs the session cookie (
 - `gps.data`: the GPS sends good sentences. `seen`: satellites in view. `used`: satellites in the fix. `fix`: a position fix.
 - `alarm`: the next alarm, local `h` and `m`, `days` from today (0 today, 1 tomorrow, up to 7). `null` when no alarm is set.
 - `ring`: `idle`, `ringing` or `snoozed`.
+- `msg`: the message from `POST /api/message` while it shows or waits to, else `null`: `{"text": "TEA IS READY", "left": 240}`. `left` is how many seconds it still repeats, `0` when it scrolls once.
 - `wifi`: `off`, `joining`, `online`, `hotspot` or `retrying`. `rssi`: dBm, `0` when not online. `ip`: `""` when not online.
 - `bri`: matrix brightness now, 0 to 15.
 - `frame`: what the matrix shows, 64 hex digits: 8 rows from the top, 4 bytes per row, the top bit of a row's first byte is its left pixel.
@@ -114,3 +122,46 @@ POST field rules (a POST may carry any subset; all fields are checked before any
 
 - `ssid`: the saved network, `""` for none. The saved password is never sent.
 - `scan`: `none` (no scan yet), `busy` or `done`. `nets`: the last scan, strongest first, each name once, at most 20. Fewer when the names do not fit in the 2048 byte reply.
+
+## Alarms (`GET /api/alarms`, and `POST /api/alarms`)
+
+```json
+{
+  "max": 8,
+  "alarms": [
+    { "h": 6, "m": 30, "days": 62, "on": true },
+    { "h": 8, "m": 0, "days": 65, "on": false }
+  ]
+}
+```
+
+- `h` and `m`: local time, 24 hour. `days`: the days it rings, one bit each: Sunday 1, Monday 2, Tuesday 4, Wednesday 8, Thursday 16, Friday 32, Saturday 64. Monday to Friday is 62, the weekend 65, every day 127. `on`: false keeps the alarm but it does not ring.
+- The clock rings them as `config.h` describes: snooze 9 minutes, stops by itself after 2 minutes, rings at start when up to 15 minutes late.
+
+`POST /api/alarms` sends the whole list and replaces it: `n=<0 to 8>`, then `a0` to `a<n-1>`, each `hour,minute,days,on`, for example `n=2&a0=6,30,62,1&a1=8,0,65,0`. Every alarm needs a time from 00:00 to 23:59 and at least one day. An alarm sent with the same time, days and on as before keeps what it was doing: done for today, ringing or snoozed. A changed or new one starts fresh.
+
+## Reminders (`GET /api/reminders`, and `POST /api/reminders`)
+
+```json
+{
+  "max": 8,
+  "reminders": [
+    { "repeat": "yearly", "days": 0, "year": 0, "day": 25, "month": 12, "h": 9, "m": 0, "countdown": 10, "text": "CHRISTMAS" },
+    { "repeat": "monthly", "days": 0, "year": 0, "day": 1, "month": 0, "h": 10, "m": 0, "countdown": 0, "text": "PAY THE RENT" },
+    { "repeat": "once", "days": 0, "year": 2027, "day": 15, "month": 3, "h": 16, "m": 30, "countdown": 0, "text": "DENTIST AT 5" },
+    { "repeat": "days", "days": 18, "year": 0, "day": 0, "month": 0, "h": 18, "m": 0, "countdown": 0, "text": "GYM" }
+  ]
+}
+```
+
+| `repeat` | Falls on | Uses |
+|---|---|---|
+| `once` | the date, in that year (2024 to 2135) | `year`, `month`, `day` |
+| `yearly` | the date every year. 29 February falls on 28 February in other years | `month`, `day` |
+| `monthly` | the day every month. 29 to 31 fall on the last day of a shorter month | `day` |
+| `days` | those weekdays, the same bits as the alarms | `days` |
+
+- The fields a repeat does not use are 0. `h` and `m`: local time. `countdown`: 0 to 255 days of "12 DAYS TO CHRISTMAS" before the date, 0 for none. `text`: 1 to 32 characters, cleaned like the welcome text.
+- At its time a reminder beeps and scrolls, then scrolls with the date until a short press clears it or the day ends.
+
+`POST /api/reminders` sends the whole list and replaces it: `n=<0 to 8>`, then `r0` to `r<n-1>`, each `repeat,days,year,day,month,hour,minute,countdown,text` with every number present (0 where unused). The text comes last, so it may hold commas. For example `n=1&r0=yearly,0,0,25,12,9,0,10,CHRISTMAS`. A date that does not exist (31 April, 29 February in a once reminder of a year that has none) is refused. A reminder sent the same as before keeps its "cleared today".

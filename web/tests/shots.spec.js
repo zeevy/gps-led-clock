@@ -6,8 +6,13 @@ import { card, clockState } from './clock.js';
 
 const SHOTS = 'test-results/shots';
 
+// Each screen: its name, its address, what shows once it is drawn, and a
+// change to the sample state, such as a message showing.
 const SCREENS = [
   ['home', '/', (page) => page.getByLabel('Time', { exact: true })],
+  ['alarms', '/#alarms', (page) => page.getByRole('list', { name: 'Alarms' })],
+  ['reminders', '/#reminders', (page) => page.getByRole('list', { name: 'Reminders' })],
+  ['message', '/#message', (page) => card(page, 'Showing now'), (s) => (s.msg = { text: 'TEA IS READY', left: 240 })],
   ['settings', '/#settings', (page) => card(page, 'Time')],
   ['wifi', '/#wifi', (page) => card(page, 'Join a network')],
   ['system', '/#system', (page) => card(page, 'Firmware')],
@@ -15,16 +20,17 @@ const SCREENS = [
 
 // The whole page in one picture. The window is made as tall as the page,
 // so the phone's tab bar is at the foot of the picture, not over the page.
+// A colour still fading after a tap is shown as it ends.
 async function wholePage(page, path) {
   const height = await page.evaluate(() => document.documentElement.scrollHeight);
   await page.setViewportSize({ width: page.viewportSize().width, height });
-  await page.screenshot({ path });
+  await page.screenshot({ path, animations: 'disabled' });
 }
 
 for (const theme of ['light', 'dark']) {
-  for (const [name, url, ready] of SCREENS) {
+  for (const [name, url, ready, change] of SCREENS) {
     test(`picture of ${name}, ${theme}`, async ({ page }, testInfo) => {
-      await clockState(page);
+      await clockState(page, change);
       await page.emulateMedia({ colorScheme: theme });
       await page.goto(url);
       await expect(ready(page)).toBeVisible();
@@ -43,5 +49,31 @@ for (const theme of ['light', 'dark']) {
     await page.getByRole('banner').getByRole('button', { name: 'Sign in' }).click();
     await page.getByRole('dialog').getByLabel('PIN').fill('123');
     await page.screenshot({ path: `${SHOTS}/${testInfo.project.name}-pin-${theme}.png` });
+  });
+
+  test(`picture of the alarm and reminder dialogs, Message with Repeat for, and More on a phone, ${theme}`, async ({ page }, testInfo) => {
+    // Once the dialog is open.
+    const shot = async (name) => {
+      await expect(page.getByRole('dialog')).toBeVisible();
+      await page.screenshot({ path: `${SHOTS}/${testInfo.project.name}-${name}-${theme}.png`, animations: 'disabled' });
+    };
+    await clockState(page);
+    await page.emulateMedia({ colorScheme: theme });
+    await page.goto('/#alarms');
+    await page.getByRole('button', { name: 'Edit alarm 06:30, Mon to Fri' }).click();
+    await shot('alarm-dialog');
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+    await page.goto('/#reminders');
+    await page.getByRole('list', { name: 'Reminders' }).getByRole('button').first().click();
+    await shot('reminder-dialog');
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+    await page.goto('/#message');
+    await page.getByLabel('Message', { exact: true }).fill('DINNER IS READY');
+    await page.getByRole('radio', { name: 'Repeat for' }).click();
+    await page.getByRole('radio', { name: '15 min', exact: true }).click();
+    await wholePage(page, `${SHOTS}/${testInfo.project.name}-message-repeat-${theme}.png`);
+    if (testInfo.project.name !== 'phone') return;
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await shot('more');
   });
 }

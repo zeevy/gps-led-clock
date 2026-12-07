@@ -49,6 +49,14 @@ void clockStateView(StateView* view);
 void clockSetPhoneTime(uint32_t utc2000, uint32_t secondStartMs);
 /** @brief Saves a waiting settings change now, before a restart */
 void clockSaveSettingsNow();
+/** @brief A new alarm list: carries the state of each unchanged alarm, and saves */
+void clockSetAlarms(const AlarmSetting* list, uint8_t count);
+/** @brief A new reminder list: carries the cleared day of each unchanged reminder, and saves */
+void clockSetReminders(const Reminder* list, uint8_t count);
+/** @brief Beeps and scrolls a message once, or again and again for minutes */
+void clockShowMessage(const char* text, uint8_t minutes);
+/** @brief Stops the message */
+void clockStopMessage();
 
 #endif
 

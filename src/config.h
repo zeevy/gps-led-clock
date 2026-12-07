@@ -103,7 +103,7 @@
 // Up to 4 alarms in local time (8 on the Wi-Fi boards): { hour, minute, days }. Days are EVERY_DAY,
 // MONDAY_TO_FRIDAY, WEEKEND, or days joined with |, for example MONDAY | THURSDAY.
 // Remove the // in front of ALARM_LIST to use them. The buzzer and the button
-// are in board.h.
+// are in board.h. On the Wi-Fi boards this is only the first list: the web page sets them after that.
 // While an alarm rings: a short press snoozes it, a 2 second hold stops it for the day.
 
 // #define ALARM_LIST  { 6, 30, MONDAY_TO_FRIDAY }, { 8, 0, WEEKEND }
@@ -129,7 +129,8 @@
 //           in the info scroll with the moon and the satellites. 0 for none.
 //   text: at most 32 characters: letters, digits and plain punctuation.
 // Remove the // in front of REMINDER_LIST to use them. A long list can go over
-// several lines: end each line but the last with a backslash.
+// several lines: end each line but the last with a backslash. On the Wi-Fi boards
+// this is only the first list: the web page sets them after that.
 
 // #define REMINDER_LIST  { YEARLY, 0, 25, 12, 9, 0, 10, "CHRISTMAS" }, { MONTHLY, 0, 1, 0, 10, 0, 0, "PAY THE RENT" }
 

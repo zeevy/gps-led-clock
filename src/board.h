@@ -164,7 +164,7 @@ inline uint16_t ldrRead() {
 #include <SoftwareSerial.h>
 
 #define HAS_WIFI 1
-#define STORAGE_SIZE 512
+#define STORAGE_SIZE 1024
 
 #ifndef PIN_MATRIX_CS
 #define PIN_MATRIX_CS SS   // D8 / GPIO15
@@ -256,7 +256,7 @@ inline uint16_t ldrRead() {
 #include <EEPROM.h>
 
 #define HAS_WIFI 1
-#define STORAGE_SIZE 512
+#define STORAGE_SIZE 1024
 
 #ifndef PIN_MATRIX_CS
 #define PIN_MATRIX_CS SS

@@ -3,33 +3,49 @@
 import { expect, test } from '@playwright/test';
 import { clockState, phone, stopClock } from './clock.js';
 
-const SCREENS = ['Home', 'Settings', 'Wi-Fi', 'System'];
+// The tabs at the foot of a phone, then the screens under More there. A
+// laptop's menu shows them all in this order.
+const TABS = ['Home', 'Alarms', 'Reminders', 'Message'];
+const REST = ['Settings', 'Wi-Fi', 'System'];
 
-test('a phone has four tabs at the foot and no More; a laptop a menu across the top', async ({ page }, testInfo) => {
+test('a phone has four tabs at the foot and More for the rest; a laptop a menu across the top with all', async ({ page }, testInfo) => {
   await page.goto('/');
   await expect(page).toHaveTitle('GPS clock');
   const links = page.locator('nav:visible').getByRole('link');
-  await expect(links).toHaveText(SCREENS);
-  await expect(page.getByRole('button', { name: 'More', exact: true })).toHaveCount(0);
+  const more = page.getByRole('button', { name: 'More', exact: true });
   const nav = await page.locator('nav:visible').boundingBox();
   if (phone(testInfo)) {
-    // At the foot of the screen, the four side by side.
+    await expect(links).toHaveText(TABS);
+    // At the foot of the screen, the four and More side by side.
     expect(nav.y + nav.height).toBeGreaterThan(800);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Home');
+    await more.click();
+    await expect(page.getByRole('dialog').getByRole('link')).toHaveText(REST);
   } else {
+    await expect(links).toHaveText([...TABS, ...REST]);
+    await expect(more).toBeHidden();
     expect(nav.y).toBeLessThan(100);
     await expect(page.getByRole('banner')).toContainText('GPS clock');
   }
 });
 
-test('moves between screens without reloading the page, the open one marked', async ({ page }) => {
+test('moves between screens without reloading the page, the open one marked', async ({ page }, testInfo) => {
   await page.goto('/');
   await page.evaluate(() => (window.notReloaded = true));
-  for (const name of ['Settings', 'Wi-Fi', 'System', 'Home']) {
-    const link = page.locator('nav:visible').getByRole('link', { name, exact: true });
-    await link.click();
-    await expect(link).toHaveAttribute('aria-current', 'page');
+  const more = page.getByRole('button', { name: 'More', exact: true });
+  for (const name of [...TABS.slice(1), ...REST, 'Home']) {
+    // On a phone the screens past the tabs are under More.
+    const under = phone(testInfo) && REST.includes(name);
+    if (under) await more.click();
+    await page.locator('nav:visible').getByRole('link', { name, exact: true }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
+    // More closes once a screen is picked. Opened again, it marks that one.
+    if (under) {
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await more.click();
+    }
+    await expect(page.locator('nav:visible').getByRole('link', { name, exact: true })).toHaveAttribute('aria-current', 'page');
+    if (under) await page.keyboard.press('Escape');
   }
   expect(await page.evaluate(() => window.notReloaded)).toBe(true);
 });

@@ -52,6 +52,22 @@ struct Reminder {
  */
 uint16_t nextReminderDay(const Reminder& reminder, uint16_t from);
 
+/**
+ * @brief true for a reminder that can fall on a day: a real date for ONCE (2024 to 2135)
+ * and YEARLY (29 February allowed), a day of 1 to 31 for MONTHLY, at least one weekday
+ * for a day set, a time of 00:00 to 23:59, and a text of 1 to 32 characters
+ */
+bool validReminder(const Reminder& reminder);
+
+/**
+ * @brief For a new reminder list from the web UI: each new reminder takes the cleared day
+ * of the same reminder in the old list (every field and the text the same). A new or
+ * changed reminder gets NO_DAY. Each old day is given once.
+ * @param newDays must not be oldDays
+ */
+void carryClearedDays(const Reminder* oldList, const uint16_t* oldDays, uint8_t oldCount,
+                      const Reminder* newList, uint16_t* newDays, uint8_t newCount);
+
 /** @brief Days from today to the next day of the reminder, 1 to countdownDays, or 0 */
 uint8_t daysToReminder(const Reminder& reminder, uint16_t today);
 
@@ -99,6 +115,17 @@ class Reminders {
   void timeJumped() {
     previousKnown_ = false;
     beeped_ = 0;
+  }
+
+  /**
+   * @brief A new table, from the web UI. The next update() works out today again. The
+   * caller has put the cleared days of the new list in place.
+   */
+  void setTable(const Reminder* table, uint8_t count) {
+    table_ = table;
+    count_ = count < MAX_REMINDERS ? count : MAX_REMINDERS;
+    today_ = NO_DAY;
+    showing_ = 0;  // the bits were for the old list
   }
 
   /** @brief The reminders that show now, bit 0 for the first one. Set by update() */

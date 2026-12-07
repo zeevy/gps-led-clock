@@ -132,6 +132,15 @@ test('the next alarm, and ringing or snoozed', async ({ page }) => {
   await expect(card(page, 'Next alarm').getByText('Snoozed')).toBeVisible();
 });
 
+test('a tap on the next alarm opens Alarms', async ({ page }) => {
+  await clockState(page);
+  await page.goto('/');
+  await card(page, 'Next alarm').getByRole('link').click();
+  await expect(page).toHaveURL(/#alarms$/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Alarms');
+  await expect(card(page, 'Alarms')).toBeVisible();
+});
+
 test('the Wi-Fi in one line: state, signal and address, and a tap opens Wi-Fi', async ({ page }) => {
   const live = await clockState(page);
   await page.goto('/');

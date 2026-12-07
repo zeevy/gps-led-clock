@@ -26,6 +26,9 @@ const uint8_t SATURDAY = 0x40;
 const uint8_t MONDAY_TO_FRIDAY = 0x3E;
 const uint8_t WEEKEND = 0x41;
 const uint8_t EVERY_DAY = 0x7F;
+// Wi-Fi boards: an alarm switched off in the web UI keeps its days with this bit set.
+// TimedEvents gets a copy with no days for it (see main.cpp).
+const uint8_t ALARM_OFF = 0x80;
 
 /** @brief One alarm: the local time and the days it rings */
 struct AlarmSetting {
@@ -33,6 +36,9 @@ struct AlarmSetting {
   uint8_t minute;  // 0 to 59
   uint8_t days;    // SUNDAY ... SATURDAY joined with |, or EVERY_DAY
 };
+
+/** @brief true for a time of 00:00 to 23:59 and at least one day. ALARM_OFF may be set. */
+bool validAlarm(const AlarmSetting& alarm);
 
 /** @brief AlarmState::doneDay before an alarm was ever done (a blank EEPROM reads this) */
 const uint16_t NO_DAY = 0xFFFF;
@@ -113,6 +119,12 @@ class TimedEvents {
   /** @brief Milliseconds until the next snoozed alarm rings again, 0 if none */
   uint32_t snoozeLeftMs(uint32_t nowMs) const;
 
+  /**
+   * @brief A new number of alarms, from the web UI. The table and the states stay where
+   * they are; the caller has put the new alarms and their states in them.
+   */
+  void setCount(uint8_t count) { count_ = count; }
+
   /** @brief New chime settings, from the web UI */
   void setChime(bool chime, uint8_t nightStart, uint8_t nightEnd) {
     chime_ = chime;
@@ -134,6 +146,15 @@ class TimedEvents {
   uint32_t previousLocal_ = 0;  // the local time at the last update()
   bool previousKnown_ = false;  // false after a start, a lost time or timeJumped()
 };
+
+/**
+ * @brief For a new alarm list from the web UI: each new alarm takes the state of the same
+ * alarm in the old list (same time and days, on or off), so a stopped, ringing or snoozed
+ * alarm stays that way. A new or changed alarm starts fresh. Each old state is given once.
+ * @param newStates must not be oldStates
+ */
+void carryAlarmStates(const AlarmSetting* oldAlarms, const AlarmState* oldStates, uint8_t oldCount,
+                      const AlarmSetting* newAlarms, AlarmState* newStates, uint8_t newCount);
 
 /** @brief The next ring of any alarm, for the web UI */
 struct NextAlarm {

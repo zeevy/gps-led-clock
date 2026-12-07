@@ -1,6 +1,7 @@
 // What the page reads from the clock besides its state: the settings and the
-// Wi-Fi. Each is read when a screen that shows it opens, and kept, so a
-// screen opened again shows it straight away.
+// Wi-Fi here, the alarms and the reminders in lists.js. Each is read when a
+// screen that shows it opens, and kept, so a screen opened again shows it
+// straight away.
 import { signal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
 import { getJson } from './clock.js';
@@ -8,7 +9,7 @@ import { act } from './act.js';
 
 // One thing read from the clock. use() gives a screen { data, error } and
 // reads it again each time the screen opens. data is the last good read.
-function kept(path) {
+export function kept(path) {
   const got = signal({ data: null, error: null });
   let last = 0; // the newest read: the answer to an older one is dropped
   async function read() {
@@ -21,6 +22,7 @@ function kept(path) {
     }
   }
   return {
+    path,
     read,
     got,
     use() {

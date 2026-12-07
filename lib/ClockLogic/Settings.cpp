@@ -51,6 +51,24 @@ static void keepInRange(Settings* settings, const Settings& defaults) {
   settings->zoneName[ZONE_NAME_SIZE - 1] = '\0';
   settings->zoneRule[ZONE_RULE_SIZE - 1] = '\0';
   settings->welcomeText[WELCOME_TEXT_SIZE - 1] = '\0';
+  bool alarmsOk = settings->alarmCount <= SETTINGS_MAX_ALARMS;
+  for (uint8_t i = 0; alarmsOk && i < settings->alarmCount; i++) alarmsOk = validAlarm(settings->alarms[i]);
+  if (!alarmsOk) {
+    settings->alarmCount = defaults.alarmCount;
+    memcpy(settings->alarms, defaults.alarms, sizeof(settings->alarms));
+  }
+  bool remindersOk = settings->reminderCount <= SETTINGS_MAX_REMINDERS;
+  for (uint8_t i = 0; remindersOk && i < settings->reminderCount; i++) {
+    remindersOk = validReminder(settings->reminders[i]);
+  }
+  if (!remindersOk) {
+    settings->reminderCount = defaults.reminderCount;
+    memcpy(settings->reminders, defaults.reminders, sizeof(settings->reminders));
+  }
+  for (Reminder& reminder : settings->reminders) {
+    reminder.text[REMINDER_TEXT_SIZE - 1] = '\0';
+    keepFontCharacters(reminder.text);
+  }
   if (settings->zoneRule[0] == '\0') {
     memcpy(settings->zoneName, defaults.zoneName, ZONE_NAME_SIZE);
     memcpy(settings->zoneRule, defaults.zoneRule, ZONE_RULE_SIZE);
@@ -68,7 +86,8 @@ bool settingsFromBytes(const uint8_t* bytes, size_t length, const Settings& defa
 
   // An older copy is shorter: its fields are copied and the rest keep the defaults.
   // A newer one (after going back to older firmware) is longer: the fields this
-  // firmware knows are copied, so going back loses nothing it uses.
+  // firmware knows are copied, when it fits in this firmware's storage. Firmware before
+  // version 3 reads only 496 bytes, so going back to it resets the settings.
   memcpy(settings, bytes, size < sizeof(Settings) ? size : sizeof(Settings));
   settingsStamp(settings);
   keepInRange(settings, defaults);
