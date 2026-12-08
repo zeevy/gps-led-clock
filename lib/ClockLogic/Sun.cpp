@@ -8,7 +8,10 @@
 #include "Sun.h"
 
 #include <math.h>
-#include <stdio.h>
+
+#include "ClockLogic.h"
+#include "FlashTables.h"
+#include "TextWriter.h"
 
 static const float RADIANS_PER_DEGREE = 0.017453293f;
 static const float DEGREES_PER_RADIAN = 57.29578f;
@@ -101,23 +104,16 @@ bool sunIsDown(const SunTimes& sun, uint16_t minute) {
   return minute >= sun.set && minute < sun.rise;  // the daylight goes past local midnight
 }
 
-// The hour as shown: 0 to 23, or 1 to 12 in 12 hour time
-static unsigned shownHour(uint16_t minutes, bool is24h) {
-  unsigned hour = minutes / 60;
-  if (!is24h) hour = (hour + 11) % 12 + 1;
-  return hour;
-}
-
 void formatSunTimes(char* buf, size_t size, const SunTimes& sun, bool is24h) {
+  TextWriter text(buf, size);
   if (sun.day != SUN_RISES_AND_SETS) {
-    snprintf(buf, size, "SUN %s ALL DAY", sun.day == SUN_UP_ALL_DAY ? "UP" : "DOWN");
+    text.addFlash(sun.day == SUN_UP_ALL_DAY ? FLASH_TEXT("SUN UP ALL DAY") : FLASH_TEXT("SUN DOWN ALL DAY"));
     return;
   }
-  // 24 hour time has a leading 0 like the clock: 06:29. 12 hour time has none: 6:29
-  unsigned riseHour = shownHour(sun.rise, is24h);
-  unsigned setHour = shownHour(sun.set, is24h);
-  snprintf(buf, size, "SUNRISE %s%u:%02u SUNSET %s%u:%02u", is24h && riseHour < 10 ? "0" : "", riseHour,
-           (unsigned)(sun.rise % 60), is24h && setHour < 10 ? "0" : "", setHour, (unsigned)(sun.set % 60));
+  text.addFlash(FLASH_TEXT("SUNRISE "));
+  addHourMinute(text, sun.rise / 60, sun.rise % 60, is24h);
+  text.addFlash(FLASH_TEXT(" SUNSET "));
+  addHourMinute(text, sun.set / 60, sun.set % 60, is24h);
 }
 
 bool validPosition(float latitude, float longitude) {

@@ -494,7 +494,7 @@ void scrollTextAndIcon(const char* text, bool textInFlash, uint8_t* icon) {
   shownDigits = TimeDigits();  // The scroll wiped the clock, so all digits are drawn again
 }
 
-/** Scrolls a text that is in RAM, for example one made with snprintf. */
+/** Scrolls a text that is in RAM, for example one made with formatDate(). */
 void scrollText(const char* text) {
   scrollTextAndIcon(text, false, nullptr);
 }
@@ -510,7 +510,7 @@ void scrollText(const __FlashStringHelper* text) {
  */
 void scrollWaitingForTime() {
   char message[40];
-  snprintf_P(message, sizeof(message), PSTR("WAITING FOR GPS TIME  %d SATS SEEN"), countSatsInView());
+  formatWaitingForTime(message, sizeof(message), countSatsInView());
   scrollText(message);
 }
 
@@ -768,10 +768,8 @@ void drawClock() {
   #if ENABLE_SERIAL_DEBUG
   // Print the local time once a second, for example "2026-12-06T17:08:01"
   if (newDigits.secOnes != shownDigits.secOnes) {
-    char timestamp[26];  // room for any uint16_t year, so the compiler sees no cut
-    snprintf_P(timestamp, sizeof(timestamp), PSTR("%04u-%02u-%02uT%02u:%02u:%02u"),
-               localTime.year, localTime.month, localTime.day,
-               localTime.hour, localTime.minute, localTime.second);
+    char timestamp[20];
+    formatTimestamp(timestamp, sizeof(timestamp), localTime);
     Serial.println(timestamp);
   }
   #endif
@@ -817,12 +815,12 @@ void scrollDate() {
 
 /** Scrolls the moon phase with the moon picture after it, for example "WAXING GIBBOUS 85%". */
 void scrollMoonPhase() {
-  float cyclePart = moonCyclePart(utcSeconds);
+  uint16_t phase = moonPhase(utcSeconds);
   char message[24];
-  formatMoonPhase(message, sizeof(message), cyclePart);
+  formatMoonPhase(message, sizeof(message), phase);
 
   uint8_t moonIcon[MOON_ICON_SIZE];  // not const, see scrollTextAndIcon()
-  buildMoonIcon(cyclePart, moonIcon);
+  buildMoonIcon(phase, moonIcon);
   scrollTextAndIcon(message, false, moonIcon);
 }
 
@@ -832,7 +830,7 @@ void scrollMoonPhase() {
  */
 void scrollSatsSeen() {
   char message[16];
-  snprintf_P(message, sizeof(message), PSTR("%d SATS SEEN"), countSatsInView());
+  formatSatsSeen(message, sizeof(message), countSatsInView());
   scrollText(message);
 }
 
@@ -980,10 +978,8 @@ void saveEventDays() {
 /** Scrolls when a snoozed alarm rings again, for example "SNOOZE 06:39". */
 void scrollSnoozeTime() {
   DateTimeParts at = dateTimeFromSeconds(localSecondsNow() + events.snoozeLeftMs(millis()) / 1000);
-  TimeDigits digits = toDigits(at.hour, at.minute, 0, is24Hour);
   char message[16];
-  snprintf_P(message, sizeof(message), PSTR("SNOOZE %c%c:%c%c"),
-             digits.hourTens, digits.hourOnes, digits.minTens, digits.minOnes);
+  formatSnooze(message, sizeof(message), at.hour, at.minute, is24Hour);
   scrollText(message);
 }
 

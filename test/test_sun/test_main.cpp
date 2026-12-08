@@ -162,7 +162,7 @@ static void test_format_sun_times() {
   formatSunTimes(buf, sizeof(buf), sun, true);
   TEST_ASSERT_EQUAL_STRING("SUNRISE 06:31 SUNSET 17:52", buf);
   formatSunTimes(buf, sizeof(buf), sun, false);
-  TEST_ASSERT_EQUAL_STRING("SUNRISE 6:31 SUNSET 5:52", buf);
+  TEST_ASSERT_EQUAL_STRING("SUNRISE 06:31 SUNSET 05:52", buf);  // the leading 0 as on the clock
 
   SunTimes midnight = { SUN_RISES_AND_SETS, 720, 4 };  // 12:00 and 00:04
   formatSunTimes(buf, sizeof(buf), midnight, true);

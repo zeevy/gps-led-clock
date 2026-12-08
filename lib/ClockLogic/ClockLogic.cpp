@@ -7,15 +7,17 @@
 
 #include "ClockLogic.h"
 
-#include <math.h>
-#include <stdio.h>
 #include <string.h>
 
 #include "FlashTables.h"
+#include "TextWriter.h"
 
 // 3 letters each
 static const char WEEKDAY_NAMES[] IN_FLASH = "SUNMONTUEWEDTHUFRISAT";
 static const char MONTH_NAMES[] IN_FLASH = "JANFEBMARAPRMAYJUNJULAUGSEPOCTNOVDEC";
+
+// 2 letters each: the suffix for a day ending in 0 or 4 to 9, 1, 2 and 3
+static const char ORDINAL_SUFFIXES[] IN_FLASH = "thstndrd";
 
 // One name for each eighth of the moon cycle, starting at new moon
 static const char MOON_PHASE_NAMES[8][16] IN_FLASH = {
@@ -28,24 +30,29 @@ static const uint8_t MOON_OUTLINE[MOON_ICON_SIZE] IN_FLASH = {
   0x3C, 0x42, 0x81, 0x81, 0x81, 0x81, 0x42, 0x3C
 };
 
+// cos() for a quarter turn in 32 steps, 32768 = 1: COS_QUARTER[i] = 32768 * cos(i / 32 * 90 degrees)
+static const uint16_t COS_QUARTER[33] IN_FLASH = {
+  32768, 32729, 32610, 32413, 32138, 31786, 31357, 30853, 30274, 29622, 28899,
+  28106, 27246, 26320, 25330, 24279, 23170, 22006, 20788, 19520, 18205, 16846,
+  15447, 14010, 12540, 11039, 9512, 7962, 6393, 4808, 3212, 1608, 0
+};
+
+// Half the width of the moon picture at the height y4 of a test point, see
+// buildMoonIcon(): MOON_HALF_WIDTH[i] = 256 * sqrt(256 - y4 * y4) for y4 = 2 * i + 1
+static const uint16_t MOON_HALF_WIDTH[8] IN_FLASH = {
+  4088, 4023, 3891, 3683, 3387, 2974, 2388, 1425
+};
+
 static const uint32_t SECONDS_PER_DAY = 86400UL;
 static const uint32_t KNOWN_NEW_MOON = 497640UL;          // 2000-01-06 18:14 UTC, in seconds from 2000-01-01
 static const uint32_t MOON_CYCLE_SECONDS = 2551443UL;     // 29.530589 days, new moon to new moon
-static const int32_t DAYS_1970_TO_2000 = 10957;
-static const float TWO_PI_F = 6.2831853f;
 
-const char* ordinalSuffix(int number) {
-  int lastTwoDigits = number % 100;
-  if (lastTwoDigits >= 11 && lastTwoDigits <= 13) {
-    return "th";
-  }
-  switch (number % 10) {
-    case 1: return "st";
-    case 2: return "nd";
-    case 3: return "rd";
-    default: return "th";
-  }
-}
+// The date maths counts in years that start on 1 March, so the leap day is the
+// last day of its year. The count starts on 1996-03-01, so each block of 4
+// years has 365, 365, 365 and then 366 days.
+static const uint16_t DAYS_1996_03_01_TO_2000 = 1401;
+static const uint16_t DAYS_IN_4_YEARS = 1461;
+static const uint16_t FIRST_DAY_AFTER_2100_02_28 = 36584;  // 2100 is not a leap year, so this is 2100-03-01
 
 TimeDigits toDigits(uint8_t hour, uint8_t minute, uint8_t second, bool is24h) {
   if (!is24h) {
@@ -63,21 +70,18 @@ TimeDigits toDigits(uint8_t hour, uint8_t minute, uint8_t second, bool is24h) {
   return digits;
 }
 
-// Days from 1970-01-01 to a date, and back. These are the well known
-// "days from civil" formulas by Howard Hinnant, for years from 1970 on.
-static int32_t daysFromCivil(int32_t year, uint8_t month, uint8_t day) {
-  year -= month <= 2;
-  int32_t era = year / 400;
-  int32_t yearOfEra = year - era * 400;
-  int32_t dayOfYear = (153 * (month > 2 ? month - 3 : month + 9) + 2) / 5 + day - 1;
-  int32_t dayOfEra = yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear;
-  return era * 146097 + dayOfEra - 719468;
+uint16_t daysSince2000(uint16_t year, uint8_t month, uint8_t day) {
+  // Years start on 1 March: January and February count with the year before
+  uint16_t yearsSince1996 = year - 1996 - (month <= 2);
+  uint8_t monthsSinceMarch = month > 2 ? month - 3 : month + 9;
+  uint16_t dayOfYear = (153 * monthsSinceMarch + 2) / 5 + day - 1;
+  uint16_t days = 365 * yearsSince1996 + yearsSince1996 / 4 + dayOfYear - DAYS_1996_03_01_TO_2000;
+  return days >= FIRST_DAY_AFTER_2100_02_28 ? days - 1 : days;
 }
 
 uint32_t secondsSince2000(uint16_t year, uint8_t month, uint8_t day,
                           uint8_t hour, uint8_t minute, uint8_t second) {
-  uint32_t days = (uint32_t)(daysFromCivil(year, month, day) - DAYS_1970_TO_2000);
-  return days * SECONDS_PER_DAY + hour * 3600UL + minute * 60UL + second;
+  return daysSince2000(year, month, day) * SECONDS_PER_DAY + hour * 3600UL + minute * 60UL + second;
 }
 
 DateTimeParts dateTimeFromSeconds(uint32_t seconds) {
@@ -87,18 +91,19 @@ DateTimeParts dateTimeFromSeconds(uint32_t seconds) {
   parts.minute = (secondOfDay / 60) % 60;
   parts.second = secondOfDay % 60;
 
-  int32_t days = (int32_t)(seconds / SECONDS_PER_DAY) + DAYS_1970_TO_2000;
-  parts.weekday = (days + 4) % 7;  // 1970-01-01 was a Thursday
+  uint16_t day = seconds / SECONDS_PER_DAY;
+  parts.weekday = weekdayOf(day);
 
-  days += 719468;
-  int32_t era = days / 146097;
-  int32_t dayOfEra = days - era * 146097;
-  int32_t yearOfEra = (dayOfEra - dayOfEra / 1460 + dayOfEra / 36524 - dayOfEra / 146096) / 365;
-  int32_t dayOfYear = dayOfEra - (365 * yearOfEra + yearOfEra / 4 - yearOfEra / 100);
-  int32_t monthIndex = (5 * dayOfYear + 2) / 153;  // 0 = March
-  parts.day = dayOfYear - (153 * monthIndex + 2) / 5 + 1;
-  parts.month = monthIndex < 10 ? monthIndex + 3 : monthIndex - 9;
-  parts.year = yearOfEra + era * 400 + (parts.month <= 2);
+  // Put back the 2100-02-29 that daysSince2000() leaves out, so every 4th year has a leap day
+  uint16_t daysSince1996 = day + DAYS_1996_03_01_TO_2000 + (day >= FIRST_DAY_AFTER_2100_02_28);
+  uint16_t blocks = daysSince1996 / DAYS_IN_4_YEARS;
+  uint16_t dayOfBlock = daysSince1996 % DAYS_IN_4_YEARS;
+  uint8_t yearOfBlock = (dayOfBlock - dayOfBlock / (DAYS_IN_4_YEARS - 1)) / 365;  // the leap day stays in year 3
+  uint16_t dayOfYear = dayOfBlock - 365 * yearOfBlock;
+  uint8_t monthsSinceMarch = (5 * dayOfYear + 2) / 153;
+  parts.day = dayOfYear - (153 * monthsSinceMarch + 2) / 5 + 1;
+  parts.month = monthsSinceMarch < 10 ? monthsSinceMarch + 3 : monthsSinceMarch - 9;
+  parts.year = 1996 + 4 * blocks + yearOfBlock + (parts.month <= 2);
   return parts;
 }
 
@@ -185,17 +190,76 @@ uint32_t nextBootCount(uint32_t stored, uint32_t threshold) {
   return (stored > threshold * 2 ? 0 : stored) + 1;
 }
 
+// Adds entry number index of a flash table of texts that are each length letters long, with no '\0'
+static void addFlashEntry(TextWriter& text, const char* table, uint8_t index, uint8_t length) {
+  const char* entry = table + index * length;
+  for (uint8_t i = 0; i < length; i++) text.addChar(readFlashByte(entry + i));
+}
+
+void addHourMinute(TextWriter& text, uint8_t hour, uint8_t minute, bool is24h) {
+  TimeDigits digits = toDigits(hour, minute, 0, is24h);
+  text.addChar(digits.hourTens);
+  text.addChar(digits.hourOnes);
+  text.addChar(':');
+  text.addChar(digits.minTens);
+  text.addChar(digits.minOnes);
+}
+
 void formatDate(char* buf, size_t size, uint8_t weekday, uint8_t day, uint8_t month, uint16_t year) {
   if (weekday > 6) weekday = 6;
   if (month < 1) month = 1;
   if (month > 12) month = 12;
 
-  char weekdayName[4] = {};
-  char monthName[4] = {};
-  copyFromFlash(weekdayName, WEEKDAY_NAMES + 3 * weekday, 3);
-  copyFromFlash(monthName, MONTH_NAMES + 3 * (month - 1), 3);
-  snprintf(buf, size, "%s %u%s %s %u", weekdayName, (unsigned)day, ordinalSuffix(day),
-           monthName, (unsigned)year);
+  // 1st, 2nd, 3rd, 4th to 20th (11th, 12th and 13th too), 21st, 22nd, 23rd, 24th to 30th, 31st
+  uint8_t lastDigit = day % 10;
+  uint8_t suffix = (lastDigit <= 3 && day / 10 % 10 != 1) ? lastDigit : 0;
+
+  TextWriter text(buf, size);
+  addFlashEntry(text, WEEKDAY_NAMES, weekday, 3);
+  text.addChar(' ');
+  text.addNumber(day);
+  addFlashEntry(text, ORDINAL_SUFFIXES, suffix, 2);
+  text.addChar(' ');
+  addFlashEntry(text, MONTH_NAMES, month - 1, 3);
+  text.addChar(' ');
+  text.addNumber(year);
+}
+
+void formatTimestamp(char* buf, size_t size, const DateTimeParts& time) {
+  TextWriter text(buf, size);
+  text.addNumber(time.year, 4);
+  text.addChar('-');
+  text.addNumber(time.month, 2);
+  text.addChar('-');
+  text.addNumber(time.day, 2);
+  text.addChar('T');
+  text.addNumber(time.hour, 2);
+  text.addChar(':');
+  text.addNumber(time.minute, 2);
+  text.addChar(':');
+  text.addNumber(time.second, 2);
+}
+
+static void addSatsSeen(TextWriter& text, uint16_t sats) {
+  text.addNumber(sats);
+  text.addFlash(FLASH_TEXT(" SATS SEEN"));
+}
+
+void formatSatsSeen(char* buf, size_t size, uint16_t sats) {
+  TextWriter text(buf, size);
+  addSatsSeen(text, sats);
+}
+
+void formatWaitingForTime(char* buf, size_t size, uint16_t sats) {
+  TextWriter text(buf, size);
+  text.addFlash(FLASH_TEXT("WAITING FOR GPS TIME  "));
+  addSatsSeen(text, sats);
+}
+
+void formatSnooze(char* buf, size_t size, uint8_t hour, uint8_t minute, bool is24h) {
+  TextWriter text(buf, size);
+  text.addFlash(FLASH_TEXT("SNOOZE "));
+  addHourMinute(text, hour, minute, is24h);
 }
 
 bool isNightHour(uint8_t hour, uint8_t nightStart, uint8_t nightEnd) {
@@ -205,49 +269,69 @@ bool isNightHour(uint8_t hour, uint8_t nightStart, uint8_t nightEnd) {
   return hour >= nightStart && hour < nightEnd;
 }
 
-float moonCyclePart(uint32_t utcSeconds) {
+uint16_t moonPhase(uint32_t utcSeconds) {
+  // secondsIntoCycle * 65536 / MOON_CYCLE_SECONDS does not fit in 32 bits, so it
+  // is done in 2 parts of 256: the whole part, then the rest
   uint32_t secondsIntoCycle = (utcSeconds - KNOWN_NEW_MOON) % MOON_CYCLE_SECONDS;
-  return (float)secondsIntoCycle / MOON_CYCLE_SECONDS;
+  uint32_t scaled = secondsIntoCycle << 8;
+  return ((scaled / MOON_CYCLE_SECONDS) << 8) + ((scaled % MOON_CYCLE_SECONDS) << 8) / MOON_CYCLE_SECONDS;
 }
 
-uint8_t moonLitPercent(float cyclePart) {
-  return (uint8_t)((1 - cosf(TWO_PI_F * cyclePart)) / 2 * 100 + 0.5f);
+// cos() of a moon phase, 32768 = 1: 32768 at new moon, 0 at the quarters, -32768 at full moon.
+// Reads the quarter table and draws a straight line between its steps.
+static int32_t moonCos(uint16_t phase) {
+  uint16_t quarterTurn = phase & 0x3FFF;  // 0 to 16383 is 0 to 90 degrees
+  uint8_t quarter = phase >> 14;
+  if (quarter == 1 || quarter == 3) quarterTurn = 16384 - quarterTurn;  // cos(90 + a) = -cos(90 - a), cos(270 + a) = cos(90 - a)
+
+  uint8_t step = quarterTurn >> 9;  // 512 phase steps per table step
+  int32_t value = readFlashWord(&COS_QUARTER[step]);
+  if (step < 32) {
+    int32_t next = readFlashWord(&COS_QUARTER[step + 1]);
+    value += ((next - value) * (int32_t)(quarterTurn & 0x1FF)) >> 9;
+  }
+  return (quarter == 1 || quarter == 2) ? -value : value;
 }
 
-void formatMoonPhase(char* buf, size_t size, float cyclePart) {
-  uint8_t phaseIndex = (uint8_t)(cyclePart * 8 + 0.5f) % 8;
-  char name[16];
-  copyFromFlash(name, MOON_PHASE_NAMES[phaseIndex], sizeof(name));
-  snprintf(buf, size, "%s %u%%", name, (unsigned)moonLitPercent(cyclePart));
+uint8_t moonLitPercent(uint16_t phase) {
+  // (1 - cos) / 2 * 100, rounded
+  return ((32768 - moonCos(phase)) * 100 + 32768) >> 16;
+}
+
+void formatMoonPhase(char* buf, size_t size, uint16_t phase) {
+  uint8_t phaseIndex = (((uint32_t)phase + 4096) >> 13) & 7;  // each name covers an eighth, centred on its phase
+  TextWriter text(buf, size);
+  text.addFlash(MOON_PHASE_NAMES[phaseIndex]);
+  text.addChar(' ');
+  text.addNumber(moonLitPercent(phase));
+  text.addChar('%');
 }
 
 // The moon is a circle with a radius of 4 pixels. In each row the line
-// between the lit and the dark part sits at halfWidth * cos(2 * PI * cyclePart)
-// from the centre. Each pixel is checked at 4 points and is lit when at
-// least 2 of them are lit, so thin crescents still show as an arc.
-void buildMoonIcon(float cyclePart, uint8_t rows[MOON_ICON_SIZE]) {
-  const float radius = MOON_ICON_SIZE / 2.0f;
-  float terminator = cosf(TWO_PI_F * cyclePart);  // 1 at new moon, 0 at the quarters, -1 at full moon
-  bool waxing = cyclePart < 0.5f;
+// between the lit and the dark part sits at halfWidth * cos(phase) from the
+// centre. Each pixel is checked at 4 points and is lit when at least 2 of
+// them are lit, so thin crescents still show as an arc.
+//
+// All in whole numbers: x4 and y4 are 4 times the distance of a test point
+// from the centre, odd numbers from -15 to 15. A point is in the moon when
+// x4 * x4 + y4 * y4 <= 16 * 16. It is lit while waxing when
+// x >= halfWidth * cos, that is x4 * 32768 * 256 >= MOON_HALF_WIDTH * moonCos().
+void buildMoonIcon(uint16_t phase, uint8_t rows[MOON_ICON_SIZE]) {
+  int32_t terminator = moonCos(phase);
+  bool waxing = phase < 32768;
   bool anyLit = false;
 
   for (uint8_t row = 0; row < MOON_ICON_SIZE; row++) {
-    // Half the width of the moon at the 2 test heights in this row
-    float halfWidth[2];
-    for (uint8_t subRow = 0; subRow < 2; subRow++) {
-      float y = row + 0.25f + 0.5f * subRow - radius;
-      float squared = radius * radius - y * y;
-      halfWidth[subRow] = squared > 0 ? sqrtf(squared) : 0;
-    }
-
     rows[row] = 0;
     for (uint8_t col = 0; col < MOON_ICON_SIZE; col++) {
       uint8_t litPoints = 0;
       for (uint8_t point = 0; point < 4; point++) {
-        float x = col + 0.25f + 0.5f * (point % 2) - radius;
-        float edge = halfWidth[point / 2];
-        if (fabsf(x) > edge) continue;  // outside the moon
-        if (waxing ? (x >= edge * terminator) : (x <= -edge * terminator)) litPoints++;
+        int8_t y4 = 4 * row + 1 + 2 * (point / 2) - 16;
+        int8_t x4 = 4 * col + 1 + 2 * (point % 2) - 16;
+        if (x4 * x4 + y4 * y4 > 256) continue;  // outside the moon
+        int32_t x = (int32_t)x4 * 32768 * 256;
+        int32_t edge = readFlashWord(&MOON_HALF_WIDTH[(y4 < 0 ? -y4 : y4) / 2]) * terminator;
+        if (waxing ? (x >= edge) : (x <= -edge)) litPoints++;
       }
       if (litPoints >= 2) {
         rows[row] |= 0x80 >> col;

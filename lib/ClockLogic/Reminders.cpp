@@ -7,18 +7,18 @@
 
 #include "Reminders.h"
 
-#include <stdio.h>
 #include <string.h>
 
 #include "ClockLogic.h"
 #include "FlashTables.h"
+#include "TextWriter.h"
 
 static const uint32_t SECONDS_PER_DAY = 86400UL;
 
 // The day of a date. A day past the end of a shorter month moves to its last day.
 static uint16_t dayOfDate(uint16_t year, uint8_t month, uint8_t day) {
   uint8_t last = daysInMonth(year, month);
-  return secondsSince2000(year, month, day < last ? day : last, 0, 0, 0) / SECONDS_PER_DAY;
+  return daysSince2000(year, month, day < last ? day : last);
 }
 
 bool validReminder(const Reminder& reminder) {
@@ -107,17 +107,17 @@ void keepFontCharacters(char* text) {
 }
 
 void formatReminder(char* buf, size_t size, const Reminder& reminder, uint8_t daysLeft) {
+  TextWriter text(buf, size);
   if (daysLeft > 0) {
-    snprintf(buf, size, "%u DAY%s TO ", (unsigned)daysLeft, daysLeft == 1 ? "" : "S");
-  } else {
-    snprintf(buf, size, "%s", reminder.countdownDays > 0 ? "TODAY: " : "");
+    text.addNumber(daysLeft);
+    text.addFlash(daysLeft == 1 ? FLASH_TEXT(" DAY TO ") : FLASH_TEXT(" DAYS TO "));
+  } else if (reminder.countdownDays > 0) {
+    text.addFlash(FLASH_TEXT("TODAY: "));
   }
   // A config text that was too long for the field has no end mark, so stop at 32
-  size_t at = strlen(buf);
-  for (uint8_t i = 0; i < REMINDER_TEXT_SIZE - 1 && reminder.text[i] != '\0' && at + 1 < size; i++) {
-    buf[at++] = reminder.text[i];
+  for (uint8_t i = 0; i < REMINDER_TEXT_SIZE - 1 && reminder.text[i] != '\0'; i++) {
+    text.addChar(reminder.text[i]);
   }
-  buf[at] = '\0';
   keepFontCharacters(buf);
 }
 

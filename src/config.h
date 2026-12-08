@@ -86,9 +86,8 @@
 // Sunrise and sunset take their turn in the info scroll, for example
 // "SUNRISE 06:29 SUNSET 17:52". They need a GPS position fix once; the clock saves
 // the position, so after that they also work indoors.
-// Off on the Nano: the sun maths takes about 2.6 KB of flash, and with the serial
-// debug on there is then no room for alarms and reminders. To use it on the Nano
-// with alarms or reminders, set ENABLE_SERIAL_DEBUG to false.
+// Off on the Nano: the sun maths takes about 4.3 KB of its flash. It still fits
+// with the serial debug on and the most alarms and reminders.
 #ifndef ENABLE_SUN_TIMES
 #if defined(ARDUINO_ARCH_AVR)
 #define ENABLE_SUN_TIMES  false
