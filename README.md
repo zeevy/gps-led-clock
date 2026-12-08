@@ -74,7 +74,8 @@ These are all the moon pictures the clock can draw. The phase is worked out from
 - Date, moon phase, sunrise and sunset, and satellite count every 2 minutes 30 seconds.
 - Clear screens when something is wrong: waiting for GPS time, or no GPS data at all.
 - The GPS uses its own pins, so you can upload new firmware with everything connected.
-- Builds for the Arduino Nano, the Wemos D1 mini and 5 ESP32 boards, see [Other boards](#other-boards).
+- Builds for the Arduino Nano, the Wemos D1 mini and 6 ESP32 boards, see [Other boards](#other-boards).
+- Install on the ESP32 boards and the D1 mini from the browser, on the [install page](https://zeevy.github.io/gps-led-clock/). It also sets up the Wi-Fi over the same USB cable.
 - A 3D printed case in the [case](case/README.md) folder.
 
 ## Parts
@@ -120,8 +121,11 @@ The same firmware builds for these boards. Pick the env with `pio run -e <env> -
 | ESP32 DevKit V1 | `esp32dev` | GPIO16 | GPIO23 | GPIO18 | GPIO5 | GPIO27 | GPIO25 | GPIO34 |
 | Lolin S2 mini | `lolin_s2_mini` | GPIO4 | GPIO11 | GPIO7 | GPIO12 | GPIO5 | GPIO9 | GPIO3 |
 | ESP32-S3 DevKitC-1 | `esp32s3` | GPIO6 | GPIO11 | GPIO12 | GPIO10 | GPIO4 | GPIO5 | GPIO1 |
+| ESP32-S3 super mini or zero | `esp32s3_usb` | GPIO6 | GPIO11 | GPIO12 | GPIO10 | GPIO4 | GPIO5 | GPIO1 |
 | ESP32-C3 super mini | `esp32c3` | GPIO3 | GPIO6 | GPIO4 | GPIO7 | GPIO9 (BOOT button) | GPIO5 | GPIO1 |
 | ESP32-C6 DevKitC-1 | `esp32c6` | GPIO2 | GPIO19 | GPIO21 | GPIO18 | GPIO9 (BOOT button) | GPIO20 | GPIO1 |
+
+`esp32s3` is for an S3 board with a USB to UART chip, like the DevKitC-1. `esp32s3_usb` is for an S3 with only the chip's own USB port, like the super mini and the zero.
 
 These are the board's own pins. On the Wi-Fi boards the Hardware screen of the [web page](#web-page) can move them, so the clock fits a board that is already wired another way. On the D1 mini DIN, CLK and the light sensor stay where they are.
 
@@ -153,7 +157,9 @@ On the ESP32 boards the pin must be an ADC1 pin, because ADC2 does not work whil
 
 ## Build and upload
 
-Install [PlatformIO](https://platformio.org/install) (the VS Code extension or the command line). PlatformIO installs the libraries listed in `platformio.ini` by itself.
+On the ESP32 boards and the D1 mini you can skip the build: open the [install page](https://zeevy.github.io/gps-led-clock/) in Chrome or Edge on a computer, plug in the board and press Install. It writes the latest release and keeps the saved settings. Then press Next and Connect to Wi-Fi: the page sends your Wi-Fi to the clock over the USB cable.
+
+To build it yourself, install [PlatformIO](https://platformio.org/install) (the VS Code extension or the command line). PlatformIO installs the libraries listed in `platformio.ini` by itself.
 
 ```bash
 git clone https://github.com/zeevy/gps-led-clock.git
@@ -201,7 +207,7 @@ To change it, wire GPS RX to D9 through the divider, then send the GPS its "set 
 
 ## Wi-Fi (ESP32 and D1 mini)
 
-The Nano has no Wi-Fi. On the other boards:
+The Nano has no Wi-Fi. The [install page](https://zeevy.github.io/gps-led-clock/) sets up the Wi-Fi right after the install, over the USB cable. Without it, the other boards use a setup hotspot:
 
 1. On the first start the clock opens its setup hotspot. The matrix scrolls its name and password, for example `WIFI SETUP gps-clock-setup-1A2B PASSWORD 04817265`, every minute.
 2. Join that hotspot from a phone with that password. The setup page opens by itself. If it does not, open `http://192.168.4.1` in the browser.

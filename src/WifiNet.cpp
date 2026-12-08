@@ -544,9 +544,14 @@ void netPowerSaving(bool on, uint32_t nowMs) {
   saver.setOn(on);
 }
 
-void netLoginChanged() {
+void netLoginChanged(bool showPinAtJoin) {
+  if (showPinAtJoin) showPin = true;
   newLoginDue = true;
   newLoginMs = millis();
+}
+
+bool netLoginPending() {
+  return newLoginDue;
 }
 
 void netFillState(StateView* view) {

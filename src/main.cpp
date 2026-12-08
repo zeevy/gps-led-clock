@@ -71,6 +71,7 @@
 #include "WebUi.h"
 #include "Firmware.h"
 #include "HaClient.h"
+#include "ImprovSerial.h"
 
 // ============================================================================
 // FIXED VALUES (the settings are in config.h)
@@ -1032,25 +1033,38 @@ bool runClockCommand(const char* line) {
   return true;
 }
 
-/** Reads the serial monitor and runs a command at each line end. */
-void readSerialCommand() {
+/** Takes one character from the serial monitor and runs a command at each line end. */
+void readCommandChar(char c) {
   static char line[16];  // the longest command, "d 2026-12-07", is 12 characters
   static uint8_t length = 0;
   static bool tooLong = false;
+  if (c == '\r') return;
+  if (c != '\n') {
+    if (length < sizeof(line) - 1) line[length++] = c;
+    else tooLong = true;
+    return;
+  }
+  line[length] = '\0';
+  if (length > 0 && (tooLong || !runClockCommand(line))) {
+    debugLine(F("COMMANDS: t HH:MM:SS, d YYYY-MM-DD, g"));
+  }
+  length = 0;
+  tooLong = false;
+}
+#endif
+
+#if ENABLE_SERIAL_DEBUG || HAS_WIFI
+/** Reads the serial port: the install page's Wi-Fi setup on the Wi-Fi boards, and the test commands. */
+void readSerial() {
+  uint32_t now = millis();
   while (Serial.available()) {
-    char c = Serial.read();
-    if (c == '\r') continue;
-    if (c != '\n') {
-      if (length < sizeof(line) - 1) line[length++] = c;
-      else tooLong = true;
-      continue;
-    }
-    line[length] = '\0';
-    if (length > 0 && (tooLong || !runClockCommand(line))) {
-      debugLine(F("COMMANDS: t HH:MM:SS, d YYYY-MM-DD, g"));
-    }
-    length = 0;
-    tooLong = false;
+    uint8_t c = Serial.read();
+    #if HAS_WIFI
+    if (improvTakeByte(c, now)) continue;
+    #endif
+    #if ENABLE_SERIAL_DEBUG
+    readCommandChar((char)c);
+    #endif
   }
 }
 #endif
@@ -1067,6 +1081,7 @@ void serviceEvents() {
   syncClockFromGps();
   #if HAS_WIFI
   netUpdate(now, gpsHasTime());
+  improvUpdate(now);
   haUpdate(now, netOnline());
   fwUpdate(now, netOnline());
   syncClockFromNtp();
@@ -1080,8 +1095,8 @@ void serviceEvents() {
   readLightSensor(now);
   #endif
 
-  #if ENABLE_SERIAL_DEBUG
-  readSerialCommand();
+  #if ENABLE_SERIAL_DEBUG || HAS_WIFI
+  readSerial();
   #endif
 
   ButtonEvent press = button.update(digitalRead(buttonPin()) == LOW, now);
@@ -1489,8 +1504,8 @@ void setup() {
   #if HAS_WIFI
   fwBegin();  // first: a new firmware that hangs in setup() still goes back to the old one
   #endif
-  #if ENABLE_SERIAL_DEBUG
-  Serial.begin(115200);
+  #if ENABLE_SERIAL_DEBUG || HAS_WIFI
+  Serial.begin(115200);  // the Wi-Fi boards also take the install page's Wi-Fi setup here
   #endif
   storageBegin();
   #if HAS_WIFI
@@ -1526,6 +1541,7 @@ void setup() {
   is24Hour = EEPROM.read(EEPROM_TIME_FORMAT_ADDR) == 1;
   #if HAS_WIFI
   netBegin(&settings);
+  improvBegin(&settings);
   haBegin(&settings, netHostName());
   #else
   checkPowerCycles();

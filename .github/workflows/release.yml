@@ -55,6 +55,8 @@ jobs:
           cat > release-notes.md <<'EOF'
           Pick the files for your board. Each file name ends with the PlatformIO env of the board. The README has the [board list and the wiring](https://github.com/zeevy/gps-led-clock#other-boards).
 
+          The ESP32 boards and the D1 mini can also be installed from the browser, on the [install page](https://zeevy.github.io/gps-led-clock/). It keeps the saved settings and sets up the Wi-Fi over the same USB cable.
+
           ## Arduino Nano (nanoatmega328)
 
           Flash `gps-led-clock-@TAG@-nanoatmega328.hex`. Wire the GPS TX to pin 8. The GPS module must send at 9600 baud.
@@ -77,7 +79,7 @@ jobs:
           esptool --port /dev/ttyUSB0 write-flash 0x0 gps-led-clock-@TAG@-d1_mini.bin
           ```
 
-          ## ESP32 boards (esp32dev, lolin_s2_mini, esp32s3, esp32c3, esp32c6)
+          ## ESP32 boards (esp32dev, lolin_s2_mini, esp32s3, esp32s3_usb, esp32c3, esp32c6)
 
           Each board has two files:
 
@@ -86,7 +88,9 @@ jobs:
 
           After an update from the web page the clock may run from its second app slot, and then a flash at 0x10000 does not take effect. Clear the slot choice first with `esptool --port /dev/ttyUSB0 erase-region 0xe000 0x2000`, then flash at 0x10000. The saved settings stay. Or flash the factory file.
 
-          Coming from a release without the web UI on esp32dev, lolin_s2_mini, esp32c3 or esp32c6: flash the factory file once. These boards now have two app slots of 1.94 MB in their flash layout, so the web UI can take a firmware file. The factory file clears the saved settings, so set up the Wi-Fi again. The esp32s3 keeps its layout.
+          Coming from a release without the web UI on esp32dev, lolin_s2_mini, esp32c3 or esp32c6: flash the factory file once. These boards now have two app slots of 1.94 MB in their flash layout, so the web UI can take a firmware file. The factory file clears the saved settings, so set up the Wi-Fi again.
+
+          The esp32s3 now has the same 4 MB layout. Coming from an older release on esp32s3, install this one from the install page, not with the web update: the page writes the new layout and keeps the saved settings. A web update keeps the old 8 MB layout, which this build is not made for. An S3 super mini or zero, which has only the chip's own USB port, takes the new `esp32s3_usb` files.
 
           Going back to an older release resets the saved settings, so set up the Wi-Fi again.
 

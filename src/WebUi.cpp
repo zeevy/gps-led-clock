@@ -606,7 +606,7 @@ static void handleWifiChange() {
   char text[WIFI_NAME_SIZE + 40];
   snprintf_P(text, sizeof(text), PSTR("Saved. The clock now joins %s."), name);
   sendText(200, text);
-  netLoginChanged();  // after the reply has gone out
+  netLoginChanged(false);  // after the reply has gone out
 }
 
 static void handleReboot() {

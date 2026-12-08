@@ -164,7 +164,8 @@
 // ============================================================================
 
 // Prints the GPS status, the time and every scrolled text on the serial monitor (115200 baud).
-// Set it to false to save RAM and flash.
+// Set it to false to save RAM and flash. The ESP32 boards and the D1 mini still open the
+// serial port, for the Wi-Fi setup from the install page (Improv).
 //
 // It also takes test commands typed in the serial monitor, in local time:
 //   t 06:29:50     sets the time, today

@@ -1,0 +1,110 @@
+name: Install page
+
+on:
+  # After the Release workflow. A release made with GITHUB_TOKEN does not
+  # start a `release` event, so this waits for the workflow instead. It runs
+  # on master, which the github-pages environment allows.
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to put on the page. Empty means the latest release.'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+# One deploy at a time. A deploy that has started is left to finish.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build the page
+    # After a Release run, only when it passed. A tag with a dash
+    # (v2.0.1-rc1) is a pre-release, so the page stays on the last final
+    # release. By hand, any tag is allowed.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      !contains(github.event.workflow_run.head_branch, '-'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # configure-pages reads the repo's Pages settings
+      pages: read
+
+    steps:
+      - name: Find the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          # For a tag push, head_branch is the tag
+          RUN_TAG: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          if [ "$EVENT" = workflow_dispatch ]; then
+            TAG="$INPUT_TAG"
+            # Empty: the latest release, which is never a pre-release
+            if [ -z "$TAG" ]; then
+              TAG=$(gh release view --json tagName --jq .tagName)
+            fi
+          else
+            TAG="$RUN_TAG"
+          fi
+          if [[ ! "$TAG" =~ ^v[0-9A-Za-z._-]+$ ]]; then
+            echo "::error::Not a release tag: '$TAG'"
+            exit 1
+          fi
+          echo "Tag: $TAG"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+
+      # The page and its script come from master, the firmware from the release
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      - name: Check the page script
+        run: python3 tools/install_site.py --selftest
+
+      - name: Download the release files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$TAG" --pattern 'gps-led-clock-*' --dir release
+
+      - name: Build the page
+        run: python3 tools/install_site.py --release release --tag "$TAG" --out _site
+
+      - name: Set up Pages
+        uses: actions/configure-pages@v6
+
+      - name: Upload the page
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    name: Deploy the page
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      # deploy-pages proves to Pages that it runs in this workflow
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

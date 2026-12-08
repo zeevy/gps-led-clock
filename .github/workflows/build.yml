@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        env: [nanoatmega328, d1_mini, esp32dev, lolin_s2_mini, esp32s3, esp32c3, esp32c6]
+        env: [nanoatmega328, d1_mini, esp32dev, lolin_s2_mini, esp32s3, esp32s3_usb, esp32c3, esp32c6]
 
     steps:
       - name: Checkout
@@ -128,6 +128,10 @@ jobs:
 
       - name: Unit tests
         run: pio test -e native
+
+      # The install page is built only after a release, so a broken script shows here first
+      - name: Install page script
+        run: python3 tools/install_site.py --selftest
 
   web:
     name: Web page
