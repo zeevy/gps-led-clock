@@ -12,11 +12,6 @@
 static const uint32_t SECONDS_PER_DAY = 86400UL;
 static const uint32_t SECONDS_PER_HOUR = 3600UL;
 
-TimedEvents::TimedEvents(const AlarmSetting* alarms, AlarmState* states, uint8_t count,
-                         const EventTimes& times, bool chime, uint8_t nightStart, uint8_t nightEnd)
-    : alarms_(alarms), states_(states), count_(count), times_(times), chime_(chime),
-      nightStart_(nightStart), nightEnd_(nightEnd) {}
-
 bool TimedEvents::hasMode(uint8_t mode) const {
   for (uint8_t i = 0; i < count_; i++) {
     if (states_[i].mode == mode) return true;

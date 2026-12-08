@@ -78,6 +78,7 @@
 // ============================================================================
 
 const int MATRIX_MODULES = 4;                   // 8x8 modules in one row: 32x8 pixels
+static_assert(MATRIX_MODULES <= MAX72XX_MAX_DISPLAYS, "Max72xxPanel has buffers for MAX72XX_MAX_DISPLAYS");
 const int CHAR_WIDTH = 6;                       // 5x7 font: 5 columns per letter plus 1 blank column
 const unsigned long CLOCK_REFRESH_MS = 500;     // The clock is redrawn and the colon toggles this often
 const unsigned long SCROLL_FRAME_MS = 35;       // Scrolling text moves 1 pixel this often
@@ -143,7 +144,7 @@ const uint8_t REMINDER_COUNT = 0;
 #endif
 static_assert(REMINDER_COUNT <= MAX_REMINDERS, "config.h: REMINDER_LIST has room for 8 reminders");
 
-const EventTimes EVENT_TIMES = { ALARM_SNOOZE_MS, ALARM_AUTO_STOP_MS, ALARM_MISSED_MINUTES * 60UL };
+constexpr EventTimes EVENT_TIMES = { ALARM_SNOOZE_MS, ALARM_AUTO_STOP_MS, ALARM_MISSED_MINUTES * 60UL };
 
 // ============================================================================
 // GLOBAL STATE
@@ -1561,7 +1562,7 @@ void setup() {
   // again for the 12/24 hour switch.
   seedRandom();
   for (int i = 0; i < ledMatrix.width() * ledMatrix.height(); i++) {
-    ledMatrix.drawPixel(random(ledMatrix.width()), random(ledMatrix.height()), HIGH);
+    ledMatrix.drawPixel(randomBelow(ledMatrix.width()), randomBelow(ledMatrix.height()), HIGH);
     ledMatrix.write();
     waitMs(5);
   }

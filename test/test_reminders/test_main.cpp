@@ -380,6 +380,14 @@ static void test_format_reminder_keeps_32_characters() {
   TEST_ASSERT_EQUAL_STRING("TODAY: ", small);
 }
 
+// The constructor is constexpr, so the clock's global Reminders needs no start up
+// code. If that is lost, this stops building.
+static constexpr Reminders CONSTANT_REMINDERS(nullptr, nullptr, 0, MISSED_SECONDS);
+
+static void test_reminders_made_at_build_time() {
+  TEST_ASSERT_EQUAL_UINT8(0, CONSTANT_REMINDERS.showing());
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_weekdays_and_every_day);
@@ -402,5 +410,6 @@ int main() {
   RUN_TEST(test_keep_font_characters);
   RUN_TEST(test_format_reminder);
   RUN_TEST(test_format_reminder_keeps_32_characters);
+  RUN_TEST(test_reminders_made_at_build_time);
   return UNITY_END();
 }

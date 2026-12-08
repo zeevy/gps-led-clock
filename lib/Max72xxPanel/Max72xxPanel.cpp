@@ -49,10 +49,6 @@ Max72xxPanel::Max72xxPanel(byte csPin, byte hDisplays, byte vDisplays) : Adafrui
   Max72xxPanel::hDisplays = hDisplays;
 	Max72xxPanel::bitmapSize = displays << 3;
 
-  Max72xxPanel::bitmap = (byte*)malloc(bitmapSize);
-  Max72xxPanel::matrixRotation = (byte*)malloc(displays);
-  Max72xxPanel::matrixPosition = (byte*)malloc(displays);
-
   for ( byte display = 0; display < displays; display++ ) {
   	matrixPosition[display] = display;
   	matrixRotation[display] = 0;

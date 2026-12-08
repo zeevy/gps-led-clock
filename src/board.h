@@ -48,7 +48,8 @@
 //   spiBegin()      starts the SPI bus for the matrix, before ledMatrix.begin()
 //   storageBegin()  call once before the first EEPROM access
 //   storageCommit() call after EEPROM writes, so they reach the flash
-//   seedRandom()    seeds random() where the core needs it
+//   seedRandom()    seeds randomBelow() where the core needs it
+//   randomBelow(n)  a number from 0 to n - 1, for the start up sparkle
 //   buzzerBegin()   sets up the buzzer pin, quiet
 //   buzzerTone(hz)  plays a tone until the next call; 0 is quiet
 //   ldrBegin()      sets up the light sensor pin
@@ -130,9 +131,24 @@ inline void spiBegin() {
 inline void storageBegin() {}
 inline void storageCommit() {}
 
-// Noise of the unconnected A0 pin.
+// A 16-bit xorshift for the start up sparkle, in place of the C library random()
+// (328 B of flash on the Nano).
+inline uint16_t& randomState() {
+  static uint16_t state = 1;
+  return state;
+}
+
+// Noise of the unconnected A0 pin. + 1: a state of 0 would stay 0.
 inline void seedRandom() {
-  randomSeed(analogRead(A0));
+  randomState() = analogRead(A0) + 1;
+}
+
+inline uint8_t randomBelow(uint8_t n) {
+  uint16_t& s = randomState();
+  s ^= s << 7;
+  s ^= s >> 9;
+  s ^= s << 8;
+  return s % n;
 }
 
 inline void buzzerBegin() {
@@ -239,6 +255,10 @@ inline void storageCommit() {
 // random() uses the hardware random number generator until randomSeed() is called.
 inline void seedRandom() {}
 
+inline uint8_t randomBelow(uint8_t n) {
+  return random(n);
+}
+
 inline uint32_t hardwareRandom() {
   return RANDOM_REG32;
 }
@@ -341,6 +361,10 @@ inline void storageCommit() {
 
 // random() uses the hardware random number generator until randomSeed() is called.
 inline void seedRandom() {}
+
+inline uint8_t randomBelow(uint8_t n) {
+  return random(n);
+}
 
 inline uint32_t hardwareRandom() {
   return esp_random();
