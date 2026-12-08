@@ -316,7 +316,7 @@ The settings are in [`src/config.h`](src/config.h). On the Wi-Fi boards, the tim
 | `CLOCK_HOLDOVER_MS` | 1 hour | How long the clock keeps its own time when the GPS time stops |
 | `PIN_GPS_RX`, `PIN_GPS_TX`, `PIN_MATRIX_CS` | 8, 9, 10 on the Nano | Pins, in `src/board.h`. Set them at build time without editing the code, for example `PLATFORMIO_BUILD_FLAGS="-D PIN_GPS_RX=4 -D PIN_GPS_TX=2" pio run -t upload` |
 | `PIN_BUTTON`, `PIN_BUZZER`, `PIN_LDR` | 2, 3, A1 on the Nano | Button, buzzer and light sensor pins, in `src/board.h`. For the ESP32 boards they are in `platformio.ini`. On the Wi-Fi boards these are the board's own pins, and the Hardware screen can move them without a new build, but for the light sensor on the D1 mini |
-| `ENABLE_SERIAL_DEBUG` | true | Status lines on the serial monitor at 115200 baud. On the Nano, set it to false to make room for the sun times next to alarms and reminders |
+| `ENABLE_SERIAL_DEBUG` | true | Status lines on the serial monitor at 115200 baud. On the Nano it takes about 2.7 KB of flash |
 
 ### Alarms and the button
 
@@ -368,11 +368,11 @@ With countdown days, `12 DAYS TO CHRISTMAS` scrolls in the days before, taking i
 
 ### Sunrise and sunset
 
-The clock works out today's sunrise and sunset from the GPS position, with the formulas of the [NOAA solar calculator](https://gml.noaa.gov/grad/solcalc/). They are within a minute of it, and within 2 minutes near the polar circles in the weeks the sun starts or stops setting. In 24 hour mode they scroll as `SUNRISE 06:31 SUNSET 17:52`, in 12 hour mode as `SUNRISE 6:31 SUNSET 5:52`. Far north in summer it scrolls `SUN UP ALL DAY`, and in winter `SUN DOWN ALL DAY`.
+The clock works out today's sunrise and sunset from the GPS position, with the formulas of the [NOAA solar calculator](https://gml.noaa.gov/grad/solcalc/). They are within a minute of it, and within 2 minutes near the polar circles in the weeks the sun starts or stops setting. In 24 hour mode they scroll as `SUNRISE 06:31 SUNSET 17:52`, in 12 hour mode as `SUNRISE 06:31 SUNSET 05:52`, with the leading 0 like the clock. Far north in summer it scrolls `SUN UP ALL DAY`, and in winter `SUN DOWN ALL DAY`.
 
 The GPS needs a position fix once, near a window. The clock saves the position, and saves it again only after a move of more than 1 km. After that the sun times also work indoors with no fix. Until the first fix, the sun times do not scroll and the clock dims by `NIGHT_START_HOUR` and `NIGHT_END_HOUR`.
 
-On the Nano they are off by default. The sun maths takes about 2.6 KB of the Nano's 30 KB of flash, and with the debug on there is then no room for alarms and reminders. To use them on the Nano, set `ENABLE_SUN_TIMES` to true and `BRIGHTNESS_MODE` to `BRIGHTNESS_SUN`. With alarms or reminders, also set `ENABLE_SERIAL_DEBUG` to false.
+On the Nano they are off by default. The sun maths takes about 4.3 KB of the Nano's 30 KB of flash. It still fits with the debug on and the most alarms and reminders. To use them on the Nano, set `ENABLE_SUN_TIMES` to true and `BRIGHTNESS_MODE` to `BRIGHTNESS_SUN`.
 
 ### Switch between 12 and 24 hour
 

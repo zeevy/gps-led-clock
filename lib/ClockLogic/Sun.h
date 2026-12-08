@@ -36,7 +36,7 @@ SunTimes sunTimes(uint16_t day, float latitude, float longitude, int16_t utcOffs
 /** @brief true from sunset until sunrise. minute: minutes from local midnight */
 bool sunIsDown(const SunTimes& sun, uint16_t minute);
 
-/** @brief Writes "SUNRISE 06:29 SUNSET 17:52" (12 hour: "SUNRISE 6:29 SUNSET 5:52"), "SUN UP ALL DAY" or "SUN DOWN ALL DAY" */
+/** @brief Writes "SUNRISE 06:29 SUNSET 17:52" (12 hour: "SUNRISE 06:29 SUNSET 05:52"), "SUN UP ALL DAY" or "SUN DOWN ALL DAY" */
 void formatSunTimes(char* buf, size_t size, const SunTimes& sun, bool is24h);
 
 /** @brief false for a blank stored position (it reads as NAN), a value out of range, or exactly 0, 0 */

@@ -1,26 +1,121 @@
 // Unit tests for lib/ClockLogic. They run on the PC: pio test -e native
 // Expected dates and weekdays were checked with Python's datetime module.
 
+#include <math.h>
+#include <stdio.h>
 #include <string.h>
 #include <unity.h>
 
 #include "ClockLogic.h"
+#include "FlashTables.h"
+#include "TextWriter.h"
 
 void setUp() {}
 void tearDown() {}
 
-static void test_ordinal_suffix() {
-  TEST_ASSERT_EQUAL_STRING("st", ordinalSuffix(1));
-  TEST_ASSERT_EQUAL_STRING("nd", ordinalSuffix(2));
-  TEST_ASSERT_EQUAL_STRING("rd", ordinalSuffix(3));
-  TEST_ASSERT_EQUAL_STRING("th", ordinalSuffix(4));
-  TEST_ASSERT_EQUAL_STRING("th", ordinalSuffix(11));
-  TEST_ASSERT_EQUAL_STRING("th", ordinalSuffix(12));
-  TEST_ASSERT_EQUAL_STRING("th", ordinalSuffix(13));
-  TEST_ASSERT_EQUAL_STRING("st", ordinalSuffix(21));
-  TEST_ASSERT_EQUAL_STRING("nd", ordinalSuffix(22));
-  TEST_ASSERT_EQUAL_STRING("rd", ordinalSuffix(23));
-  TEST_ASSERT_EQUAL_STRING("st", ordinalSuffix(31));
+static void test_date_ordinal_suffix() {
+  const char* expected[32] = {
+    "", "st", "nd", "rd", "th", "th", "th", "th", "th", "th", "th",
+    "th", "th", "th", "th", "th", "th", "th", "th", "th", "th",   // 11th, 12th and 13th too
+    "st", "nd", "rd", "th", "th", "th", "th", "th", "th", "th", "st"
+  };
+  for (uint8_t day = 1; day <= 31; day++) {
+    char buf[32];
+    char want[32];
+    formatDate(buf, sizeof(buf), 1, day, 3, 2026);
+    snprintf(want, sizeof(want), "MON %u%s MAR 2026", day, expected[day]);
+    TEST_ASSERT_EQUAL_STRING(want, buf);
+  }
+}
+
+static void test_text_writer() {
+  char buf[8];
+  TextWriter text(buf, sizeof(buf));
+  TEST_ASSERT_EQUAL_STRING("", buf);  // empty from the start
+  text.addFlash(FLASH_TEXT("AB"));
+  text.addChar('-');
+  text.addNumber(7, 2);
+  TEST_ASSERT_EQUAL_STRING("AB-07", buf);
+  text.addNumber(12345);  // only 2 more fit
+  TEST_ASSERT_EQUAL_STRING("AB-0712", buf);
+  text.addChar('X');
+  TEST_ASSERT_EQUAL_STRING("AB-0712", buf);
+}
+
+static void test_text_writer_numbers() {
+  char buf[16];
+  TextWriter zero(buf, sizeof(buf));
+  zero.addNumber(0);
+  TEST_ASSERT_EQUAL_STRING("0", buf);
+
+  TextWriter biggest(buf, sizeof(buf));
+  biggest.addNumber(4294967295UL);
+  TEST_ASSERT_EQUAL_STRING("4294967295", buf);
+
+  TextWriter padded(buf, sizeof(buf));
+  padded.addNumber(2026, 4);
+  padded.addNumber(5, 3);
+  padded.addNumber(123, 2);  // longer than minDigits: all digits
+  TEST_ASSERT_EQUAL_STRING("2026005123", buf);
+}
+
+static void test_text_writer_tiny_buffers() {
+  char buf[2] = { 'Q', 'Q' };
+  TextWriter one(buf, 1);
+  one.addFlash(FLASH_TEXT("ABC"));
+  TEST_ASSERT_EQUAL_CHAR('\0', buf[0]);  // room only for the end mark
+  TEST_ASSERT_EQUAL_CHAR('Q', buf[1]);
+
+  buf[0] = 'Q';
+  TextWriter none(buf, 0);
+  none.addFlash(FLASH_TEXT("ABC"));
+  none.addNumber(42);
+  TEST_ASSERT_EQUAL_CHAR('Q', buf[0]);  // size 0 writes nothing
+}
+
+static void test_add_hour_minute() {
+  char buf[16];
+  TextWriter morning(buf, sizeof(buf));
+  addHourMinute(morning, 6, 29, false);
+  TEST_ASSERT_EQUAL_STRING("06:29", buf);  // 12 hour time keeps the leading 0 like the clock
+
+  TextWriter evening(buf, sizeof(buf));
+  addHourMinute(evening, 18, 5, false);
+  addHourMinute(evening, 18, 5, true);
+  TEST_ASSERT_EQUAL_STRING("06:0518:05", buf);
+
+  TextWriter midnight(buf, sizeof(buf));
+  addHourMinute(midnight, 0, 4, false);
+  addHourMinute(midnight, 0, 4, true);
+  TEST_ASSERT_EQUAL_STRING("12:0400:04", buf);
+}
+
+static void test_status_texts() {
+  char buf[40];
+  formatSatsSeen(buf, sizeof(buf), 12);
+  TEST_ASSERT_EQUAL_STRING("12 SATS SEEN", buf);
+  formatSatsSeen(buf, sizeof(buf), 0);
+  TEST_ASSERT_EQUAL_STRING("0 SATS SEEN", buf);
+  formatWaitingForTime(buf, sizeof(buf), 11);
+  TEST_ASSERT_EQUAL_STRING("WAITING FOR GPS TIME  11 SATS SEEN", buf);
+  formatSnooze(buf, sizeof(buf), 18, 39, true);
+  TEST_ASSERT_EQUAL_STRING("SNOOZE 18:39", buf);
+  formatSnooze(buf, sizeof(buf), 18, 39, false);
+  TEST_ASSERT_EQUAL_STRING("SNOOZE 06:39", buf);
+
+  char small[16];  // the size main.cpp uses
+  formatSatsSeen(small, sizeof(small), 999);
+  TEST_ASSERT_EQUAL_STRING("999 SATS SEEN", small);
+  formatSnooze(small, sizeof(small), 23, 59, true);
+  TEST_ASSERT_EQUAL_STRING("SNOOZE 23:59", small);
+}
+
+static void test_format_timestamp() {
+  char buf[20];  // the size main.cpp uses
+  formatTimestamp(buf, sizeof(buf), dateTimeFromSeconds(secondsSince2000(2026, 12, 6, 17, 8, 1)));
+  TEST_ASSERT_EQUAL_STRING("2026-12-06T17:08:01", buf);
+  formatTimestamp(buf, sizeof(buf), dateTimeFromSeconds(0));
+  TEST_ASSERT_EQUAL_STRING("2000-01-01T00:00:00", buf);
 }
 
 static void assertDigits(const char* expected, const TimeDigits& d) {
@@ -110,27 +205,40 @@ static void test_is_night_hour() {
   TEST_ASSERT_FALSE(isNightHour(6, 1, 6));
 }
 
+static const uint32_t NEW_MOON = 497640UL;  // 2000-01-06 18:14 UTC
+static const uint32_t MOON_CYCLE = 2551443UL;
+
 static void test_moon_phase_text() {
-  const uint32_t newMoon = secondsSince2000(2000, 1, 6, 18, 14, 0);
-  const uint32_t cycle = 2551443UL;
   char buf[24];
 
-  formatMoonPhase(buf, sizeof(buf), moonCyclePart(newMoon));
+  formatMoonPhase(buf, sizeof(buf), moonPhase(NEW_MOON));
   TEST_ASSERT_EQUAL_STRING("NEW MOON 0%", buf);
-  formatMoonPhase(buf, sizeof(buf), moonCyclePart(newMoon + cycle / 4));
+  formatMoonPhase(buf, sizeof(buf), moonPhase(NEW_MOON + MOON_CYCLE / 4));
   TEST_ASSERT_EQUAL_STRING("FIRST QUARTER 50%", buf);
-  formatMoonPhase(buf, sizeof(buf), moonCyclePart(newMoon + cycle / 2));
+  formatMoonPhase(buf, sizeof(buf), moonPhase(NEW_MOON + MOON_CYCLE / 2));
   TEST_ASSERT_EQUAL_STRING("FULL MOON 100%", buf);
-  formatMoonPhase(buf, sizeof(buf), moonCyclePart(newMoon + 100 * cycle));   // 100 cycles later, new moon again
+  formatMoonPhase(buf, sizeof(buf), moonPhase(NEW_MOON + 100 * MOON_CYCLE));   // 100 cycles later, new moon again
   TEST_ASSERT_EQUAL_STRING("NEW MOON 0%", buf);
   // 6 Dec 2026 12:40 UTC, 3 days before the new moon of 9 Dec
-  formatMoonPhase(buf, sizeof(buf), moonCyclePart(secondsSince2000(2026, 12, 6, 12, 40, 5)));
+  formatMoonPhase(buf, sizeof(buf), moonPhase(secondsSince2000(2026, 12, 6, 12, 40, 5)));
   TEST_ASSERT_EQUAL_STRING("WANING CRESCENT 9%", buf);
 }
 
-static void assertIcon(const uint8_t* expected, float cyclePart) {
+static void test_moon_phase_steps() {
+  // A quarter cycle is 637860.75 seconds and half a cycle 1275721.5, so these are
+  // the last second before and the first second after
+  TEST_ASSERT_EQUAL_UINT16(0, moonPhase(NEW_MOON));
+  TEST_ASSERT_EQUAL_UINT16(16383, moonPhase(NEW_MOON + 637860));
+  TEST_ASSERT_EQUAL_UINT16(16384, moonPhase(NEW_MOON + 637861));
+  TEST_ASSERT_EQUAL_UINT16(32767, moonPhase(NEW_MOON + 1275721));
+  TEST_ASSERT_EQUAL_UINT16(32768, moonPhase(NEW_MOON + 1275722));
+  TEST_ASSERT_EQUAL_UINT16(65535, moonPhase(NEW_MOON + MOON_CYCLE - 1));  // the last second of a cycle
+  TEST_ASSERT_EQUAL_UINT16(0, moonPhase(NEW_MOON + MOON_CYCLE));
+}
+
+static void assertIcon(const uint8_t* expected, uint16_t phase) {
   uint8_t rows[MOON_ICON_SIZE];
-  buildMoonIcon(cyclePart, rows);
+  buildMoonIcon(phase, rows);
   TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, rows, MOON_ICON_SIZE);
 }
 
@@ -139,10 +247,131 @@ static void test_moon_icon() {
   const uint8_t rightHalf[] = { 0x0C, 0x0E, 0x0F, 0x0F, 0x0F, 0x0F, 0x0E, 0x0C };
   const uint8_t full[] = { 0x3C, 0x7E, 0xFF, 0xFF, 0xFF, 0xFF, 0x7E, 0x3C };
   const uint8_t leftHalf[] = { 0x30, 0x70, 0xF0, 0xF0, 0xF0, 0xF0, 0x70, 0x30 };
-  assertIcon(outline, 0.0f);      // new moon: nothing lit, so the outline
-  assertIcon(rightHalf, 0.25f);   // first quarter: right half lit
-  assertIcon(full, 0.5f);         // full moon
-  assertIcon(leftHalf, 0.75f);    // last quarter: left half lit
+  assertIcon(outline, 0);         // new moon: nothing lit, so the outline
+  assertIcon(rightHalf, 16384);   // first quarter: right half lit
+  assertIcon(full, 32768);        // full moon
+  assertIcon(leftHalf, 49152);    // last quarter: left half lit
+}
+
+// The float maths the clock used before the whole number version, kept to check it against
+struct FloatMoon {
+  uint8_t nameIndex;
+  uint8_t percent;
+  uint8_t rows[MOON_ICON_SIZE];
+};
+
+static FloatMoon floatMoon(uint32_t utcSeconds) {
+  const float twoPi = 6.2831853f;
+  const float radius = MOON_ICON_SIZE / 2.0f;
+  float cyclePart = (float)((utcSeconds - NEW_MOON) % MOON_CYCLE) / MOON_CYCLE;
+  float terminator = cosf(twoPi * cyclePart);
+  bool waxing = cyclePart < 0.5f;
+  bool anyLit = false;
+
+  FloatMoon moon;
+  moon.nameIndex = (uint8_t)(cyclePart * 8 + 0.5f) % 8;
+  moon.percent = (uint8_t)((1 - terminator) / 2 * 100 + 0.5f);
+  for (uint8_t row = 0; row < MOON_ICON_SIZE; row++) {
+    float halfWidth[2];
+    for (uint8_t subRow = 0; subRow < 2; subRow++) {
+      float y = row + 0.25f + 0.5f * subRow - radius;
+      float squared = radius * radius - y * y;
+      halfWidth[subRow] = squared > 0 ? sqrtf(squared) : 0;
+    }
+    moon.rows[row] = 0;
+    for (uint8_t col = 0; col < MOON_ICON_SIZE; col++) {
+      uint8_t litPoints = 0;
+      for (uint8_t point = 0; point < 4; point++) {
+        float x = col + 0.25f + 0.5f * (point % 2) - radius;
+        float edge = halfWidth[point / 2];
+        if (fabsf(x) > edge) continue;
+        if (waxing ? (x >= edge * terminator) : (x <= -edge * terminator)) litPoints++;
+      }
+      if (litPoints >= 2) {
+        moon.rows[row] |= 0x80 >> col;
+        anyLit = true;
+      }
+    }
+  }
+  if (!anyLit) {
+    const uint8_t outline[] = { 0x3C, 0x42, 0x81, 0x81, 0x81, 0x81, 0x42, 0x3C };
+    memcpy(moon.rows, outline, MOON_ICON_SIZE);
+  }
+  return moon;
+}
+
+static uint8_t differentPixels(const uint8_t* a, const uint8_t* b) {
+  uint8_t count = 0;
+  for (uint8_t row = 0; row < MOON_ICON_SIZE; row++) {
+    for (uint8_t bits = a[row] ^ b[row]; bits != 0; bits &= bits - 1) count++;
+  }
+  return count;
+}
+
+// Every hour and half hour of one cycle: the same phase name, the percent off
+// by at most 1, and at most 2 pixels of the picture different
+static void test_moon_matches_the_float_maths() {
+  const char* names[8] = {
+    "NEW MOON", "WAXING CRESCENT", "FIRST QUARTER", "WAXING GIBBOUS",
+    "FULL MOON", "WANING GIBBOUS", "LAST QUARTER", "WANING CRESCENT"
+  };
+  uint16_t samples = 0;
+  for (uint32_t s = 0; s < MOON_CYCLE; s += 1800) {
+    uint32_t at = NEW_MOON + s;
+    FloatMoon expected = floatMoon(at);
+    uint16_t phase = moonPhase(at);
+
+    char text[24];
+    char want[24];
+    formatMoonPhase(text, sizeof(text), phase);
+    snprintf(want, sizeof(want), "%s ", names[expected.nameIndex]);
+    char where[48];
+    snprintf(where, sizeof(where), "%lu s after a new moon", (unsigned long)s);
+    TEST_ASSERT_EQUAL_STRING_LEN_MESSAGE(want, text, strlen(want), where);
+    TEST_ASSERT_UINT8_WITHIN_MESSAGE(1, expected.percent, moonLitPercent(phase), where);
+
+    uint8_t rows[MOON_ICON_SIZE];
+    buildMoonIcon(phase, rows);
+    TEST_ASSERT_TRUE_MESSAGE(differentPixels(expected.rows, rows) <= 2, where);
+    samples++;
+  }
+  TEST_ASSERT_EQUAL_UINT16(1418, samples);
+}
+
+// Every day from 2000-01-01 to 2135-12-31, walked one day at a time with its own calendar
+static void test_every_day_2000_to_2135() {
+  const uint8_t monthDays[13] = { 0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
+  uint16_t year = 2000;
+  uint8_t month = 1;
+  uint8_t day = 1;
+  uint8_t weekday = 6;  // a Saturday
+  uint32_t days = 0;
+  while (true) {
+    DateTimeParts parts = dateTimeFromSeconds(days * 86400UL + 43200UL);  // noon
+    if (parts.year != year || parts.month != month || parts.day != day || parts.weekday != weekday ||
+        daysSince2000(year, month, day) != days || secondsSince2000(year, month, day, 12, 0, 0) != days * 86400UL + 43200UL) {
+      char message[96];
+      snprintf(message, sizeof(message), "day %lu should be %u-%02u-%02u weekday %u, got %u-%02u-%02u weekday %u, days %u",
+               (unsigned long)days, year, month, day, weekday, parts.year, parts.month, parts.day, parts.weekday,
+               daysSince2000(year, month, day));
+      TEST_FAIL_MESSAGE(message);
+    }
+    if (year == 2135 && month == 12 && day == 31) break;
+
+    bool leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    uint8_t last = month == 2 && leap ? 29 : monthDays[month];
+    TEST_ASSERT_EQUAL_UINT8(last, daysInMonth(year, month));
+    days++;
+    weekday = (weekday + 1) % 7;
+    if (++day > last) {
+      day = 1;
+      if (++month > 12) {
+        month = 1;
+        year++;
+      }
+    }
+  }
+  TEST_ASSERT_EQUAL_UINT32(49672, days);
 }
 
 static void test_days_in_month() {
@@ -240,7 +469,16 @@ int main() {
   RUN_TEST(test_own_clock_with_no_limit);
   RUN_TEST(test_parse_clock_command);
   RUN_TEST(test_parse_clock_command_rejects_bad_lines);
-  RUN_TEST(test_ordinal_suffix);
+  RUN_TEST(test_date_ordinal_suffix);
+  RUN_TEST(test_text_writer);
+  RUN_TEST(test_text_writer_numbers);
+  RUN_TEST(test_text_writer_tiny_buffers);
+  RUN_TEST(test_add_hour_minute);
+  RUN_TEST(test_status_texts);
+  RUN_TEST(test_format_timestamp);
+  RUN_TEST(test_every_day_2000_to_2135);
+  RUN_TEST(test_moon_phase_steps);
+  RUN_TEST(test_moon_matches_the_float_maths);
   RUN_TEST(test_to_digits_12_hour);
   RUN_TEST(test_to_digits_24_hour);
   RUN_TEST(test_seconds_since_2000);

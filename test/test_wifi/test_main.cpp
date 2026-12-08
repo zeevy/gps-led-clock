@@ -557,6 +557,16 @@ static void test_zones_with_daylight_saving() {
   TEST_ASSERT_EQUAL_INT32(-14400, zoneOffsetSeconds(837432000));
 }
 
+// West of UTC the first hours of 2000 are still 1999-12-31 in local time
+static void test_zone_west_of_utc_on_the_first_day_of_2000() {
+  setZoneRule("EST5EDT,M3.2.0,M11.1.0");  // America/New_York
+  TEST_ASSERT_EQUAL_INT32(-18000, zoneOffsetSeconds(0));      // 1999-12-31 19:00 local
+  TEST_ASSERT_EQUAL_INT32(-18000, zoneOffsetSeconds(17999));  // 23:59:59 local
+  TEST_ASSERT_EQUAL_INT32(-18000, zoneOffsetSeconds(18000));  // local midnight
+  setZoneRule("PST8PDT,M3.2.0,M11.1.0");  // America/Los_Angeles
+  TEST_ASSERT_EQUAL_INT32(-28800, zoneOffsetSeconds(0));
+}
+
 static void test_zones_with_odd_offsets() {
   setZoneRule("<+1030>-10:30<+11>-11,M10.1.0,M4.1.0");  // Australia/Lord_Howe: 30 minutes of summer time
   TEST_ASSERT_EQUAL_INT32(39600, zoneOffsetSeconds(849960000));
@@ -767,6 +777,7 @@ int main() {
   RUN_TEST(test_valid_wifi_login);
   RUN_TEST(test_zone_without_daylight_saving);
   RUN_TEST(test_zones_with_daylight_saving);
+  RUN_TEST(test_zone_west_of_utc_on_the_first_day_of_2000);
   RUN_TEST(test_zones_with_odd_offsets);
   return UNITY_END();
 }
