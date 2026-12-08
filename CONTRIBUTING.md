@@ -29,7 +29,7 @@ For a security problem, do not open a public issue. See [SECURITY.md](SECURITY.m
 ## Code style
 
 - Match the style of the code around your change.
-- Settings go in `src/config.h`. Pins and board specific calls go in `src/board.h`.
+- Settings go in `src/config.h`. Pins and board specific calls go in `src/board.h`, and the chip facts of the System screen in `src/board_info.cpp`. Only the network files (`WifiNet`, `WebUi`, `HaClient`, `ImprovSerial`, `Firmware`) keep their own ESP8266 and ESP32 branches, because the two cores have different WiFi, web server and update classes.
 - Logic that needs no hardware (date maths, text, the moon) goes in `lib/ClockLogic`, with a unit test in `test/test_logic`. Logic only the Wi-Fi boards use (settings, web replies and forms, Wi-Fi rules, Home Assistant, Improv) goes in `lib/WifiLogic`. The Nano ignores that library, so include its headers only inside `#if HAS_WIFI`. Neither library may include `Arduino.h`.
 - Use clear names, for example `satsInView`, not `n` or `tmp`.
 - Write short comments in plain English. Explain why, not only what.

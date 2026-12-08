@@ -26,7 +26,6 @@
 #else
 #include <WiFi.h>
 #include <ESPmDNS.h>
-#include <esp_mac.h>
 #include <esp_sntp.h>
 #endif
 
@@ -414,11 +413,7 @@ void netBegin(const Settings* saved, void (*sendPage)(), void (*closeLivePages)(
   saver.setOn(settings->powerSaving != 0);
 
   uint8_t mac[6];
-#if defined(ARDUINO_ARCH_ESP8266)
-  WiFi.macAddress(mac);
-#else
-  esp_read_mac(mac, ESP_MAC_WIFI_STA);
-#endif
+  readMac(mac);
   formatHotspotName(hotspotName, sizeof(hotspotName), mac);
   formatHostName(hostName, sizeof(hostName), mac);
 

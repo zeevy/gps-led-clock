@@ -197,6 +197,7 @@ inline uint8_t matrixCsPin() {
 
 #include <EEPROM.h>
 #include <SoftwareSerial.h>
+#include <user_interface.h>
 
 #define HAS_WIFI 1
 #define STORAGE_SIZE 1024
@@ -222,6 +223,7 @@ inline uint8_t matrixCsPin() {
 #endif
 
 #define PIN_CHIP CHIP_ESP8266
+#define CHIP_NAME "ESP8266"
 
 #include "board_pins.h"
 
@@ -265,6 +267,11 @@ inline uint32_t hardwareRandom() {
 
 inline void cpuSpeed(bool) {}  // the D1 mini runs at 80 MHz already
 
+// The station MAC, as WiFi.macAddress() reads it
+inline void readMac(uint8_t* mac) {
+  wifi_get_macaddr(STATION_IF, mac);
+}
+
 inline uint32_t uptimeSeconds() {
   return (uint32_t)(micros64() / 1000000ULL);
 }
@@ -297,6 +304,7 @@ inline uint16_t ldrRead() {
 // PIN_BUZZER and PIN_LDR, because one core block cannot tell the boards apart.
 
 #include <EEPROM.h>
+#include <esp_mac.h>
 
 #define HAS_WIFI 1
 #define STORAGE_SIZE 1024
@@ -315,14 +323,19 @@ inline uint16_t ldrRead() {
 
 #if CONFIG_IDF_TARGET_ESP32
 #define PIN_CHIP CHIP_ESP32
+#define CHIP_NAME "ESP32"
 #elif CONFIG_IDF_TARGET_ESP32S2
 #define PIN_CHIP CHIP_ESP32S2
+#define CHIP_NAME "ESP32-S2"
 #elif CONFIG_IDF_TARGET_ESP32S3
 #define PIN_CHIP CHIP_ESP32S3
+#define CHIP_NAME "ESP32-S3"
 #elif CONFIG_IDF_TARGET_ESP32C3
 #define PIN_CHIP CHIP_ESP32C3
+#define CHIP_NAME "ESP32-C3"
 #elif CONFIG_IDF_TARGET_ESP32C6
 #define PIN_CHIP CHIP_ESP32C6
+#define CHIP_NAME "ESP32-C6"
 #else
 #error "PinRules.h has no pin list for this chip yet"
 #endif
@@ -370,6 +383,11 @@ inline uint32_t hardwareRandom() {
   return esp_random();
 }
 
+// The station MAC
+inline void readMac(uint8_t* mac) {
+  esp_read_mac(mac, ESP_MAC_WIFI_STA);
+}
+
 inline void cpuSpeed(bool slow) {
   static uint32_t normalMhz = 0;  // the board's own speed, read before the first change
   if (normalMhz == 0) normalMhz = getCpuFrequencyMhz();
@@ -409,6 +427,28 @@ inline uint16_t ldrRead() {
 #else
 #error "board.h has no block for this core yet"
 #endif
+
+// The serial monitor, and on the Wi-Fi boards also the install page's Wi-Fi setup
+inline void serialBegin() {
+#if ARDUINO_USB_MODE && ARDUINO_USB_CDC_ON_BOOT
+  // Serial on the chip's own USB port (S3 super mini, C3). Plugged into a computer with no
+  // program reading the port, each print waited up to 2 s and the web page stopped
+  // answering. Now a print never waits and is dropped when nobody reads. 2 KB holds the
+  // longest Improv reply, the network list.
+  Serial.setTxBufferSize(2048);
+  Serial.setTxTimeoutMs(0);
+#endif
+  Serial.begin(115200);
+}
+
+// The button goes to GND and uses the internal pull-up, so it reads LOW while pressed
+inline void buttonBegin() {
+  pinMode(buttonPin(), INPUT_PULLUP);
+}
+
+inline bool buttonDown() {
+  return digitalRead(buttonPin()) == LOW;
+}
 
 // tools/build_info.py sets these: the release tag or the git commit, and the env name
 #ifndef FIRMWARE_VERSION
