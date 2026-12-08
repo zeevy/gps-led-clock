@@ -26,7 +26,8 @@ FILES = ["state.json", "settings.json", "wifi.json", "session.json", "alarms.jso
 def build(folder: pathlib.Path) -> pathlib.Path:
     program = folder / "web_mock"
     compiler = os.environ.get("CXX", "c++")
-    sources = [ROOT / "tools" / "web_mock.cpp"] + [LIB / name for name in ("WebJson.cpp", "Settings.cpp", "PinRules.cpp", "Events.cpp", "Reminders.cpp", "ClockLogic.cpp")]
+    sources = [ROOT / "tools" / "web_mock.cpp"] + [LIB / name for name in (
+        "WebJson.cpp", "Settings.cpp", "PinRules.cpp", "Events.cpp", "Reminders.cpp", "ClockLogic.cpp", "TextWriter.cpp")]
     subprocess.run(
         [compiler, "-std=c++17", "-Wall", "-Wextra", "-Werror", "-I", str(LIB), "-o", str(program)] + [str(s) for s in sources],
         check=True,
