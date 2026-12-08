@@ -58,6 +58,8 @@
 //   matrixCsPin()   the matrix CS pin
 // The Wi-Fi boards also define (board_pins.h):
 //   PIN_CHIP          the chip, for the pins the Hardware screen offers (PinRules.h)
+//   CHIP_NAME         the chip name, for the Improv device info
+//   readMac(mac)      the 6 byte Wi-Fi station MAC
 //   BOARD_PINS        the board's own pins, in PinRole order
 //   pinsNow()         the pins the clock runs with: BOARD_PINS until pinsStart()
 //   pinsStart(saved)  takes the pins saved from the Hardware screen. Call it once,
@@ -446,7 +448,8 @@ inline void buttonBegin() {
   pinMode(buttonPin(), INPUT_PULLUP);
 }
 
-inline bool buttonDown() {
+// Forced inline: as a call, the Nano with LDR or sun options grew by 2 to 6 bytes
+__attribute__((always_inline)) inline bool buttonDown() {
   return digitalRead(buttonPin()) == LOW;
 }
 

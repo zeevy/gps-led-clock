@@ -11,38 +11,6 @@
 #include <stdio.h>
 #include <string.h>
 
-void JsonOut::unsignedNumber(const char* name, unsigned long value) {
-  item(name);
-  char digits[24];
-  snprintf(digits, sizeof(digits), "%lu", value);
-  put(digits);
-}
-
-void JsonOut::boolean(const char* name, bool value) {
-  item(name);
-  put(value ? "true" : "false");
-}
-
-void JsonOut::null(const char* name) {
-  item(name);
-  put("null");
-}
-
-void JsonOut::decimal(const char* name, float value) {
-  if (isnan(value)) {
-    null(name);
-    return;
-  }
-  item(name);
-  long scaled = lroundf(value * 10000.0f);
-  char digits[16];
-  unsigned long whole = (unsigned long)(scaled < 0 ? -scaled : scaled);
-  int length = snprintf(digits, sizeof(digits), "%s%lu.%04lu", scaled < 0 ? "-" : "", whole / 10000, whole % 10000);
-  while (length > 0 && digits[length - 1] == '0') digits[--length] = '\0';  // 17.3850 is 17.385
-  if (length > 0 && digits[length - 1] == '.') digits[--length] = '\0';      // 78.0000 is 78
-  put(digits);
-}
-
 // ----------------------------------------------------------------------------
 // The replies
 // ----------------------------------------------------------------------------
@@ -100,11 +68,10 @@ void writeStateJson(JsonOut& out, const StateView& view) {
   out.text("host", view.host);
   out.number("bri", view.brightness);
 
-  static const char HEX_DIGITS[] = "0123456789abcdef";
   char frame[FRAME_BYTES * 2 + 1];
   for (uint8_t i = 0; i < FRAME_BYTES; i++) {
-    frame[2 * i] = HEX_DIGITS[view.frame[i] >> 4];
-    frame[2 * i + 1] = HEX_DIGITS[view.frame[i] & 0x0F];
+    frame[2 * i] = hexDigit(view.frame[i] >> 4);
+    frame[2 * i + 1] = hexDigit(view.frame[i]);
   }
   frame[FRAME_BYTES * 2] = '\0';
   out.text("frame", frame);

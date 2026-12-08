@@ -13,6 +13,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/** @brief The lower-case hex digit for the low 4 bits of a value (one table for all files) */
+char hexDigit(uint8_t value);
+
 /** @brief Writes JSON into a buffer. ok() is false when it did not fit. */
 class JsonOut {
  public:

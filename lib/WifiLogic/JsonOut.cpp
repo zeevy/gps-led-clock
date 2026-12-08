@@ -9,7 +9,6 @@
 
 #include <math.h>
 #include <stdio.h>
-#include <string.h>
 
 JsonOut::JsonOut(char* buffer, size_t size) : buffer_(buffer), size_(size) {
   if (size_ > 0) buffer_[0] = '\0';
@@ -25,12 +24,16 @@ void JsonOut::put(char c) {
   buffer_[length_] = '\0';
 }
 
+char hexDigit(uint8_t value) {
+  static const char HEX_DIGITS[] = "0123456789abcdef";
+  return HEX_DIGITS[value & 0x0F];
+}
+
 void JsonOut::put(const char* text) {
   while (*text) put(*text++);
 }
 
 void JsonOut::putEscaped(const char* text) {
-  static const char HEX_DIGITS[] = "0123456789abcdef";
   for (; *text; text++) {
     unsigned char c = (unsigned char)*text;
     if (c == '"' || c == '\\') {
@@ -38,8 +41,8 @@ void JsonOut::putEscaped(const char* text) {
       put((char)c);
     } else if (c < 0x20) {
       put("\\u00");
-      put(HEX_DIGITS[c >> 4]);
-      put(HEX_DIGITS[c & 0x0F]);
+      put(hexDigit(c >> 4));
+      put(hexDigit(c));
     } else {
       put((char)c);  // UTF-8 bytes as they are
     }
@@ -92,5 +95,37 @@ void JsonOut::number(const char* name, long value) {
   item(name);
   char digits[24];
   snprintf(digits, sizeof(digits), "%ld", value);
+  put(digits);
+}
+
+void JsonOut::unsignedNumber(const char* name, unsigned long value) {
+  item(name);
+  char digits[24];
+  snprintf(digits, sizeof(digits), "%lu", value);
+  put(digits);
+}
+
+void JsonOut::boolean(const char* name, bool value) {
+  item(name);
+  put(value ? "true" : "false");
+}
+
+void JsonOut::null(const char* name) {
+  item(name);
+  put("null");
+}
+
+void JsonOut::decimal(const char* name, float value) {
+  if (isnan(value)) {
+    null(name);
+    return;
+  }
+  item(name);
+  long scaled = lroundf(value * 10000.0f);
+  char digits[16];
+  unsigned long whole = (unsigned long)(scaled < 0 ? -scaled : scaled);
+  int length = snprintf(digits, sizeof(digits), "%s%lu.%04lu", scaled < 0 ? "-" : "", whole / 10000, whole % 10000);
+  while (length > 0 && digits[length - 1] == '0') digits[--length] = '\0';  // 17.3850 is 17.385
+  if (length > 0 && digits[length - 1] == '.') digits[--length] = '\0';      // 78.0000 is 78
   put(digits);
 }
