@@ -46,9 +46,6 @@ Settings* storageSettings();
 /** @brief Reads the settings. Blank bytes give the config.h values. */
 void loadSettings();
 
-/** @brief Saves the settings SETTINGS_SAVE_DELAY_MS after the last change */
-void settingsChanged();
-
 /** @brief Saves a waiting change once its delay has passed. Call it often. */
 void saveSettingsWhenDue(uint32_t nowMs);
 

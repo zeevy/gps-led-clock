@@ -30,7 +30,7 @@
 #include <WebJson.h>
 
 /** @brief Call once in setup(), after netBegin() */
-void haBegin(Settings* settings, const char* hostName);
+void haBegin(const Settings* settings, const char* hostName);
 
 /** @brief Runs the connection, the commands and the states. Call it often, from waitMs(). */
 void haUpdate(uint32_t nowMs, bool online);

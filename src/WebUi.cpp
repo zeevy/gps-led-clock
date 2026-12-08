@@ -46,7 +46,7 @@ static const uint32_t RESTART_DELAY_MS = 1000;        // the reply gets out firs
 static const uint8_t FORM_FIELDS_MAX = 16;
 
 static PageServer* server = nullptr;
-static Settings* settings = nullptr;
+static const Settings* settings = nullptr;
 
 static AccessPinGate gate;
 
@@ -196,8 +196,8 @@ static void handlePin() {
     sendText(400, "A PIN is 6 digits.");
     return;
   }
-  settings->webPin = pin;
-  clockSettingsChanged(0, clockIs24Hour());
+  clockSetWebPin(pin);
+  clockSaveLater();
   endSessions();
   gate.reset();
   server->sendHeader("Set-Cookie", "gcsid=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict");
@@ -468,14 +468,11 @@ static void handleSettingsChange() {
   FormField fields[FORM_FIELDS_MAX];
   int count = readFormOr413(fields);
   if (count < 0) return;
-  bool format24 = clockIs24Hour();
-  uint16_t changed = 0;
   const char* error = nullptr;
-  if (!applySettingsForm(fields, (uint8_t)count, settings, &format24, &changed, &error)) {
+  if (!clockSettingsForm(fields, (uint8_t)count, &error)) {
     sendText(400, error);
     return;
   }
-  clockSettingsChanged(changed, format24);
   sendText(200, "Saved.");
 }
 
@@ -493,14 +490,11 @@ static void handleHaChange() {
   FormField fields[FORM_FIELDS_MAX];
   int count = readFormOr413(fields);
   if (count < 0) return;
-  uint16_t changed = 0;
   const char* error = nullptr;
-  if (!applyHaForm(fields, (uint8_t)count, settings, &changed, &error)) {
+  if (!clockHaForm(fields, (uint8_t)count, &error)) {
     sendText(400, error);
     return;
   }
-  clockSettingsChanged(changed & CHANGED_POWER, clockIs24Hour());  // saves, and turns power saving off
-  haSettingsSaved(changed & CHANGED_HA);  // a save also tries again at once
   sendText(200, "Saved.");
 }
 
@@ -600,10 +594,9 @@ static void handleWifiChange() {
     sendText(400, error);
     return;
   }
-  memcpy(settings->wifiName, name, WIFI_NAME_SIZE);
-  memcpy(settings->wifiPassword, pass, WIFI_PASSWORD_SIZE);
+  netSetLogin(name, pass);  // already checked
   memset(pass, 0, sizeof(pass));
-  clockSettingsChanged(0, clockIs24Hour());
+  clockSaveLater();
   char text[WIFI_NAME_SIZE + 40];
   snprintf_P(text, sizeof(text), PSTR("Saved. The clock now joins %s."), name);
   sendText(200, text);
@@ -640,8 +633,8 @@ static void handlePinsChange() {
     sendText(400, error);
     return;
   }
-  memcpy(settings->pins, saved, sizeof(saved));
-  clockSettingsChanged(0, clockIs24Hour());  // webLoop() saves it before the restart
+  clockSetPins(saved);
+  clockSaveLater();  // webLoop() saves it before the restart
   sendText(200, "Saved. The clock restarts with the new pins.");
   restartDue = true;
   restartAtMs = millis();
@@ -906,7 +899,7 @@ void webLoop(uint32_t nowMs) {
   }
 }
 
-void webBegin(PageServer& pageServer, Settings* savedSettings) {
+void webBegin(PageServer& pageServer, const Settings* savedSettings) {
   server = &pageServer;
   settings = savedSettings;
   static const char* HEADERS[] = { "Cookie", "If-None-Match", "Sec-WebSocket-Key", "Sec-WebSocket-Version" };

@@ -8,8 +8,6 @@
 
 #include "ClockApi.h"
 
-#include <WebForm.h>
-
 #include "ClockSetup.h"
 #include "Alerts.h"
 #include "ClockTime.h"
@@ -50,7 +48,7 @@ void wifiUpdate(uint32_t now) {
 
 /**
  * Applies what the setup page or the web UI changed, and saves it a few seconds later.
- * @param changed CHANGED_ bits from WebForm.h, 0 when only the network or the PIN changed
+ * @param changed CHANGED_ bits from WebForm.h, 0 when only the time format may have changed (the setup page)
  */
 void clockSettingsChanged(uint16_t changed, bool format24) {
   const Settings& settings = *storageSettings();
@@ -80,7 +78,23 @@ void clockSettingsChanged(uint16_t changed, bool format24) {
     netPowerSaving(settings.powerSaving, millis());
     cpuSpeed(settings.powerSaving);
   }
-  settingsChanged();
+  clockSaveLater();
+}
+
+bool clockSettingsForm(const FormField* fields, uint8_t count, const char** error) {
+  bool format24 = clockIs24Hour();
+  uint16_t changed = 0;
+  if (!applySettingsForm(fields, count, storageSettings(), &format24, &changed, error)) return false;
+  clockSettingsChanged(changed, format24);
+  return true;
+}
+
+bool clockHaForm(const FormField* fields, uint8_t count, const char** error) {
+  uint16_t changed = 0;
+  if (!applyHaForm(fields, count, storageSettings(), &changed, error)) return false;
+  clockSettingsChanged(changed & CHANGED_POWER, clockIs24Hour());  // saves, and turns power saving off
+  haSettingsSaved(changed & CHANGED_HA);  // a save also tries again at once
+  return true;
 }
 
 /** What Home Assistant shows */

@@ -256,7 +256,7 @@ void clockSetAlarms(const AlarmSetting* list, uint8_t count) {
   }
   settings.alarmCount = count;
   useEventLists();
-  settingsChanged();
+  clockSaveLater();
 }
 
 void clockSetReminders(const Reminder* list, uint8_t count) {
@@ -272,7 +272,7 @@ void clockSetReminders(const Reminder* list, uint8_t count) {
   }
   settings.reminderCount = count;
   useEventLists();
-  settingsChanged();
+  clockSaveLater();
 }
 
 void stopAlarmFromHomeAssistant() {

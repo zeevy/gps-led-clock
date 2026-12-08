@@ -422,7 +422,7 @@ static void test_wifi_form_keeps_or_replaces_the_password() {
   TEST_ASSERT_EQUAL_STRING("", pass);
 
   TEST_ASSERT_FALSE(wifiFormLogin("Cafe", "short", saved, name, pass, &error));
-  TEST_ASSERT_NOT_NULL(error);
+  TEST_ASSERT_EQUAL_STRING(WIFI_LOGIN_ERROR, error);  // the same text as the setup page
   TEST_ASSERT_FALSE(wifiFormLogin("", nullptr, saved, name, pass, &error));
   TEST_ASSERT_FALSE(wifiFormLogin(nullptr, nullptr, saved, name, pass, &error));
   TEST_ASSERT_FALSE(wifiFormLogin("123456789012345678901234567890123", "password1", saved, name, pass, &error));

@@ -90,7 +90,7 @@ void writePosition(const Position& position) {
   #if HAS_WIFI
   settings.latitude = position.latitude;
   settings.longitude = position.longitude;
-  settingsChanged();
+  clockSaveLater();
   #else
   EEPROM.put(EEPROM_POSITION_ADDR, position);
   storageCommit();
@@ -143,7 +143,7 @@ static void saveSettings() {
   storageCommit();
 }
 
-void settingsChanged() {
+void clockSaveLater() {
   settingsDirty = true;
   settingsChangedMs = millis();
 }
@@ -154,6 +154,22 @@ void saveSettingsWhenDue(uint32_t nowMs) {
 
 void clockSaveSettingsNow() {
   if (settingsDirty) saveSettings();
+}
+
+void clockSetWebPin(uint32_t pin) {
+  settings.webPin = pin;
+}
+
+void clockSetWifiLogin(const char* name, const char* password) {
+  // Cleared first, so no byte of an older, longer one stays behind
+  memset(settings.wifiName, 0, WIFI_NAME_SIZE);
+  memset(settings.wifiPassword, 0, WIFI_PASSWORD_SIZE);
+  strlcpy(settings.wifiName, name, WIFI_NAME_SIZE);
+  strlcpy(settings.wifiPassword, password, WIFI_PASSWORD_SIZE);
+}
+
+void clockSetPins(const int8_t* pins) {
+  memcpy(settings.pins, pins, sizeof(settings.pins));
 }
 
 uint8_t alarmCount() { return settings.alarmCount; }
