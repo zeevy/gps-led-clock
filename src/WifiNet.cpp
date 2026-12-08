@@ -46,7 +46,7 @@ static const uint32_t HOTSPOT_SCROLL_MS = 60 * 1000UL;    // with no network sav
 static const uint32_t SYSTEM_CLOCK_SET_MS = 60 * 1000UL;  // the GPS sets the system clock this often
 static const uint32_t SECONDS_1970_TO_2000 = 946684800UL;
 
-static Settings* settings = nullptr;
+static const Settings* settings = nullptr;
 
 static WifiJoin join;
 static PowerSaver saver(false);  // netBegin() sets it from the settings
@@ -160,7 +160,7 @@ static const char PAGE_BOTTOM[] PROGMEM = "</body></html>";
 static void sendMessagePage(int code, const char* message, const char* name) {
   char escaped[WIFI_NAME_SIZE * 6];
   htmlEscape(escaped, sizeof(escaped), name);
-  char body[448];  // the longest, the "Saved" page with a name of 32 quote marks, is 384
+  char body[448];  // the longest, the "Not saved" page with a name that escapes to 197 characters, is 397
   snprintf_P(body, sizeof(body), message, escaped);
   server.setContentLength(CONTENT_LENGTH_UNKNOWN);
   server.send(code, "text/html", "");
@@ -217,23 +217,16 @@ static void saveSetup() {
   String picked = server.arg("n");
   String password = server.arg("p");
   const char* name = typed.length() > 0 ? typed.c_str() : picked.c_str();
-  if (!validWifiLogin(name, password.c_str())) {
-    sendMessagePage(400, PSTR("<h2>Not saved</h2><p>Check the network \"%s\". The name needs 1 to 32 characters. "
-                              "The password needs 8 to 63 characters, or none for an open network.</p>"
+  if (!netSetLogin(name, password.c_str())) {
+    sendMessagePage(400, PSTR("<h2>Not saved</h2><p>Check the network \"%s\". " WIFI_LOGIN_ERROR "</p>"
                               "<p><a href=/>Back</a></p>"), name);
     return;
   }
-  memset(settings->wifiName, 0, WIFI_NAME_SIZE);
-  memset(settings->wifiPassword, 0, WIFI_PASSWORD_SIZE);
-  strlcpy(settings->wifiName, name, WIFI_NAME_SIZE);
-  strlcpy(settings->wifiPassword, password.c_str(), WIFI_PASSWORD_SIZE);
-  showPin = true;  // the first join after a setup shows the web PIN
-  clockSettingsChanged(0, server.arg("f") == "24");
+  clockSettingsChanged(0, server.arg("f") == "24");  // the time format from the page, and saves
   sendMessagePage(200, PSTR("<h2>Saved</h2><p>The clock now joins \"%s\" and closes this hotspot. "
                             "When it joins, the matrix scrolls its address.</p>"
                             "<p>If the password is wrong, the hotspot opens again in about 20 seconds.</p>"), name);
-  newLoginDue = true;
-  newLoginMs = millis();
+  netLoginChanged(true);  // the first join after a setup shows the web PIN
 }
 
 // Phones check for internet with a known address. The answer sends them to the setup
@@ -285,9 +278,9 @@ static void stopServer() {
 /** Makes the first web PIN. With the radio on, which feeds the random number generator. */
 static void makePin() {
   if (settings->webPin != NO_PIN) return;
-  settings->webPin = accessPinFromRandom(hardwareRandom());
+  clockSetWebPin(accessPinFromRandom(hardwareRandom()));
   showPin = true;
-  clockSettingsChanged(0, clockIs24Hour());
+  clockSaveLater();
 }
 
 static void closePortal() {
@@ -412,7 +405,7 @@ static void step(uint32_t nowMs, bool gpsTime) {
   }
 }
 
-void netBegin(Settings* saved) {
+void netBegin(const Settings* saved) {
   settings = saved;
   saver.setOn(settings->powerSaving != 0);
 
@@ -543,6 +536,12 @@ void netZoneChanged() {
 void netPowerSaving(bool on, uint32_t nowMs) {
   if (on && !saver.on()) saver.wake(nowMs);  // the page that turned it on keeps the clock for 10 minutes
   saver.setOn(on);
+}
+
+bool netSetLogin(const char* name, const char* password) {
+  if (!validWifiLogin(name, password)) return false;
+  clockSetWifiLogin(name, password);
+  return true;
 }
 
 void netLoginChanged(bool showPinAtJoin) {

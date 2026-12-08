@@ -365,7 +365,7 @@ bool wifiFormLogin(const char* ssid, const char* password, const Settings& saved
   if (!ssid) ssid = "";
   if (!password) password = strcmp(ssid, saved.wifiName) == 0 ? saved.wifiPassword : "";
   if (!validWifiLogin(ssid, password)) {
-    *error = "The network name needs 1 to 32 characters, and the password 8 to 63, or none for an open network.";
+    *error = WIFI_LOGIN_ERROR;
     return false;
   }
   memset(name, 0, WIFI_NAME_SIZE);

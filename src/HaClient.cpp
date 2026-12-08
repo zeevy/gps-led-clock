@@ -70,7 +70,7 @@ const uint32_t BIRTH_DELAY_MAX_MS = 3000;    // Home Assistant asks for a small 
 enum Step : uint8_t { STEP_IDLE, STEP_LOOKUP, STEP_CHECK, STEP_ONLINE };
 enum Result : uint8_t { RESULT_BUSY, RESULT_OK, RESULT_FAILED, RESULT_REFUSED };
 
-Settings* settings = nullptr;
+const Settings* settings = nullptr;
 char id[HA_ID_SIZE] = "";
 char clientId[24];
 char statusTopic[HA_TOPIC_SIZE];
@@ -361,7 +361,7 @@ void sendNext(uint32_t nowMs) {
 
 // ---------------------------------------------------------------------------
 
-void haBegin(Settings* clockSettings, const char* hostName) {
+void haBegin(const Settings* clockSettings, const char* hostName) {
   settings = clockSettings;
   const char* dash = strrchr(hostName, '-');  // "gps-clock-1a2b"
   snprintf(id, sizeof(id), "%s", dash ? dash + 1 : hostName);

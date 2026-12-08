@@ -123,4 +123,9 @@ void settingsStamp(Settings* settings);
  */
 bool validWifiLogin(const char* name, const char* password);
 
+/** The text for a login validWifiLogin() refuses. The setup page and the web UI show it. */
+#define WIFI_LOGIN_ERROR \
+  "The network name needs 1 to 32 characters. The password needs 8 to 63 characters, " \
+  "or 64 hex digits, or none for an open network."
+
 #endif // SETTINGS_H

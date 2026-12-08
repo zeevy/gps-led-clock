@@ -30,7 +30,7 @@ typedef WebServer PageServer;
 #include <Settings.h>
 
 /** @brief Adds the routes of the web UI. Call once, before the server starts. */
-void webBegin(PageServer& server, Settings* settings);
+void webBegin(PageServer& server, const Settings* settings);
 
 /** @brief GET / on the home network: the page, gzipped, with its ETag */
 void webSendPage();

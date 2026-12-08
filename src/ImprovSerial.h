@@ -24,7 +24,7 @@
 #include <Settings.h>
 
 /** @brief Call once in setup(), after netBegin() */
-void improvBegin(Settings* settings);
+void improvBegin(const Settings* settings);
 
 /**
  * @brief Takes one byte from the serial port

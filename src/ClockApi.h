@@ -47,12 +47,28 @@ inline void wifiUpdate(uint32_t) {}
 #include <Events.h>
 #include <HomeAssistant.h>
 #include <Reminders.h>
+#include <WebForm.h>
 #include <WebJson.h>
 
-/** @brief The settings changed (CHANGED_ bits from WebForm.h, 0 for the network or the PIN): apply and save */
+// The settings belong to the clock. The Wi-Fi files read them through the pointer they
+// get at the start, and change them only with these calls.
+
+/** @brief The settings changed (CHANGED_ bits from WebForm.h, 0 when only the time format may have): apply and save */
 void clockSettingsChanged(uint16_t changed, bool is24Hour);
+/** @brief Saves the settings a few seconds after the last change, so a burst of changes writes the flash once */
+void clockSaveLater();
 /** @brief Saves a waiting settings change now, before a restart */
 void clockSaveSettingsNow();
+/** @brief A new web PIN. clockSaveLater() keeps it. */
+void clockSetWebPin(uint32_t pin);
+/** @brief A new Wi-Fi login, not checked: netSetLogin() checks it. clockSaveLater() keeps it. Not from the settings themselves. */
+void clockSetWifiLogin(const char* name, const char* password);
+/** @brief New pins, PIN_ROLES values, -1 for the board pin. clockSaveLater() keeps them. */
+void clockSetPins(const int8_t* pins);
+/** @brief The settings form of the web UI: checked, applied and saved. False with the reason in error. */
+bool clockSettingsForm(const FormField* fields, uint8_t count, const char** error);
+/** @brief The Home Assistant form: checked, applied and saved, and a changed broker is tried at once */
+bool clockHaForm(const FormField* fields, uint8_t count, const char** error);
 
 /** @brief The clock part of the state: the time, the GPS, the alarm, the brightness and the matrix */
 void clockStateView(StateView* view);

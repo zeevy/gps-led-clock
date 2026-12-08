@@ -39,7 +39,7 @@ static const char CHIP[] = "ESP32-C6";
 static const char CHIP[] = "ESP32";
 #endif
 
-static Settings* settings = nullptr;
+static const Settings* settings = nullptr;
 static ImprovReader reader;
 static ImprovJoinWatch watch;
 static bool joining = false;    // a network from the page is being tried
@@ -103,18 +103,15 @@ static void sendNetworks() {
 }
 
 static void startJoin(const ImprovCommand& command, uint32_t nowMs) {
-  if (!validWifiLogin(command.ssid, command.password)) {
-    sendError(IMPROV_CANNOT_CONNECT);  // a password of 1 to 7 characters, for example
-    return;
-  }
   if (!joining) {
     memcpy(oldName, settings->wifiName, WIFI_NAME_SIZE);
     memcpy(oldPassword, settings->wifiPassword, WIFI_PASSWORD_SIZE);
   }
-  memset(settings->wifiName, 0, WIFI_NAME_SIZE);
-  memset(settings->wifiPassword, 0, WIFI_PASSWORD_SIZE);
-  strlcpy(settings->wifiName, command.ssid, WIFI_NAME_SIZE);
-  strlcpy(settings->wifiPassword, command.password, WIFI_PASSWORD_SIZE);
+  if (!netSetLogin(command.ssid, command.password)) {
+    if (!joining) memset(oldPassword, 0, sizeof(oldPassword));
+    sendError(IMPROV_CANNOT_CONNECT);  // a password of 1 to 7 characters, for example
+    return;
+  }
   netWake(nowMs);         // with power saving on, the radio stays on
   netLoginChanged(true);  // the scroll after the join shows the PIN for the web page
   watch.start(nowMs);
@@ -125,16 +122,15 @@ static void startJoin(const ImprovCommand& command, uint32_t nowMs) {
 static void finishJoin(ImprovJoin result, uint32_t nowMs) {
   joining = false;
   if (result == IMPROV_JOIN_DONE) {
-    clockSettingsChanged(0, clockIs24Hour());
+    clockSaveLater();
     clockSaveSettingsNow();  // now, not 3 s later: the USB cable may be unplugged at once
     sendState(IMPROV_PROVISIONED);
     sendAddress(IMPROV_WIFI_SETTINGS);
   } else {
-    memcpy(settings->wifiName, oldName, WIFI_NAME_SIZE);
-    memcpy(settings->wifiPassword, oldPassword, WIFI_PASSWORD_SIZE);
+    clockSetWifiLogin(oldName, oldPassword);
     if (oldName[0] != '\0') netLoginChanged(false);  // back to the old network
     else netOpenHotspot(nowMs);  // a blank board: stop the join and open the hotspot again
-    clockSettingsChanged(0, clockIs24Hour());  // a save in the meantime may have written the new one
+    clockSaveLater();  // a save in the meantime may have written the new one
     sendError(IMPROV_CANNOT_CONNECT);
     sendState(IMPROV_READY);
   }
@@ -174,7 +170,7 @@ static void runCommand(uint32_t nowMs) {
   memset(command.password, 0, sizeof(command.password));
 }
 
-void improvBegin(Settings* saved) {
+void improvBegin(const Settings* saved) {
   settings = saved;
 }
 

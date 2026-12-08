@@ -25,9 +25,9 @@
 /**
  * @brief Call once in setup(), after the settings are loaded
  * @param settings the network, the zone rule, the PIN and power saving are read from
- * here. The setup page and the web UI save into it and then call clockSettingsChanged().
+ * here. Changes go through the clock calls in ClockApi.h and netSetLogin().
  */
-void netBegin(Settings* settings);
+void netBegin(const Settings* settings);
 
 /**
  * @brief Runs the Wi-Fi rules, the web server and NTP. Call it often, at least every 100 ms.
@@ -93,7 +93,15 @@ void netZoneChanged();
 void netPowerSaving(bool on, uint32_t nowMs);
 
 /**
- * @brief The web UI or the install page saved a new network: it is tried once the reply is out
+ * @brief A new network from the setup page, the web UI or Improv: checks it and puts it in the
+ * settings. The caller saves it with clockSaveLater() when it keeps it (Improv waits until the
+ * join works), and starts the join with netLoginChanged().
+ * @return false, with nothing changed, when the name or the password is not valid (WIFI_LOGIN_ERROR)
+ */
+bool netSetLogin(const char* name, const char* password);
+
+/**
+ * @brief The setup page, the web UI or the install page saved a new network: it is tried once the reply is out
  * @param showPin the scroll after the join also shows the web PIN
  */
 void netLoginChanged(bool showPin);
