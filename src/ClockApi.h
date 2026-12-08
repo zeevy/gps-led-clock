@@ -1,7 +1,9 @@
 /**
  * @file ClockApi.h
- * @brief What main.cpp gives the other files: the debug line, and on the Wi-Fi boards
- * the state for the web UI and Home Assistant and the changes they make
+ * @brief What the clock gives the other files: the debug line, the wait and the time
+ * format, and on the Wi-Fi boards the state for the web UI and Home Assistant and the
+ * changes they make. Each function sits in the file that owns its state; ClockApi.cpp has
+ * the ones that use several files.
  *
  * @license MIT
  */
@@ -16,6 +18,30 @@
 /** @brief Prints a line on the serial monitor when debug is on */
 void debugLine(const __FlashStringHelper* text);
 
+/**
+ * @brief Waits like delay(), but keeps reading the GPS and runs the alarms, the button
+ * and the buzzer. It ends early when a scroll is stopped (stopScroll()).
+ */
+void waitMs(unsigned long ms);
+
+/** @brief True when the clock shows the 24 hour time */
+bool clockIs24Hour();
+
+#if HAS_WIFI
+/** @brief Starts the Wi-Fi, the Wi-Fi setup over USB (Improv) and Home Assistant */
+void wifiBegin();
+
+/**
+ * @brief Runs the Wi-Fi, Improv, Home Assistant, the firmware check and NTP, and saves a
+ * settings change a few seconds after the last one
+ */
+void wifiUpdate(uint32_t nowMs);
+#else
+// The Nano has no Wi-Fi
+inline void wifiBegin() {}
+inline void wifiUpdate(uint32_t) {}
+#endif
+
 #if HAS_WIFI
 
 #include <Events.h>
@@ -23,8 +49,6 @@ void debugLine(const __FlashStringHelper* text);
 #include <Reminders.h>
 #include <WebJson.h>
 
-/** @brief True when the clock shows the 24 hour time */
-bool clockIs24Hour();
 /** @brief The settings changed (CHANGED_ bits from WebForm.h, 0 for the network or the PIN): apply and save */
 void clockSettingsChanged(uint16_t changed, bool is24Hour);
 /** @brief Saves a waiting settings change now, before a restart */
@@ -38,7 +62,7 @@ void clockSystemView(SystemView* view);
 void clockPinsView(PinsView* view);
 /** @brief The time from the phone: it lasts until GPS or NTP time comes */
 void clockSetPhoneTime(uint32_t utc2000, uint32_t secondStartMs);
-/** @brief A new alarm list: carries the state of each unchanged alarm, and saves */
+/** @brief A new alarm list: carries the state of each unchanged alarm, and saves. ALARM_OFF in days switches an alarm off. */
 void clockSetAlarms(const AlarmSetting* list, uint8_t count);
 /** @brief A new reminder list: carries the cleared day of each unchanged reminder, and saves */
 void clockSetReminders(const Reminder* list, uint8_t count);

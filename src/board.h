@@ -35,7 +35,7 @@
 #endif
 
 // HAS_WIFI: 1 on the boards with Wi-Fi (ESP8266 and ESP32), 0 on the Nano.
-// STORAGE_SIZE: bytes of EEPROM the clock uses (see main.cpp).
+// STORAGE_SIZE: bytes of EEPROM the clock uses (see Storage.cpp).
 //   Nano: the time format at address 0, the 4 byte power cycle count at address 1,
 //   the done day of up to 4 alarms from address 16, the cleared day of up to 8
 //   reminders from address 24 and the position (2 floats) from address 40.

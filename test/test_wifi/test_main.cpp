@@ -313,7 +313,7 @@ static void assertVersion2Defaults(const Settings& s) {
   TEST_ASSERT_EQUAL_STRING("HELLO", s.welcomeText);
 }
 
-// The defaults as main.cpp makes them: the built in ones and the config.h values
+// The defaults as src/Storage.cpp makes them: the built in ones and the config.h values
 static Settings configDefaults() {
   Settings d;
   settingsDefaults(&d);
