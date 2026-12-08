@@ -22,6 +22,7 @@
 
 #if HAS_WIFI
 
+#include <HomeAssistant.h>
 #include <PubSubClient.h>
 #include <lwip/dns.h>
 #include <lwip/tcp.h>
@@ -33,6 +34,8 @@
 #include <lwip/sockets.h>
 #include <lwip/tcpip.h>
 #endif
+
+#include "ClockApi.h"
 
 // The ESP32 runs lwIP in its own task: calls into it hold the core lock, as AsyncTCP
 // does, and the callbacks run in that task under the same lock. The D1 mini has one
@@ -50,8 +53,6 @@ static_assert(HA_BUFFER_SIZE < TCP_SNDLOWAT, "a writable socket must take a whol
 #define CORE_UNLOCK()
 static_assert(HA_BUFFER_SIZE <= TCP_SND_BUF, "the TCP buffer must take a whole message");
 #endif
-
-void debugLine(const __FlashStringHelper* text);  // main.cpp
 
 namespace {
 

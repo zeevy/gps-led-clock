@@ -116,11 +116,6 @@ NetworkList netScanList();
 /** @brief One network of the last scan. The name stays valid until the next call. */
 void netScanNetwork(uint8_t index, WifiNetView* net);
 
-// main.cpp gives these
-bool clockIs24Hour();
-/** @brief The settings changed (CHANGED_ bits from WebForm.h, 0 for the network or the PIN): apply and save */
-void clockSettingsChanged(uint16_t changed, bool is24Hour);
-
 #endif
 
 #endif // WIFI_NET_H
