@@ -103,7 +103,7 @@ static void test_status_texts() {
   formatSnooze(buf, sizeof(buf), 18, 39, false);
   TEST_ASSERT_EQUAL_STRING("SNOOZE 06:39", buf);
 
-  char small[16];  // the size main.cpp uses
+  char small[16];  // the size src/Scrolls.cpp uses
   formatSatsSeen(small, sizeof(small), 999);
   TEST_ASSERT_EQUAL_STRING("999 SATS SEEN", small);
   formatSnooze(small, sizeof(small), 23, 59, true);
@@ -111,7 +111,7 @@ static void test_status_texts() {
 }
 
 static void test_format_timestamp() {
-  char buf[20];  // the size main.cpp uses
+  char buf[20];  // the size src/Display.cpp uses
   formatTimestamp(buf, sizeof(buf), dateTimeFromSeconds(secondsSince2000(2026, 12, 6, 17, 8, 1)));
   TEST_ASSERT_EQUAL_STRING("2026-12-06T17:08:01", buf);
   formatTimestamp(buf, sizeof(buf), dateTimeFromSeconds(0));

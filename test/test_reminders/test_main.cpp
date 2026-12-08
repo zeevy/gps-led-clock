@@ -325,7 +325,7 @@ static void test_reminder_added_to_an_empty_list_after_its_time_does_not_beep() 
   uint16_t cleared[MAX_REMINDERS];
   for (uint16_t& day : cleared) day = NO_DAY;
   Reminders reminders(table, cleared, 0, MISSED_SECONDS);
-  // main.cpp runs update() on the Wi-Fi boards with an empty list too
+  // src/Alerts.cpp runs update() on the Wi-Fi boards with an empty list too
   reminders.update(true, at(2026, 12, 7, 8, 0, 0));
   reminders.update(true, at(2026, 12, 7, 9, 35, 0));
   table[0] = { EVERY_DAY, 0, 0, 0, 9, 30, 0, "TABLETS" };

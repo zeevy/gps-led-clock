@@ -260,7 +260,7 @@ static void test_new_alarm_list_keeps_a_ringing_alarm_ringing() {
   TEST_ASSERT_EQUAL_UINT8(ALARM_RINGING, carried[1].mode);
   TEST_ASSERT_EQUAL_UINT8(ALARM_IDLE, carried[2].mode);
 
-  // As main.cpp does it: the new list and states in place, then the new count
+  // As src/Alerts.cpp does it: the new list and states in place, then the new count
   for (uint8_t i = 0; i < 3; i++) {
     alarms[i] = next[i];
     states[i] = carried[i];

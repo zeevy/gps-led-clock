@@ -1,6 +1,6 @@
 /**
  * @file config.h
- * @brief Settings for the GPS clock. Change the values here, not in main.cpp.
+ * @brief Settings for the GPS clock. Change the values here, not in the .cpp files.
  *
  * The pins are in board.h, one block per board. Change them with a build
  * flag, for example: PLATFORMIO_BUILD_FLAGS="-D PIN_GPS_RX=4" pio run -t upload

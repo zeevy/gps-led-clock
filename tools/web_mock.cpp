@@ -72,7 +72,7 @@ int main(int argc, char** argv) {
   static char buffer[2048];
   bool ok = true;
 
-  // The same places as the clock draws them (main.cpp): digits at 1, 7, 18 and 25, the colon at 14
+  // The same places as the clock draws them (src/Display.cpp): digits at 1, 7, 18 and 25, the colon at 14
   StateView state = {};
   state.version = "v2.1.0";
   state.board = "esp32dev";

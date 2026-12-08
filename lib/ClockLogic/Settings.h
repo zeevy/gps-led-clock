@@ -9,7 +9,7 @@
  * over the defaults: an older, shorter copy keeps its fields and the new fields keep
  * their defaults.
  *
- * The Nano does not use this. It keeps its fixed addresses (see main.cpp).
+ * The Nano does not use this. It keeps its fixed addresses (see src/Storage.cpp).
  *
  * @license MIT
  */
@@ -100,7 +100,7 @@ static_assert(sizeof(Settings) == 840, "Settings: version 5 is 840 bytes; add ne
 /**
  * @brief The settings of a board that has saved nothing yet, without the values that
  * come from config.h: the zone rule, the welcome text, the alarms and the reminders are
- * empty. main.cpp fills them.
+ * empty. src/Storage.cpp fills them.
  */
 void settingsDefaults(Settings* settings);
 
