@@ -28,12 +28,12 @@ void waitMs(unsigned long ms);
 bool clockIs24Hour();
 
 #if HAS_WIFI
-/** @brief Starts the Wi-Fi, the Wi-Fi setup over USB (Improv) and Home Assistant */
+/** @brief Starts the Wi-Fi, the web UI, the Wi-Fi setup over USB (Improv) and Home Assistant */
 void wifiBegin();
 
 /**
- * @brief Runs the Wi-Fi, Improv, Home Assistant, the firmware check and NTP, and saves a
- * settings change a few seconds after the last one
+ * @brief Runs the Wi-Fi, the web UI, Improv, Home Assistant, the firmware check and NTP,
+ * and saves a settings change a few seconds after the last one
  */
 void wifiUpdate(uint32_t nowMs);
 #else

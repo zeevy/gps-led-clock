@@ -19,6 +19,14 @@
 
 #if HAS_WIFI
 
+#if defined(ARDUINO_ARCH_ESP8266)
+#include <ESP8266WebServer.h>
+typedef ESP8266WebServer PageServer;
+#else
+#include <WebServer.h>
+typedef WebServer PageServer;
+#endif
+
 #include <Settings.h>
 #include <WebJson.h>
 
@@ -26,14 +34,24 @@
  * @brief Call once in setup(), after the settings are loaded
  * @param settings the network, the zone rule, the PIN and power saving are read from
  * here. Changes go through the clock calls in ClockApi.h and netSetLogin().
+ * @param sendPage the web UI page: answers GET / on the home network. Without it "/"
+ * answers 404 there.
+ * @param closeLive closes the web UI's live pages before the server stops, when the radio
+ * switches. Can be nullptr.
  */
-void netBegin(const Settings* settings);
+void netBegin(const Settings* settings, void (*sendPage)(), void (*closeLive)());
 
 /**
  * @brief Runs the Wi-Fi rules, the web server and NTP. Call it often, at least every 100 ms.
  * @param gpsTime the GPS gives the time now. Then NTP is stopped.
  */
 void netUpdate(uint32_t nowMs, bool gpsTime);
+
+/**
+ * @brief The one server on port 80, for the web UI routes. While the hotspot is open it
+ * serves the setup page.
+ */
+PageServer& netServer();
 
 /** @brief The 5 second hold: with power saving on, the radio comes on for 10 minutes */
 void netWake(uint32_t nowMs);
