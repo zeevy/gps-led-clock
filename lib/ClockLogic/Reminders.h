@@ -99,8 +99,11 @@ class Reminders {
    * @param table the reminders, in flash on AVR (see FlashTables.h)
    * @param clearedDays one per reminder: the day it was last cleared. Fill
    * them from storage before the first update()
+   * constexpr: a global made with constant values needs no start up code.
    */
-  Reminders(const Reminder* table, uint16_t* clearedDays, uint8_t count, uint32_t missedSeconds);
+  constexpr Reminders(const Reminder* table, uint16_t* clearedDays, uint8_t count, uint32_t missedSeconds)
+      : table_(table), clearedDays_(clearedDays),
+        count_(count < MAX_REMINDERS ? count : MAX_REMINDERS), missedSeconds_(missedSeconds) {}
 
   /**
    * @brief Call often, for example every 50 ms

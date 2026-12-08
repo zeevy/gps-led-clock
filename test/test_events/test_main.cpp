@@ -711,6 +711,16 @@ static void test_one_whole_day() {
   TEST_ASSERT_EQUAL_UINT16(dayOf(dayStart), saved[2].doneDay);
 }
 
+// The constructor is constexpr, so the clock's global TimedEvents needs no start up
+// code. If that is lost, this stops building.
+static constexpr EventTimes CONSTANT_TIMES = { 1000, 2000, 60 };
+static constexpr TimedEvents CONSTANT_EVENTS(nullptr, nullptr, 0, CONSTANT_TIMES, false, 21, 7);
+
+static void test_events_made_at_build_time() {
+  TEST_ASSERT_FALSE(CONSTANT_EVENTS.ringing());
+  TEST_ASSERT_FALSE(CONSTANT_EVENTS.snoozed());
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_alarm_rings_when_the_time_passes_it);
@@ -751,5 +761,6 @@ int main() {
   RUN_TEST(test_rules_short_press_acts_on_the_first_match);
   RUN_TEST(test_rules_holds);
   RUN_TEST(test_one_whole_day);
+  RUN_TEST(test_events_made_at_build_time);
   return UNITY_END();
 }

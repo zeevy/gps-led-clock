@@ -28,6 +28,12 @@
   #include "pins_arduino.h"
 #endif
 
+// Most 8x8 displays one panel can drive. The buffers are fixed arrays of this
+// size, so the panel takes no heap. The clock has 4 in a row (32x8).
+#ifndef MAX72XX_MAX_DISPLAYS
+#define MAX72XX_MAX_DISPLAYS 4
+#endif
+
 class Max72xxPanel : public Adafruit_GFX {
 
 public:
@@ -38,6 +44,7 @@ public:
    * csPin		pin for selecting the device
    * hDisplays  number of displays horizontally
    * vDisplays  number of displays vertically
+   * hDisplays * vDisplays must not be more than MAX72XX_MAX_DISPLAYS.
    */
   Max72xxPanel(byte csPin, byte hDisplays=1, byte vDisplays=1);
 
@@ -138,13 +145,13 @@ private:
   /* Send out a single command to the device */
   void spiTransfer(byte opcode, byte data=0);
 
-  /* We keep track of the led-status for 8 devices in this array */
-  byte *bitmap;
+  /* The led status of each display, 8 bytes per display */
+  byte bitmap[MAX72XX_MAX_DISPLAYS * 8];
   byte bitmapSize;
 
   byte hDisplays;
-  byte *matrixPosition;
-  byte *matrixRotation;
+  byte matrixPosition[MAX72XX_MAX_DISPLAYS];
+  byte matrixRotation[MAX72XX_MAX_DISPLAYS];
 };
 
 #endif	// Max72xxPanel_h

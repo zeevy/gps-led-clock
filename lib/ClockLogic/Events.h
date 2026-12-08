@@ -82,9 +82,12 @@ class TimedEvents {
    * @param states one state per alarm. Fill doneDay from storage before the first update()
    * @param chime true to sound the hourly chime
    * @param nightStart, nightEnd no chime from nightStart until just before nightEnd
+   * constexpr: a global made with constant values needs no start up code.
    */
-  TimedEvents(const AlarmSetting* alarms, AlarmState* states, uint8_t count,
-              const EventTimes& times, bool chime, uint8_t nightStart, uint8_t nightEnd);
+  constexpr TimedEvents(const AlarmSetting* alarms, AlarmState* states, uint8_t count,
+                        const EventTimes& times, bool chime, uint8_t nightStart, uint8_t nightEnd)
+      : alarms_(alarms), states_(states), count_(count), times_(times), chime_(chime),
+        nightStart_(nightStart), nightEnd_(nightEnd) {}
 
   /**
    * @brief Call often, for example every 50 ms

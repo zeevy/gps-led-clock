@@ -121,10 +121,6 @@ void formatReminder(char* buf, size_t size, const Reminder& reminder, uint8_t da
   keepFontCharacters(buf);
 }
 
-Reminders::Reminders(const Reminder* table, uint16_t* clearedDays, uint8_t count, uint32_t missedSeconds)
-    : table_(table), clearedDays_(clearedDays),
-      count_(count < MAX_REMINDERS ? count : MAX_REMINDERS), missedSeconds_(missedSeconds) {}
-
 // Copies all but the text from flash. The text is not needed to work out the times.
 void Reminders::loadTimes(uint8_t index, Reminder* reminder) const {
   copyFromFlash(reminder, &table_[index], offsetof(Reminder, text));
