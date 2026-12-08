@@ -123,6 +123,9 @@ public:
    * send it to the display(s).
    */
   void write();
+  // Keep the text write() of Adafruit_GFX and Print. Without this, the write()
+  // above hides them, and the ESP32 compiler in CI warns about it.
+  using Adafruit_GFX::write;
 
 private:
   byte SPI_CS; /* SPI chip selection */
