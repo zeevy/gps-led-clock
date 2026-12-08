@@ -1,4 +1,4 @@
-// Unit tests for the Wi-Fi board logic in lib/ClockLogic: joining and the setup hotspot,
+// Unit tests for the Wi-Fi board logic in lib/WifiLogic: joining and the setup hotspot,
 // power saving, the saved settings and the time zone rules.
 // They run on the PC: pio test -e native
 

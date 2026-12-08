@@ -9,9 +9,12 @@
 #define DISPLAY_H
 
 #include <Arduino.h>
-#include <WebJson.h>
 
 #include "ClockSetup.h"
+
+#if HAS_WIFI
+#include <WebJson.h>
+#endif
 
 const int MATRIX_MODULES = 4;  // 8x8 modules in one row: 32x8 pixels
 

@@ -35,8 +35,9 @@
  *   config.h gives their first values.
  *
  * Settings are in config.h, pins in board.h, and the logic that needs no hardware
- * (date maths, moon, sun, light sensor, text, alarms, reminders, the message, button, sounds,
- * the rule table, Wi-Fi rules, saved settings, time zones) in lib/ClockLogic.
+ * (date maths, moon, sun, light sensor, text, alarms, reminders, button, sounds, the rule
+ * table) in lib/ClockLogic. What only the Wi-Fi boards use (the message, Wi-Fi rules,
+ * saved settings, time zones, the web replies) is in lib/WifiLogic.
  * This file runs setup(), loop(), waitMs() and serviceEvents(). Each job has its own file:
  * Storage (EEPROM and settings), Gps, ClockTime, Position (sun times), Display (matrix,
  * brightness, scroll), Scrolls (what scrolls), Alerts (alarms, reminders, button, buzzer)

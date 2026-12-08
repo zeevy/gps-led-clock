@@ -10,7 +10,7 @@
  * CLK pins are the board's hardware SPI pins (MOSI and SCK). These are the
  * board's own pins. On the Wi-Fi boards the Hardware screen of the web page
  * can move them, but for DIN, CLK and the light sensor on the D1 mini
- * (lib/ClockLogic/PinRules.h lists the pins it offers). The clock uses the new
+ * (lib/WifiLogic/PinRules.h lists the pins it offers). The clock uses the new
  * pins from the next start.
  *
  * The button goes from its pin to GND and uses the internal pull-up. The
@@ -40,7 +40,7 @@
 //   the done day of up to 4 alarms from address 16, the cleared day of up to 8
 //   reminders from address 24 and the position (2 floats) from address 40.
 //   Wi-Fi boards: the time format at address 0 and the settings struct from
-//   address 16 (lib/ClockLogic/Settings.h), with room to grow.
+//   address 16 (lib/WifiLogic/Settings.h), with room to grow.
 
 // Every core block defines the same calls:
 //   gpsSerial()     the GPS port (a Stream)

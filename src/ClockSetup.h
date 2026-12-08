@@ -14,10 +14,13 @@
 #include <Events.h>
 #include <FlashTables.h>
 #include <Reminders.h>
-#include <Settings.h>
 
 #include "config.h"
 #include "board.h"
+
+#if HAS_WIFI
+#include <Settings.h>
+#endif
 
 // The sun and light sensor code is left out when nothing uses it. The Wi-Fi boards
 // always have both, because the brightness mode can change in the web UI.

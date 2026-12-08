@@ -16,12 +16,12 @@ For a security problem, do not open a public issue. See [SECURITY.md](SECURITY.m
 
    ```bash
    pio run                  # Arduino Nano
-   pio test -e native       # unit tests for lib/ClockLogic, on your PC
+   pio test -e native       # unit tests for lib/ClockLogic and lib/WifiLogic, on your PC
    pio run -e esp32dev      # if you changed code that other boards use
    pio run -e nano_full     # the Nano with every alarm and reminder; also nano_ldr and nano_sun
    ```
 
-   CI fails on any compiler warning in `src/`, `lib/ClockLogic` and `test/`. To check that locally, run `PLATFORMIO_BUILD_SRC_FLAGS=-Werror pio run` and `PLATFORMIO_BUILD_FLAGS=-Werror pio test -e native`.
+   CI fails on any compiler warning in `src/`, `lib/ClockLogic`, `lib/WifiLogic` and `test/`. To check that locally, run `PLATFORMIO_BUILD_SRC_FLAGS=-Werror pio run` and `PLATFORMIO_BUILD_FLAGS=-Werror pio test -e native`.
 
 4. If you changed the display or GPS code, test it on a real board with the LED matrix and a GPS. Say in the pull request what you tested.
 5. Open the pull request against `master`. The build check must pass. Pull requests are squash merged.
@@ -30,7 +30,7 @@ For a security problem, do not open a public issue. See [SECURITY.md](SECURITY.m
 
 - Match the style of the code around your change.
 - Settings go in `src/config.h`. Pins and board specific calls go in `src/board.h`.
-- Logic that needs no hardware (date maths, text, the moon) goes in `lib/ClockLogic`, with a unit test in `test/test_logic`. That library must not include `Arduino.h`.
+- Logic that needs no hardware (date maths, text, the moon) goes in `lib/ClockLogic`, with a unit test in `test/test_logic`. Logic only the Wi-Fi boards use (settings, web replies and forms, Wi-Fi rules, Home Assistant, Improv) goes in `lib/WifiLogic`. The Nano ignores that library, so include its headers only inside `#if HAS_WIFI`. Neither library may include `Arduino.h`.
 - Use clear names, for example `satsInView`, not `n` or `tmp`.
 - Write short comments in plain English. Explain why, not only what.
 - The Nano has only 2 KB of RAM. Keep text in flash with `F("...")` or `PROGMEM`, and check the RAM and Flash lines at the end of `pio run`.

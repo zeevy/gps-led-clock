@@ -3,7 +3,7 @@
  * @brief Improv Wi-Fi on the USB serial port, for the install page, on the ESP32 boards
  * and the D1 mini
  *
- * The frames and the wait for the join are in lib/ClockLogic/Improv.h, with PC tests.
+ * The frames and the wait for the join are in lib/WifiLogic/Improv.h, with PC tests.
  * This file answers the page: the state, the firmware name and version, the networks
  * around, and a new network to join.
  *

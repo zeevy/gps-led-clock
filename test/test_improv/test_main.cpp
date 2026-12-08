@@ -1,4 +1,4 @@
-// Unit tests for the Improv Wi-Fi frames in lib/ClockLogic: reading what the install
+// Unit tests for the Improv Wi-Fi frames in lib/WifiLogic: reading what the install
 // page sends, the replies, and the wait for the join.
 // They run on the PC: pio test -e native
 

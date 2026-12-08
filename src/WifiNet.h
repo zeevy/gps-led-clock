@@ -4,7 +4,7 @@
  * hotspot with its page, the name on the network and the time from the internet (NTP)
  *
  * The rules for when to join, open the hotspot or turn the radio off are in
- * lib/ClockLogic/WifiJoin.h, with PC tests. This file makes the WiFi calls for them.
+ * lib/WifiLogic/WifiJoin.h, with PC tests. This file makes the WiFi calls for them.
  * Nothing here waits for the network: a join, a scan and NTP run in the background.
  * Some WiFi calls still wait up to about 1 second when the radio switches, which the
  * GPS receive buffers cover. Call netUpdate() often, also during a scroll.

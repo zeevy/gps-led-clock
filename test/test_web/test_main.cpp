@@ -1,4 +1,4 @@
-// Unit tests for the web UI code in lib/ClockLogic: the JSON replies, the forms, the PIN
+// Unit tests for the web UI code in lib/WifiLogic: the JSON replies, the forms, the PIN
 // gate, the WebSocket parts, the next alarm and the POST size limit.
 // They run on the PC: pio test -e native
 

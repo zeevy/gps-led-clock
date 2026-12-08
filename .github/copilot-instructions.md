@@ -8,7 +8,7 @@ A clock that reads the time from a GPS module and shows it on a 32x8 LED matrix 
 pip install platformio
 pio run                       # build for the Nano (default env)
 pio run -t upload             # build and flash a Nano on USB
-pio test -e native            # unit tests for lib/ClockLogic, on the PC
+pio test -e native            # unit tests for lib/ClockLogic and lib/WifiLogic, on the PC
 pio run -e esp32dev           # another board, see the envs in platformio.ini
 pio device monitor            # serial monitor, 115200 baud
 ```
@@ -20,7 +20,8 @@ The first build downloads the toolchains and libraries, so it needs internet and
 - `src/config.h`: user settings (time zone, brightness, night hours, messages, debug). Only settings go here.
 - `src/board.h`: pins and board specific calls, one block per core (AVR, ESP8266, ESP32). Pins can be changed with `-D PIN_...` build flags.
 - `src/main.cpp`: `setup()`, `loop()`, `waitMs()` and `serviceEvents()`. Each job has its own file next to it: `Storage` (EEPROM and saved settings), `Gps`, `ClockTime` (the own clock, time format, serial commands), `Position` (sun times), `Display` (matrix, brightness, scroll), `Scrolls` (what scrolls), `Alerts` (alarms, reminders, button, buzzer) and `ClockApi.cpp`. `ClockApi.h` declares what the Wi-Fi files call; each function sits in the file that owns its state, and `ClockApi.cpp` has the ones that use several files. The Wi-Fi files get the settings as a `const` pointer: they change them only with the `clock*` calls and `netSetLogin()`, and `clockSaveLater()` saves. `ClockSetup.h` holds the setup switches and the alarm and reminder tables. Each file keeps its own state `static`.
-- `lib/ClockLogic`: logic that needs no hardware: date and time maths, date text, moon phase and picture, night hours, the power cycle counter. It must not include `Arduino.h`, so it runs as unit tests on the PC (`test/test_logic`).
+- `lib/ClockLogic`: logic that needs no hardware, for every board: date and time maths, date text, moon phase and picture, night hours, the power cycle counter, alarms, reminders, the button and the sounds. It must not include `Arduino.h`, so it runs as unit tests on the PC (`test/test_logic`).
+- `lib/WifiLogic`: logic that needs no hardware, for the Wi-Fi boards only: settings, web replies and forms, Wi-Fi rules, time zones, Home Assistant, Improv, the firmware file check. The Nano envs have `lib_ignore = WifiLogic`, so its headers are included only inside `#if HAS_WIFI`. It must not include `Arduino.h` either.
 - `lib/Max72xxPanel`: a changed copy of the Max72xxPanel library for the LED matrix. Call `ledMatrix.begin()` after `spiBegin()`.
 - `case/`: the 3D printed case (OpenSCAD source, STL files, Bambu Studio project).
 - `docs/images/`: README pictures.

@@ -103,11 +103,8 @@ struct Settings {
   // New fields go here, at the end
 };
 
-// Only the Wi-Fi boards save settings. AVR packs a Reminder in 41 bytes, so the Nano skips the check.
-#if !defined(__AVR__)
 static_assert(sizeof(AlarmSetting) == 3 && sizeof(Reminder) == 42, "Settings: the alarm and reminder layout is saved");
 static_assert(sizeof(Settings) == 840, "Settings: version 5 is 840 bytes; add new fields at the end only");
-#endif
 
 /**
  * @brief The settings of a board that has saved nothing yet, without the values that

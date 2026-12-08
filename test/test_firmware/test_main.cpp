@@ -1,5 +1,5 @@
 // Unit tests for the firmware file check and the trial of a new firmware, in
-// lib/ClockLogic/FirmwareFile.h. They run on the PC: pio test -e native
+// lib/WifiLogic/FirmwareFile.h. They run on the PC: pio test -e native
 
 #include <stddef.h>
 #include <stdint.h>

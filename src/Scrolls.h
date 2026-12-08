@@ -10,9 +10,12 @@
 #define SCROLLS_H
 
 #include <Rules.h>
-#include <WebJson.h>
 
 #include "ClockSetup.h"
+
+#if HAS_WIFI
+#include <WebJson.h>
+#endif
 
 /** @brief Scrolls while the GPS sends data but has no time yet, for example "WAITING FOR GPS TIME  11 SATS SEEN" */
 void scrollWaitingForTime();

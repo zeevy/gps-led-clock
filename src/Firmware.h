@@ -3,7 +3,7 @@
  * @brief A new firmware from the web page, and its trial on the ESP32
  *
  * The web page sends the app file of a release (WebUi.cpp, POST /api/firmware). The
- * clock checks it as it comes in (lib/ClockLogic/FirmwareFile.h), writes it, and starts
+ * clock checks it as it comes in (lib/WifiLogic/FirmwareFile.h), writes it, and starts
  * from it.
  *
  * ESP32: the new firmware goes into the other app slot. The bootloader is built with

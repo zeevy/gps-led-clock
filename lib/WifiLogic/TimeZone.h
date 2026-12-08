@@ -16,8 +16,6 @@
 
 #include <stdint.h>
 
-#if !defined(__AVR__)
-
 /** @brief Sets the zone rule. An empty or broken rule counts as UTC. */
 void setZoneRule(const char* rule);
 
@@ -26,7 +24,5 @@ void setZoneRule(const char* rule);
  * @param utcSeconds UTC seconds from 2000-01-01
  */
 int32_t zoneOffsetSeconds(uint32_t utcSeconds);
-
-#endif
 
 #endif // TIME_ZONE_H

@@ -3,7 +3,7 @@
  * @brief Home Assistant over MQTT on the ESP32 boards and the D1 mini
  *
  * The discovery messages, the commands and the retry wait are in
- * lib/ClockLogic/HomeAssistant.h, with PC tests. This file talks to the broker.
+ * lib/WifiLogic/HomeAssistant.h, with PC tests. This file talks to the broker.
  *
  * Nothing here may stop the clock. A plain MQTT connect waits 3 to 5 s when the
  * broker's computer is off, and a name lookup up to 7 s, which loses GPS data and
