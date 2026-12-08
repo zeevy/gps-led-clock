@@ -35,6 +35,7 @@
 #include <TimeZone.h>
 #include <WifiJoin.h>
 
+#include "ClockApi.h"
 #include "config.h"
 #include "Firmware.h"
 #include "WebUi.h"

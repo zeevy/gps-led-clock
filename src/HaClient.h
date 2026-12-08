@@ -26,7 +26,6 @@
 
 #if HAS_WIFI
 
-#include <HomeAssistant.h>
 #include <Settings.h>
 #include <WebJson.h>
 
@@ -44,22 +43,6 @@ void haSettingsSaved(bool changed);
 
 /** @brief The Home Assistant part of GET /api/ha */
 void haFillView(HaView* view);
-
-/** @brief The states Home Assistant shows */
-struct HaStates {
-  uint8_t day;
-  uint8_t night;
-  uint8_t mode;     // BRIGHTNESS_HOURS, BRIGHTNESS_SUN or BRIGHTNESS_LDR
-  bool chime;
-  bool ringing;
-  uint8_t source;   // TimeSource
-  uint8_t sats;
-  char text[REMINDER_TEXT_SIZE];  // the message on the matrix, "" for none
-};
-
-// main.cpp gives these
-void clockHaStates(HaStates* states);
-void clockHaCommand(const HaCommand& command);
 
 #endif
 

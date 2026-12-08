@@ -19,7 +19,7 @@
 #include <WiFi.h>
 #endif
 
-#include "WebUi.h"
+#include "ClockApi.h"
 #include "WifiNet.h"
 
 // The install page tells an update from a new install by this name: the same as in its manifest.json

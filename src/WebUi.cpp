@@ -17,6 +17,7 @@
 #include <WebJson.h>
 #include <WebSocketText.h>
 
+#include "ClockApi.h"
 #include "Firmware.h"
 #include "HaClient.h"
 #include "WifiNet.h"

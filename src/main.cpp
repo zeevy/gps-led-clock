@@ -68,10 +68,10 @@
 #include "config.h"
 #include "board.h"
 #include "WifiNet.h"
-#include "WebUi.h"
 #include "Firmware.h"
 #include "HaClient.h"
 #include "ImprovSerial.h"
+#include "ClockApi.h"
 
 // ============================================================================
 // FIXED VALUES (the settings are in config.h)
@@ -150,106 +150,106 @@ constexpr EventTimes EVENT_TIMES = { ALARM_SNOOZE_MS, ALARM_AUTO_STOP_MS, ALARM_
 // GLOBAL STATE
 // ============================================================================
 
-TinyGPSPlus gps;  // Parses the NMEA sentences from the GPS
+static TinyGPSPlus gps;  // Parses the NMEA sentences from the GPS
 
 // Satellites in view: field 3 of the GSV sentence of each satellite system.
 // The NEO-6M sends GPGSV. Many clones also send BeiDou (BDGSV). For a GLONASS
 // module add "GLGSV" here and in countSatsInView().
-TinyGPSCustom satsInViewGps(gps, "GPGSV", 3);
-TinyGPSCustom satsInViewBeidou(gps, "BDGSV", 3);
+static TinyGPSCustom satsInViewGps(gps, "GPGSV", 3);
+static TinyGPSCustom satsInViewBeidou(gps, "BDGSV", 3);
 
-Max72xxPanel ledMatrix(PIN_MATRIX_CS, MATRIX_MODULES, 1);  // setup() sets the CS pin in use
+static Max72xxPanel ledMatrix(PIN_MATRIX_CS, MATRIX_MODULES, 1);  // setup() sets the CS pin in use
 
-OwnClock ownClock;         // The GPS time plus the time since then
-bool timeValid = false;    // The clock has the time: from the GPS in the last hour, or a test time
-bool testTime = false;     // A test time from the serial monitor is set, and the GPS does not change it
-uint32_t utcSeconds;       // Current UTC time, in seconds from 2000-01-01
-DateTimeParts localTime;   // Current local time, split into year, month, day, hour and so on
-bool is24Hour = false;
-bool colonOn = false;
-unsigned long lastGoodSentenceMs = 0;  // When the last GPS sentence with a good checksum arrived
-TimeDigits shownDigits;                // The digits on the screen now. A space means "draw it again".
+static OwnClock ownClock;         // The GPS time plus the time since then
+static bool timeValid = false;    // The clock has the time: from the GPS in the last hour, or a test time
+static bool testTime = false;     // A test time from the serial monitor is set, and the GPS does not change it
+static uint32_t utcSeconds;       // Current UTC time, in seconds from 2000-01-01
+static DateTimeParts localTime;   // Current local time, split into year, month, day, hour and so on
+static bool is24Hour = false;
+static bool colonOn = false;
+static unsigned long lastGoodSentenceMs = 0;  // When the last GPS sentence with a good checksum arrived
+static TimeDigits shownDigits;                // The digits on the screen now. A space means "draw it again".
 
 #if HAS_WIFI
 // The alarms of the settings, with no days for one switched off (useEventLists())
-AlarmSetting activeAlarms[MAX_ALARMS];
-AlarmState alarmStates[MAX_ALARMS];
-TimedEvents events(activeAlarms, alarmStates, 0, EVENT_TIMES, ENABLE_HOURLY_CHIME, NIGHT_START_HOUR, NIGHT_END_HOUR);
+static AlarmSetting activeAlarms[MAX_ALARMS];
+static AlarmState alarmStates[MAX_ALARMS];
+static TimedEvents events(activeAlarms, alarmStates, 0, EVENT_TIMES, ENABLE_HOURLY_CHIME, NIGHT_START_HOUR, NIGHT_END_HOUR);
 #else
-AlarmState alarmStates[ALARM_COUNT > 0 ? ALARM_COUNT : 1];
-TimedEvents events(ALARMS, alarmStates, ALARM_COUNT, EVENT_TIMES, ENABLE_HOURLY_CHIME,
+static AlarmState alarmStates[ALARM_COUNT > 0 ? ALARM_COUNT : 1];
+static TimedEvents events(ALARMS, alarmStates, ALARM_COUNT, EVENT_TIMES, ENABLE_HOURLY_CHIME,
                    NIGHT_START_HOUR, NIGHT_END_HOUR);
 #endif
-Button button;
-SoundPlayer sound;
-PressAction pendingAction = ACTION_NONE;  // A press that needs a scroll; loop() does it
+static Button button;
+static SoundPlayer sound;
+static PressAction pendingAction = ACTION_NONE;  // A press that needs a scroll; loop() does it
 
 #if HAS_WIFI
-uint16_t reminderClearedDays[MAX_REMINDERS];
-Reminders reminders(nullptr, reminderClearedDays, 0, ALARM_MISSED_MINUTES * 60UL);  // the table comes from the settings
+static uint16_t reminderClearedDays[MAX_REMINDERS];
+static Reminders reminders(nullptr, reminderClearedDays, 0, ALARM_MISSED_MINUTES * 60UL);  // the table comes from the settings
 #else
-uint16_t reminderClearedDays[REMINDER_COUNT > 0 ? REMINDER_COUNT : 1];
-Reminders reminders(REMINDERS, reminderClearedDays, REMINDER_COUNT, ALARM_MISSED_MINUTES * 60UL);
+static uint16_t reminderClearedDays[REMINDER_COUNT > 0 ? REMINDER_COUNT : 1];
+static Reminders reminders(REMINDERS, reminderClearedDays, REMINDER_COUNT, ALARM_MISSED_MINUTES * 60UL);
 #endif
-bool reminderScrollDue = false;  // A reminder reached its time: loop() beeps and scrolls it
+static bool reminderScrollDue = false;  // A reminder reached its time: loop() beeps and scrolls it
 
 #if USE_SUN
 struct Position {
   float latitude;
   float longitude;
 };
-Position saved = { NAN, NAN };  // The saved GPS position. NAN until the GPS had a fix once
-uint16_t sunDay = NO_DAY;       // The local day of sunToday. NO_DAY: work it out again
-SunTimes sunToday;
+static Position savedPosition = { NAN, NAN };  // The saved GPS position. NAN until the GPS had a fix once
+static uint16_t sunDay = NO_DAY;       // The local day of sunToday. NO_DAY: work it out again
+static SunTimes sunToday;
 #endif
 
 #if USE_LDR
-LightSensor lightSensor(LDR_DARK, LDR_BRIGHT, LED_BRIGHTNESS_LOW, LED_BRIGHTNESS_HIGH);
-uint8_t lightLevel = LED_BRIGHTNESS_LOW;  // The brightness from the light sensor
+static LightSensor lightSensor(LDR_DARK, LDR_BRIGHT, LED_BRIGHTNESS_LOW, LED_BRIGHTNESS_HIGH);
+static uint8_t lightLevel = LED_BRIGHTNESS_LOW;  // The brightness from the light sensor
 #endif
-uint8_t matrixBrightness = LED_BRIGHTNESS_LOW;  // The brightness the matrix shows now
+static uint8_t matrixBrightness = LED_BRIGHTNESS_LOW;  // The brightness the matrix shows now
 
 // Goes up when an alarm or a reminder starts, or the reminders are cleared. A scroll
 // stops when it changes.
-uint8_t scrollBreaks = 0;
+static uint8_t scrollBreaks = 0;
 
 #if HAS_WIFI
-Settings settings;                 // everything the Wi-Fi boards save, except the time format
-bool settingsDirty = false;        // a change waits for SETTINGS_SAVE_DELAY_MS
-uint32_t settingsChangedMs = 0;
-bool formatScrollDue = false;      // the setup page changed 12/24 hour: loop() scrolls the new format
-bool gpsTimeFresh = false;         // the GPS set the clock in the last GPS_TIME_FRESH_MS
-uint32_t lastGpsTimeMs = 0;        // when the GPS last set the clock
-bool ntpTimeSeen = false;          // NTP set the clock at least once, for the serial monitor
-uint8_t timeSource = TIME_FROM_NONE;  // where the own clock got its time, for the web UI
-uint32_t timeSetMs = 0;               // when
-Message message;                   // the message from the web UI
-bool messageScrolling = false;     // its scroll is on the matrix now
+static Settings settings;                 // everything the Wi-Fi boards save, except the time format
+static bool settingsDirty = false;        // a change waits for SETTINGS_SAVE_DELAY_MS
+static uint32_t settingsChangedMs = 0;
+static bool formatScrollDue = false;      // the setup page changed 12/24 hour: loop() scrolls the new format
+static bool gpsTimeFresh = false;         // the GPS set the clock in the last GPS_TIME_FRESH_MS
+static uint32_t lastGpsTimeMs = 0;        // when the GPS last set the clock
+static bool ntpTimeSeen = false;          // NTP set the clock at least once, for the serial monitor
+static uint8_t timeSource = TIME_FROM_NONE;  // where the own clock got its time, for the web UI
+static uint32_t timeSetMs = 0;               // when
+static Message message;                   // the message from the web UI
+static bool messageScrolling = false;     // its scroll is on the matrix now
 #endif
 
 // The values the web UI changes on the Wi-Fi boards. The Nano has the config.h values.
 #if HAS_WIFI
-inline uint8_t alarmCount() { return settings.alarmCount; }
-inline uint8_t reminderCount() { return settings.reminderCount; }
-inline const Reminder* reminderTable() { return settings.reminders; }
-inline bool messageShowing() { return message.showing(); }
-inline uint8_t dayBrightness() { return settings.dayBrightness; }
-inline uint8_t nightBrightness() { return settings.nightBrightness; }
-inline uint8_t brightnessMode() { return settings.brightnessMode; }
-inline uint8_t nightStartHour() { return settings.nightStartHour; }
-inline uint8_t nightEndHour() { return settings.nightEndHour; }
-inline uint32_t infoEveryMs() { return settings.infoEverySeconds * 1000UL; }
+static inline uint8_t alarmCount() { return settings.alarmCount; }
+static inline uint8_t reminderCount() { return settings.reminderCount; }
+static inline const Reminder* reminderTable() { return settings.reminders; }
+static inline bool messageShowing() { return message.showing(); }
+static inline uint8_t dayBrightness() { return settings.dayBrightness; }
+static inline uint8_t nightBrightness() { return settings.nightBrightness; }
+static inline uint8_t brightnessMode() { return settings.brightnessMode; }
+static inline uint8_t nightStartHour() { return settings.nightStartHour; }
+static inline uint8_t nightEndHour() { return settings.nightEndHour; }
+static inline uint32_t infoEveryMs() { return settings.infoEverySeconds * 1000UL; }
 #else
-constexpr uint8_t alarmCount() { return ALARM_COUNT; }
-constexpr uint8_t reminderCount() { return REMINDER_COUNT; }
-inline const Reminder* reminderTable() { return REMINDERS; }
-constexpr bool messageShowing() { return false; }
-inline uint8_t dayBrightness() { return LED_BRIGHTNESS_HIGH; }
-inline uint8_t nightBrightness() { return LED_BRIGHTNESS_LOW; }
-inline uint8_t brightnessMode() { return BRIGHTNESS_MODE; }
-inline uint8_t nightStartHour() { return NIGHT_START_HOUR; }
-inline uint8_t nightEndHour() { return NIGHT_END_HOUR; }
-inline uint32_t infoEveryMs() { return DATE_DISPLAY_INTERVAL_MS; }
+static constexpr uint8_t alarmCount() { return ALARM_COUNT; }
+static constexpr uint8_t reminderCount() { return REMINDER_COUNT; }
+static inline const Reminder* reminderTable() { return REMINDERS; }
+static constexpr bool messageShowing() { return false; }
+static inline uint8_t dayBrightness() { return LED_BRIGHTNESS_HIGH; }
+static inline uint8_t nightBrightness() { return LED_BRIGHTNESS_LOW; }
+static inline uint8_t brightnessMode() { return BRIGHTNESS_MODE; }
+static inline uint8_t nightStartHour() { return NIGHT_START_HOUR; }
+static inline uint8_t nightEndHour() { return NIGHT_END_HOUR; }
+static inline uint32_t infoEveryMs() { return DATE_DISPLAY_INTERVAL_MS; }
 #endif
 
 // ============================================================================
@@ -261,7 +261,7 @@ inline uint32_t infoEveryMs() { return DATE_DISPLAY_INTERVAL_MS; }
  * At 9600 baud about 1 character arrives every millisecond. The Nano's software
  * serial buffer holds 63, so call this at least every 50 ms, also inside animations.
  */
-void readGps() {
+static void readGps() {
   while (gpsSerial().available()) {
     // encode() returns true when a sentence ends with a good checksum
     if (gps.encode(gpsSerial().read())) {
@@ -270,8 +270,7 @@ void readGps() {
   }
 }
 
-void serviceEvents();
-void debugLine(const __FlashStringHelper* text);
+static void serviceEvents();
 
 /**
  * Waits like delay(), but keeps reading the GPS and runs serviceEvents(), so no
@@ -280,7 +279,7 @@ void debugLine(const __FlashStringHelper* text);
  * delay(1), not yield(), so lower priority tasks (the ESP32 idle task) also run
  * during a long scroll.
  */
-void waitMs(unsigned long ms) {
+static void waitMs(unsigned long ms) {
   unsigned long start = millis();
   uint8_t breaks = scrollBreaks;
   do {
@@ -300,7 +299,7 @@ void waitMs(unsigned long ms) {
  * Without any time the GPS sends empty fields, which read as the year 2000, so the
  * year check filters that out.
  */
-void syncClockFromGps() {
+static void syncClockFromGps() {
   if (testTime || !gps.date.isUpdated()) return;
   uint16_t year = gps.date.year();  // reading it clears isUpdated()
   if (!gps.date.isValid() || !gps.time.isValid() || year < MIN_VALID_GPS_YEAR) return;
@@ -321,7 +320,7 @@ void syncClockFromGps() {
  * True while the GPS gives the time. Then NTP is stopped. The flag clears once the time
  * is old, so the millis() wrap after 49.7 days cannot make an old time look new.
  */
-bool gpsHasTime() {
+static bool gpsHasTime() {
   if (gpsTimeFresh && millis() - lastGpsTimeMs >= GPS_TIME_FRESH_MS) gpsTimeFresh = false;
   return gpsTimeFresh;
 }
@@ -330,7 +329,7 @@ bool gpsHasTime() {
  * Sets the own clock from NTP, while the GPS gives no time. NTP runs every 30
  * minutes, so the clock stays valid for as long as the network works.
  */
-void syncClockFromNtp() {
+static void syncClockFromNtp() {
   uint32_t seconds, secondStartMs;
   if (!netTakeNtpTime(&seconds, &secondStartMs) || testTime || gpsHasTime()) return;
   ownClock.set(seconds, secondStartMs, NTP_HOLDOVER_MS);
@@ -344,7 +343,7 @@ void syncClockFromNtp() {
  * True if sentences with a good checksum arrived in the last GPS_NO_DATA_TIMEOUT_MS.
  * Noise or a wrong baud rate gives bad checksums, so that counts as no data.
  */
-bool gpsSendingData() {
+static bool gpsSendingData() {
   return gps.passedChecksum() > 0 && millis() - lastGoodSentenceMs < GPS_NO_DATA_TIMEOUT_MS;
 }
 
@@ -353,7 +352,7 @@ bool gpsSendingData() {
  * Counts older than SATS_IN_VIEW_MAX_AGE_MS are skipped, for example a system the
  * GPS stopped reporting.
  */
-int countSatsInView() {
+static int countSatsInView() {
   TinyGPSCustom* systems[] = { &satsInViewGps, &satsInViewBeidou };
   int total = 0;
   for (TinyGPSCustom* system : systems) {
@@ -375,7 +374,7 @@ int countSatsInView() {
  * On the Wi-Fi boards it also shows the Wi-Fi state and where the time comes from: gps, ntp,
  * test or none.
  */
-void printGpsStatus() {
+static void printGpsStatus() {
   Serial.print(F("GPS chars="));
   Serial.print(gps.charsProcessed());
   Serial.print(F(" ok="));
@@ -443,7 +442,7 @@ static void printScrollText(const char* text) {
 }
 #endif
 
-void scrollTextAndIcon(const char* text, bool textInFlash, uint8_t* icon) {
+static void scrollTextAndIcon(const char* text, bool textInFlash, uint8_t* icon) {
   const __FlashStringHelper* flashText = reinterpret_cast<const __FlashStringHelper*>(text);
 
   #if ENABLE_SERIAL_DEBUG
@@ -495,12 +494,12 @@ void scrollTextAndIcon(const char* text, bool textInFlash, uint8_t* icon) {
 }
 
 /** Scrolls a text that is in RAM, for example one made with formatDate(). */
-void scrollText(const char* text) {
+static void scrollText(const char* text) {
   scrollTextAndIcon(text, false, nullptr);
 }
 
 /** Scrolls a text that is in flash, for example scrollText(F("HELLO")). */
-void scrollText(const __FlashStringHelper* text) {
+static void scrollText(const __FlashStringHelper* text) {
   scrollTextAndIcon(reinterpret_cast<const char*>(text), true, nullptr);
 }
 
@@ -508,10 +507,10 @@ void scrollText(const __FlashStringHelper* text) {
  * Scrolls while the GPS sends data but has no time yet, for example
  * "WAITING FOR GPS TIME  11 SATS SEEN". If it stays at 0, move the antenna closer to a window.
  */
-void scrollWaitingForTime() {
-  char message[40];
-  formatWaitingForTime(message, sizeof(message), countSatsInView());
-  scrollText(message);
+static void scrollWaitingForTime() {
+  char text[40];
+  formatWaitingForTime(text, sizeof(text), countSatsInView());
+  scrollText(text);
 }
 
 // ============================================================================
@@ -519,7 +518,7 @@ void scrollWaitingForTime() {
 // ============================================================================
 
 /** Local time minus UTC, in seconds, at a moment in UTC. The Wi-Fi boards use the zone rule. */
-long utcOffsetSeconds(uint32_t utc) {
+static long utcOffsetSeconds(uint32_t utc) {
   #if HAS_WIFI
   return zoneOffsetSeconds(utc);
   #else
@@ -528,8 +527,9 @@ long utcOffsetSeconds(uint32_t utc) {
   #endif
 }
 
+#if ENABLE_SERIAL_DEBUG || HAS_WIFI
 /** UTC from a local time, for the test commands. */
-uint32_t utcFromLocal(uint32_t local) {
+static uint32_t utcFromLocal(uint32_t local) {
   #if HAS_WIFI
   // The offset at about that moment, then again at the moment it gives
   return local - zoneOffsetSeconds(local - zoneOffsetSeconds(local));
@@ -537,14 +537,15 @@ uint32_t utcFromLocal(uint32_t local) {
   return local - UTC_OFFSET_SECONDS;
   #endif
 }
+#endif
 
 /** Local time in seconds from 2000-01-01, from the own clock. */
-uint32_t localSecondsNow() {
+static uint32_t localSecondsNow() {
   return ownClock.seconds() + utcOffsetSeconds(ownClock.seconds());
 }
 
 /** Turns the own clock (UTC) into utcSeconds and localTime. */
-void updateLocalTime() {
+static void updateLocalTime() {
   utcSeconds = ownClock.seconds();
   localTime = dateTimeFromSeconds(utcSeconds + utcOffsetSeconds(utcSeconds));
 }
@@ -558,7 +559,7 @@ void updateLocalTime() {
  * Reads the settings struct. Blank bytes give the defaults, and an older, shorter struct
  * keeps its fields. The defaults of the web UI settings are the config.h values.
  */
-void loadSettings() {
+static void loadSettings() {
   Settings defaults;
   settingsDefaults(&defaults);
   strlcpy(defaults.zoneRule, TIME_ZONE, ZONE_RULE_SIZE);
@@ -586,7 +587,7 @@ void loadSettings() {
  * and the commit writes the flash only when one did. (EEPROM.put() on the ESP32 marks
  * every byte as changed.)
  */
-void saveSettings() {
+static void saveSettings() {
   settingsDirty = false;
   settingsStamp(&settings);
   const uint8_t* bytes = reinterpret_cast<const uint8_t*>(&settings);
@@ -595,7 +596,7 @@ void saveSettings() {
 }
 
 /** Saves SETTINGS_SAVE_DELAY_MS after the last change. */
-void settingsChanged() {
+static void settingsChanged() {
   settingsDirty = true;
   settingsChangedMs = millis();
 }
@@ -605,7 +606,7 @@ bool clockIs24Hour() {
 }
 
 /** Gives the alarm and reminder lists of the settings to the event code. */
-void useEventLists() {
+static void useEventLists() {
   for (uint8_t i = 0; i < MAX_ALARMS; i++) {
     activeAlarms[i] = settings.alarms[i];
     if (activeAlarms[i].days & ALARM_OFF) activeAlarms[i].days = 0;  // switched off: never due
@@ -625,11 +626,11 @@ void clockSaveSettingsNow() {
 
 #if USE_SUN
 /** Reads the saved position. A blank EEPROM reads as NAN, which means no position yet. */
-void loadPosition() {
+static void loadPosition() {
   #if HAS_WIFI
-  saved = { settings.latitude, settings.longitude };
+  savedPosition = { settings.latitude, settings.longitude };
   #else
-  EEPROM.get(EEPROM_POSITION_ADDR, saved);
+  EEPROM.get(EEPROM_POSITION_ADDR, savedPosition);
   #endif
 }
 
@@ -638,21 +639,21 @@ void loadPosition() {
  * more than 1 km. Indoors with no fix, the sun times use the saved one. Saving only
  * on a real move keeps the EEPROM writes rare.
  */
-void updatePosition() {
+static void updatePosition() {
   if (!gps.location.isUpdated()) return;
   float latitude = gps.location.lat();  // reading it clears isUpdated()
   float longitude = gps.location.lng();
   if (!gps.location.isValid() || !validPosition(latitude, longitude)) return;
-  if (validPosition(saved.latitude, saved.longitude) &&
-      !movedOver1Km(saved.latitude, saved.longitude, latitude, longitude)) return;
+  if (validPosition(savedPosition.latitude, savedPosition.longitude) &&
+      !movedOver1Km(savedPosition.latitude, savedPosition.longitude, latitude, longitude)) return;
 
-  saved = { latitude, longitude };
+  savedPosition = { latitude, longitude };
   #if HAS_WIFI
   settings.latitude = latitude;
   settings.longitude = longitude;
   settingsChanged();
   #else
-  EEPROM.put(EEPROM_POSITION_ADDR, saved);
+  EEPROM.put(EEPROM_POSITION_ADDR, savedPosition);
   storageCommit();
   #endif
   sunDay = NO_DAY;  // the sun times change with the place
@@ -660,8 +661,8 @@ void updatePosition() {
 }
 
 /** Today's sunrise and sunset, worked out once a day. nullptr until there is a position. */
-const SunTimes* todaysSun() {
-  if (!validPosition(saved.latitude, saved.longitude)) return nullptr;
+static const SunTimes* todaysSun() {
+  if (!validPosition(savedPosition.latitude, savedPosition.longitude)) return nullptr;
   uint16_t today = localSecondsNow() / 86400UL;
   if (today != sunDay) {
     #if HAS_WIFI
@@ -670,18 +671,19 @@ const SunTimes* todaysSun() {
     #else
     long offset = UTC_OFFSET_SECONDS;
     #endif
-    sunToday = sunTimes(today, saved.latitude, saved.longitude, offset / 60);
+    sunToday = sunTimes(today, savedPosition.latitude, savedPosition.longitude, offset / 60);
     sunDay = today;
   }
   return &sunToday;
 }
 #endif
 
+#if HAS_WIFI || BRIGHTNESS_MODE != BRIGHTNESS_LDR
 /**
  * Night by BRIGHTNESS_MODE: from sunset to sunrise once there is a position, else
  * from NIGHT_START_HOUR until NIGHT_END_HOUR.
  */
-bool isNight() {
+static bool isNight() {
   #if HAS_WIFI || BRIGHTNESS_MODE == BRIGHTNESS_SUN
   if (brightnessMode() == BRIGHTNESS_SUN) {
     const SunTimes* sun = todaysSun();
@@ -690,12 +692,13 @@ bool isNight() {
   #endif
   return isNightHour(localTime.hour, nightStartHour(), nightEndHour());
 }
+#endif
 
 /**
  * Low brightness at night and high in the day, or the light sensor's brightness in
  * BRIGHTNESS_LDR mode. A ringing alarm shows at high brightness.
  */
-void updateBrightness() {
+static void updateBrightness() {
   static int shownBrightness = -1;
   #if HAS_WIFI
   int brightness = brightnessMode() == BRIGHTNESS_LDR ? lightLevel : isNight() ? nightBrightness() : dayBrightness();
@@ -717,7 +720,7 @@ void updateBrightness() {
  * Reads the light sensor every LDR_READ_MS and sets the brightness. Called from
  * serviceEvents(), so the brightness also follows the light during a scroll.
  */
-void readLightSensor(unsigned long now) {
+static void readLightSensor(unsigned long now) {
   static unsigned long lastReadMs = 0;
   // Read only in the light sensor mode: on the D1 mini, frequent reads disturb the Wi-Fi
   if (brightnessMode() != BRIGHTNESS_LDR || now - lastReadMs < LDR_READ_MS) return;
@@ -732,7 +735,7 @@ void readLightSensor(unsigned long now) {
 // ============================================================================
 
 /** Draws the colon and, in 12 hour mode, the PM pixel in the bottom right corner. */
-void drawColonAndPm(bool colon) {
+static void drawColonAndPm(bool colon) {
   if (!is24Hour) {
     ledMatrix.drawPixel(ledMatrix.width() - 1, ledMatrix.height() - 1, localTime.hour >= 12);
   }
@@ -740,7 +743,7 @@ void drawColonAndPm(bool colon) {
 }
 
 /** Slides one digit: the old digit moves down and out while the new one comes in from the top. */
-void slideDigit(char oldDigit, char newDigit, int x) {
+static void slideDigit(char oldDigit, char newDigit, int x) {
   int height = ledMatrix.height();
   for (int y = 0; y <= height; y++) {
     ledMatrix.drawChar(x, y - height, newDigit, HIGH, LOW, 1);
@@ -754,7 +757,7 @@ void slideDigit(char oldDigit, char newDigit, int x) {
  * Draws the time. Called every CLOCK_REFRESH_MS. Digits that changed slide in, the
  * colon toggles, and in 12 hour mode the bottom right pixel shows PM.
  */
-void drawClock() {
+static void drawClock() {
   updateLocalTime();
   updateBrightness();
   ledMatrix.resendSettings();  // wakes up a module that reset and went blank
@@ -784,7 +787,7 @@ void drawClock() {
  * While an alarm rings, called every CLOCK_REFRESH_MS: the whole time blinks, at
  * day brightness. No slide animation, so each blink is quick.
  */
-void drawRingingClock() {
+static void drawRingingClock() {
   updateLocalTime();
   updateBrightness();
   ledMatrix.resendSettings();
@@ -807,45 +810,45 @@ void drawRingingClock() {
 // ============================================================================
 
 /** Scrolls the date, for example "SUN 6th DEC 2026". */
-void scrollDate() {
-  char message[20];
-  formatDate(message, sizeof(message), localTime.weekday, localTime.day, localTime.month, localTime.year);
-  scrollText(message);
+static void scrollDate() {
+  char text[20];
+  formatDate(text, sizeof(text), localTime.weekday, localTime.day, localTime.month, localTime.year);
+  scrollText(text);
 }
 
 /** Scrolls the moon phase with the moon picture after it, for example "WAXING GIBBOUS 85%". */
-void scrollMoonPhase() {
+static void scrollMoonPhase() {
   uint16_t phase = moonPhase(utcSeconds);
-  char message[24];
-  formatMoonPhase(message, sizeof(message), phase);
+  char text[24];
+  formatMoonPhase(text, sizeof(text), phase);
 
   uint8_t moonIcon[MOON_ICON_SIZE];  // not const, see scrollTextAndIcon()
   buildMoonIcon(phase, moonIcon);
-  scrollTextAndIcon(message, false, moonIcon);
+  scrollTextAndIcon(text, false, moonIcon);
 }
 
 /**
  * Scrolls the satellites in view, for example "12 SATS SEEN". Indoors the GPS often
  * sees satellites without a position fix, so this shows the GPS is fine.
  */
-void scrollSatsSeen() {
-  char message[16];
-  formatSatsSeen(message, sizeof(message), countSatsInView());
-  scrollText(message);
+static void scrollSatsSeen() {
+  char text[16];
+  formatSatsSeen(text, sizeof(text), countSatsInView());
+  scrollText(text);
 }
 
 /** Scrolls a reminder, for example "12 DAYS TO CHRISTMAS" (see formatReminder()). */
-void scrollReminder(const Reminder& reminder, uint8_t daysLeft) {
-  char message[REMINDER_MESSAGE_SIZE];
-  formatReminder(message, sizeof(message), reminder, daysLeft);
-  scrollText(message);
+static void scrollReminder(const Reminder& reminder, uint8_t daysLeft) {
+  char text[REMINDER_MESSAGE_SIZE];
+  formatReminder(text, sizeof(text), reminder, daysLeft);
+  scrollText(text);
 }
 
 /**
  * Scrolls the reminders that show today. A reminder with a countdown shows as
  * "TODAY: CHRISTMAS".
  */
-void scrollTodaysReminders() {
+static void scrollTodaysReminders() {
   uint8_t breaks = scrollBreaks;
   for (uint8_t i = 0; i < reminderCount() && scrollBreaks == breaks; i++) {
     if (!(reminders.showing() & (1 << i))) continue;
@@ -859,7 +862,7 @@ void scrollTodaysReminders() {
  * Scrolls the countdowns that are on, for example "12 DAYS TO CHRISTMAS".
  * @return false when no countdown is on
  */
-bool scrollCountdowns() {
+static bool scrollCountdowns() {
   uint16_t today = localSecondsNow() / 86400UL;
   uint8_t breaks = scrollBreaks;
   bool scrolled = false;
@@ -879,16 +882,16 @@ bool scrollCountdowns() {
  * Scrolls today's sunrise and sunset, for example "SUNRISE 06:29 SUNSET 17:52".
  * @return false when there is no position yet
  */
-bool scrollSunTimes() {
+static bool scrollSunTimes() {
   const SunTimes* sun = todaysSun();
   if (!sun) return false;
-  char message[28];
-  formatSunTimes(message, sizeof(message), *sun, is24Hour);
-  scrollText(message);
+  char text[28];
+  formatSunTimes(text, sizeof(text), *sun, is24Hour);
+  scrollText(text);
   return true;
 }
 #else
-bool scrollSunTimes() { return false; }
+static bool scrollSunTimes() { return false; }
 #endif
 
 /**
@@ -896,7 +899,7 @@ bool scrollSunTimes() { return false; }
  * these in turn: the moon phase, sunrise and sunset, the satellites in view or the
  * countdowns. Stops when an alarm or a reminder starts, so it shows at once.
  */
-void scrollDateAndInfo() {
+static void scrollDateAndInfo() {
   uint8_t breaks = scrollBreaks;
   updateLocalTime();
   scrollDate();
@@ -940,7 +943,7 @@ void debugLine(const __FlashStringHelper* text) {
  * Reads the day each alarm was last stopped and each reminder last cleared, so a
  * restart does not ring or show them again. A blank EEPROM reads NO_DAY.
  */
-void loadEventDays() {
+static void loadEventDays() {
   #if HAS_WIFI
   for (uint8_t i = 0; i < MAX_ALARMS; i++) alarmStates[i].doneDay = settings.alarmDoneDays[i];
   for (uint8_t i = 0; i < MAX_REMINDERS; i++) reminderClearedDays[i] = settings.reminderClearedDays[i];
@@ -958,7 +961,7 @@ void loadEventDays() {
  * Saves the days of loadEventDays(). Called only when one changed. Saved at once, so
  * a power cut right after does not ring or show it again.
  */
-void saveEventDays() {
+static void saveEventDays() {
   if (testTime) return;  // a stop or clear under a test time must not hide the real one on that day
   #if HAS_WIFI
   for (uint8_t i = 0; i < MAX_ALARMS; i++) settings.alarmDoneDays[i] = alarmStates[i].doneDay;
@@ -976,11 +979,11 @@ void saveEventDays() {
 }
 
 /** Scrolls when a snoozed alarm rings again, for example "SNOOZE 06:39". */
-void scrollSnoozeTime() {
+static void scrollSnoozeTime() {
   DateTimeParts at = dateTimeFromSeconds(localSecondsNow() + events.snoozeLeftMs(millis()) / 1000);
-  char message[16];
-  formatSnooze(message, sizeof(message), at.hour, at.minute, is24Hour);
-  scrollText(message);
+  char text[16];
+  formatSnooze(text, sizeof(text), at.hour, at.minute, is24Hour);
+  scrollText(text);
 }
 
 #if ENABLE_SERIAL_DEBUG
@@ -989,7 +992,7 @@ void scrollSnoozeTime() {
  * local time, or goes back to the GPS time.
  * @return false if the line is not a command
  */
-bool runClockCommand(const char* line) {
+static bool runClockCommand(const char* line) {
   ClockCommand command;
   if (!parseClockCommand(line, &command)) return false;
 
@@ -1031,7 +1034,7 @@ bool runClockCommand(const char* line) {
 }
 
 /** Takes one character from the serial monitor and runs a command at each line end. */
-void readCommandChar(char c) {
+static void readCommandChar(char c) {
   static char line[16];  // the longest command, "d 2026-12-07", is 12 characters
   static uint8_t length = 0;
   static bool tooLong = false;
@@ -1052,7 +1055,7 @@ void readCommandChar(char c) {
 
 #if ENABLE_SERIAL_DEBUG || HAS_WIFI
 /** Reads the serial port: the install page's Wi-Fi setup on the Wi-Fi boards, and the test commands. */
-void readSerial() {
+static void readSerial() {
   #if HAS_WIFI
   uint32_t now = millis();
   #endif
@@ -1068,24 +1071,97 @@ void readSerial() {
 }
 #endif
 
-/**
- * Runs everything that must not wait for a scroll to end: the own clock, the position,
- * the light sensor, the button, the alarms, the reminders, the chime and the buzzer.
- * Called from waitMs() about every millisecond.
- * A press that needs a scroll is left in pendingAction for loop().
- */
-void serviceEvents() {
-  uint32_t now = millis();
+#if HAS_WIFI
+/** Starts the Wi-Fi, the Wi-Fi setup over USB (Improv) and Home Assistant. */
+static void wifiBegin() {
+  netBegin(&settings);
+  improvBegin(&settings);
+  haBegin(&settings, netHostName());
+}
 
-  syncClockFromGps();
-  #if HAS_WIFI
+/**
+ * Runs the Wi-Fi, Improv, Home Assistant, the firmware check and NTP, and saves a
+ * settings change SETTINGS_SAVE_DELAY_MS after the last one.
+ */
+static void wifiUpdate(uint32_t now) {
   netUpdate(now, gpsHasTime());
   improvUpdate(now);
   haUpdate(now, netOnline());
   fwUpdate(now, netOnline());
   syncClockFromNtp();
   if (settingsDirty && now - settingsChangedMs >= SETTINGS_SAVE_DELAY_MS) saveSettings();
-  #endif
+}
+#else
+// The Nano has no Wi-Fi
+static void wifiBegin() {}
+static void wifiUpdate(uint32_t) {}
+#endif
+
+/** Does what the rules made of a press. A press that needs a scroll is left in pendingAction for loop(). */
+static void runPressAction(PressAction action, uint32_t now) {
+  switch (action) {
+    #if HAS_WIFI
+    case ACTION_STOP_MESSAGE:
+      clockStopMessage();
+      debugLine(F("MESSAGE STOPPED"));
+      break;
+    #endif
+    case ACTION_SNOOZE_ALARM:
+      events.snooze(now);
+      debugLine(F("ALARM SNOOZED"));
+      break;
+    case ACTION_STOP_ALARM:
+      if (events.stop()) saveEventDays();
+      debugLine(F("ALARM STOPPED"));
+      break;
+    case ACTION_CLEAR_REMINDERS:
+      if (reminderCount() > 0 && reminders.clear()) saveEventDays();
+      reminderScrollDue = false;
+      scrollBreaks++;  // stops the reminder scroll
+      debugLine(F("REMINDERS CLEARED"));
+      break;
+    case ACTION_SHOW_SNOOZE:
+    case ACTION_SCROLL_INFO:
+      pendingAction = action;
+      break;
+    #if HAS_WIFI
+    case ACTION_SHOW_ADDRESS:
+      netWake(now);
+      pendingAction = action;
+      break;
+    case ACTION_OPEN_HOTSPOT:
+      netOpenHotspot(now);
+      debugLine(F("HOTSPOT ASKED"));
+      break;
+    #endif
+    default:
+      break;
+  }
+}
+
+/** The alarm sound plays while an alarm rings, and pauses while the button is down. The buzzer follows the sound. */
+static void updateSound(uint32_t now) {
+  bool alarmSound = events.ringing() && !button.isDown();
+  if (alarmSound && sound.sound() == SOUND_NONE) {
+    sound.play(SOUND_ALARM, now);
+  } else if (!alarmSound && sound.sound() == SOUND_ALARM) {
+    sound.stop();
+  }
+
+  if (sound.update(now)) buzzerTone(sound.frequency());
+}
+
+/**
+ * Runs everything that must not wait for a scroll to end: the own clock, the position,
+ * the light sensor, the button, the alarms, the reminders, the chime and the buzzer.
+ * Called from waitMs() about every millisecond.
+ * A press that needs a scroll is left in pendingAction for loop().
+ */
+static void serviceEvents() {
+  uint32_t now = millis();
+
+  syncClockFromGps();
+  wifiUpdate(now);
   timeValid = ownClock.update(now);
   #if USE_SUN
   updatePosition();
@@ -1142,54 +1218,8 @@ void serviceEvents() {
     sound.play(SOUND_CHIME, now);
   }
 
-  switch (rules.action) {
-    #if HAS_WIFI
-    case ACTION_STOP_MESSAGE:
-      clockStopMessage();
-      debugLine(F("MESSAGE STOPPED"));
-      break;
-    #endif
-    case ACTION_SNOOZE_ALARM:
-      events.snooze(now);
-      debugLine(F("ALARM SNOOZED"));
-      break;
-    case ACTION_STOP_ALARM:
-      if (events.stop()) saveEventDays();
-      debugLine(F("ALARM STOPPED"));
-      break;
-    case ACTION_CLEAR_REMINDERS:
-      if (reminderCount() > 0 && reminders.clear()) saveEventDays();
-      reminderScrollDue = false;
-      scrollBreaks++;  // stops the reminder scroll
-      debugLine(F("REMINDERS CLEARED"));
-      break;
-    case ACTION_SHOW_SNOOZE:
-    case ACTION_SCROLL_INFO:
-      pendingAction = rules.action;
-      break;
-    #if HAS_WIFI
-    case ACTION_SHOW_ADDRESS:
-      netWake(now);
-      pendingAction = rules.action;
-      break;
-    case ACTION_OPEN_HOTSPOT:
-      netOpenHotspot(now);
-      debugLine(F("HOTSPOT ASKED"));
-      break;
-    #endif
-    default:
-      break;
-  }
-
-  // The alarm sound plays while an alarm rings, and pauses while the button is down
-  bool alarmSound = events.ringing() && !button.isDown();
-  if (alarmSound && sound.sound() == SOUND_NONE) {
-    sound.play(SOUND_ALARM, now);
-  } else if (!alarmSound && sound.sound() == SOUND_ALARM) {
-    sound.stop();
-  }
-
-  if (sound.update(now)) buzzerTone(sound.frequency());
+  runPressAction(rules.action, now);
+  updateSound(now);
 }
 
 // ============================================================================
@@ -1198,7 +1228,7 @@ void serviceEvents() {
 
 #if !HAS_WIFI
 /** Switches between 12 and 24 hour format, saves it in EEPROM and scrolls the new format. */
-void toggleTimeFormat() {
+static void toggleTimeFormat() {
   is24Hour = !is24Hour;
   EEPROM.write(EEPROM_TIME_FORMAT_ADDR, is24Hour ? 1 : 0);
   storageCommit();
@@ -1211,7 +1241,7 @@ void toggleTimeFormat() {
  * Each start adds 1 to a counter in EEPROM. setup() sets it back to 0 after the welcome
  * message, so only starts where the power was cut before that count.
  */
-void checkPowerCycles() {
+static void checkPowerCycles() {
   uint32_t cycleCount = 0;
   EEPROM.get(EEPROM_POWER_CYCLE_ADDR, cycleCount);
   cycleCount = nextBootCount(cycleCount, POWER_CYCLE_THRESHOLD);  // a blank EEPROM counts as 0
@@ -1235,7 +1265,7 @@ void checkPowerCycles() {
  * setup page. They wait while an alarm rings.
  * @return true when something scrolled
  */
-bool scrollWifiTexts(PressAction action) {
+static bool scrollWifiTexts(PressAction action) {
   if (events.ringing()) return false;
   bool scrolled = false;
   char text[72];
@@ -1281,7 +1311,7 @@ void clockSettingsChanged(uint16_t changed, bool format24) {
     reminders.timeJumped();
   }
   if (changed & CHANGED_POSITION) {
-    saved = { settings.latitude, settings.longitude };
+    savedPosition = { settings.latitude, settings.longitude };
     sunDay = NO_DAY;
   }
   if (changed & CHANGED_BRIGHTNESS) {
@@ -1390,7 +1420,7 @@ void clockHaCommand(const HaCommand& command) {
 }
 
 /** Beeps and scrolls the message when it is due. Called from loop() when no alarm rings and no reminder waits. */
-void showMessage() {
+static void showMessage() {
   if (!message.due(millis())) return;
   char text[REMINDER_TEXT_SIZE];
   memcpy(text, message.text(), sizeof(text));  // the web UI may change the message during the scroll
@@ -1546,11 +1576,8 @@ void setup() {
   }
 
   is24Hour = EEPROM.read(EEPROM_TIME_FORMAT_ADDR) == 1;
-  #if HAS_WIFI
-  netBegin(&settings);
-  improvBegin(&settings);
-  haBegin(&settings, netHostName());
-  #else
+  wifiBegin();
+  #if !HAS_WIFI
   checkPowerCycles();
   #endif
 
