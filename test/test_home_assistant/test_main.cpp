@@ -4,6 +4,7 @@
 #include <string.h>
 #include <unity.h>
 
+#include "ClockLogic.h"
 #include "HomeAssistant.h"
 #include "WebJson.h"
 

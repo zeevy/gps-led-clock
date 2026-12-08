@@ -53,7 +53,7 @@ inline void wifiUpdate(uint32_t) {}
 // The settings belong to the clock. The Wi-Fi files read them through the pointer they
 // get at the start, and change them only with these calls.
 
-/** @brief The settings changed (CHANGED_ bits from WebForm.h, 0 when only the time format may have): apply and save */
+/** @brief The settings changed (CHANGED_ bits from Settings.h, 0 when only the time format may have): apply and save */
 void clockSettingsChanged(uint16_t changed, bool is24Hour);
 /** @brief Saves the settings a few seconds after the last change, so a burst of changes writes the flash once */
 void clockSaveLater();

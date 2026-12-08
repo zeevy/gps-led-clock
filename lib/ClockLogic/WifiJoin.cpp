@@ -141,3 +141,23 @@ size_t htmlEscape(char* out, size_t size, const char* text) {
   out[length] = '\0';
   return length;
 }
+
+uint8_t orderNetworks(const NetworkList& list, uint8_t* order, uint8_t max) {
+  uint8_t chosen = 0;
+  while (chosen < max) {
+    // The strongest network not taken yet whose name is not taken yet
+    int best = -1;
+    for (uint8_t i = 0; i < list.count; i++) {
+      if (!list.named(list.context, i)) continue;
+      bool taken = false;
+      for (uint8_t j = 0; j < chosen && !taken; j++) {
+        taken = order[j] == i || list.sameName(list.context, order[j], i);
+      }
+      if (taken) continue;
+      if (best < 0 || list.rssi(list.context, i) > list.rssi(list.context, (uint8_t)best)) best = i;
+    }
+    if (best < 0) break;
+    order[chosen++] = (uint8_t)best;
+  }
+  return chosen;
+}

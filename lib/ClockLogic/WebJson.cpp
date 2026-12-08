@@ -11,94 +11,6 @@
 #include <stdio.h>
 #include <string.h>
 
-// ----------------------------------------------------------------------------
-// JsonOut
-// ----------------------------------------------------------------------------
-
-JsonOut::JsonOut(char* buffer, size_t size) : buffer_(buffer), size_(size) {
-  if (size_ > 0) buffer_[0] = '\0';
-  else overflow_ = true;
-}
-
-void JsonOut::put(char c) {
-  if (length_ + 1 >= size_) {
-    overflow_ = true;
-    return;
-  }
-  buffer_[length_++] = c;
-  buffer_[length_] = '\0';
-}
-
-void JsonOut::put(const char* text) {
-  while (*text) put(*text++);
-}
-
-void JsonOut::putEscaped(const char* text) {
-  static const char HEX_DIGITS[] = "0123456789abcdef";
-  for (; *text; text++) {
-    unsigned char c = (unsigned char)*text;
-    if (c == '"' || c == '\\') {
-      put('\\');
-      put((char)c);
-    } else if (c < 0x20) {
-      put("\\u00");
-      put(HEX_DIGITS[c >> 4]);
-      put(HEX_DIGITS[c & 0x0F]);
-    } else {
-      put((char)c);  // UTF-8 bytes as they are
-    }
-  }
-}
-
-void JsonOut::item(const char* name) {
-  uint16_t bit = (uint16_t)(1u << depth_);
-  if (!(empty_ & bit)) put(',');
-  empty_ &= (uint16_t)~bit;
-  if (name) {
-    put('"');
-    putEscaped(name);
-    put("\":");
-  }
-}
-
-void JsonOut::beginObject(const char* name) {
-  item(name);
-  put('{');
-  depth_++;
-  empty_ |= (uint16_t)(1u << depth_);
-}
-
-void JsonOut::endObject() {
-  if (depth_ > 0) depth_--;
-  put('}');
-}
-
-void JsonOut::beginArray(const char* name) {
-  item(name);
-  put('[');
-  depth_++;
-  empty_ |= (uint16_t)(1u << depth_);
-}
-
-void JsonOut::endArray() {
-  if (depth_ > 0) depth_--;
-  put(']');
-}
-
-void JsonOut::text(const char* name, const char* value) {
-  item(name);
-  put('"');
-  putEscaped(value ? value : "");
-  put('"');
-}
-
-void JsonOut::number(const char* name, long value) {
-  item(name);
-  char digits[24];
-  snprintf(digits, sizeof(digits), "%ld", value);
-  put(digits);
-}
-
 void JsonOut::unsignedNumber(const char* name, unsigned long value) {
   item(name);
   char digits[24];
@@ -395,24 +307,4 @@ void writePinsJson(JsonOut& out, const PinsView& view) {
   }
   out.endArray();
   out.endObject();
-}
-
-uint8_t orderNetworks(const NetworkList& list, uint8_t* order, uint8_t max) {
-  uint8_t chosen = 0;
-  while (chosen < max) {
-    // The strongest network not taken yet whose name is not taken yet
-    int best = -1;
-    for (uint8_t i = 0; i < list.count; i++) {
-      if (!list.named(list.context, i)) continue;
-      bool taken = false;
-      for (uint8_t j = 0; j < chosen && !taken; j++) {
-        taken = order[j] == i || list.sameName(list.context, order[j], i);
-      }
-      if (taken) continue;
-      if (best < 0 || list.rssi(list.context, i) > list.rssi(list.context, (uint8_t)best)) best = i;
-    }
-    if (best < 0) break;
-    order[chosen++] = (uint8_t)best;
-  }
-  return chosen;
 }

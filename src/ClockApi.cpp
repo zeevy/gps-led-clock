@@ -56,7 +56,7 @@ void wifiUpdate(uint32_t now) {
 
 /**
  * Applies what the setup page or the web UI changed, and saves it a few seconds later.
- * @param changed CHANGED_ bits from WebForm.h, 0 when only the time format may have changed (the setup page)
+ * @param changed CHANGED_ bits from Settings.h, 0 when only the time format may have changed (the setup page)
  */
 void clockSettingsChanged(uint16_t changed, bool format24) {
   const Settings& settings = *storageSettings();

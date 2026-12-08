@@ -16,6 +16,7 @@
 #include <WebForm.h>
 #include <WebJson.h>
 #include <WebSocketText.h>
+#include <WifiJoin.h>
 
 #include "ClockApi.h"
 #include "Firmware.h"

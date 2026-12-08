@@ -39,6 +39,18 @@ const uint8_t BRIGHTNESS_MODES = 3;    // BRIGHTNESS_HOURS, BRIGHTNESS_SUN and B
 const uint16_t INFO_EVERY_MIN_SECONDS = 30;
 const uint16_t INFO_EVERY_MAX_SECONDS = 3600;
 
+// What a settings form changed (applySettingsForm() and applyHaForm() in WebForm.h),
+// so the clock applies only that
+const uint16_t CHANGED_ZONE = 0x01;
+const uint16_t CHANGED_FORMAT = 0x02;      // 12/24 hour, kept at EEPROM address 0
+const uint16_t CHANGED_BRIGHTNESS = 0x04;  // the brightness, its mode or the night hours
+const uint16_t CHANGED_CHIME = 0x08;       // the chime, or the night hours it is quiet in
+const uint16_t CHANGED_INFO = 0x10;
+const uint16_t CHANGED_WELCOME = 0x20;
+const uint16_t CHANGED_POWER = 0x40;
+const uint16_t CHANGED_POSITION = 0x80;
+const uint16_t CHANGED_HA = 0x100;         // Home Assistant: on or off, the broker or its login
+
 struct Settings {
   uint16_t magic;  // SETTINGS_MAGIC. Anything else, for example a blank EEPROM, means no settings
   uint16_t size;   // sizeof(Settings) of the firmware that saved it

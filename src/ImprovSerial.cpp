@@ -10,7 +10,7 @@
 
 #include <Arduino.h>
 #include <Improv.h>
-#include <WebJson.h>
+#include <WifiJoin.h>
 #include <string.h>
 
 #if defined(ARDUINO_ARCH_ESP8266)

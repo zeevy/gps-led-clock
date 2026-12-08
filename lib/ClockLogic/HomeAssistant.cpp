@@ -9,9 +9,9 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "JsonOut.h"
+#include "Message.h"
 #include "Settings.h"
-#include "WebForm.h"
-#include "WebJson.h"
 
 namespace {
 

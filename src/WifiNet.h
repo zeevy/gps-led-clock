@@ -29,6 +29,7 @@ typedef WebServer PageServer;
 
 #include <Settings.h>
 #include <WebJson.h>
+#include <WifiJoin.h>
 
 /**
  * @brief Call once in setup(), after the settings are loaded

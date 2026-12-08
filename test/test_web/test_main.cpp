@@ -13,10 +13,12 @@
 #include "ClockLogic.h"
 #include "Events.h"
 #include "LightSensor.h"
+#include "Message.h"
 #include "Settings.h"
 #include "WebForm.h"
 #include "WebJson.h"
 #include "WebSocketText.h"
+#include "WifiJoin.h"
 
 void setUp() {}
 void tearDown() {}
