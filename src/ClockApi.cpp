@@ -19,6 +19,7 @@
 #include "Position.h"
 #include "Scrolls.h"
 #include "Storage.h"
+#include "WebUi.h"
 #include "WifiNet.h"
 
 void debugLine(const __FlashStringHelper* text) {
@@ -32,13 +33,20 @@ void debugLine(const __FlashStringHelper* text) {
 #if HAS_WIFI
 void wifiBegin() {
   Settings* settings = storageSettings();
-  netBegin(settings);
+  // The web UI runs on the server WifiNet owns. WifiNet answers "/" with the setup page
+  // while the hotspot is open, and with the web UI page on the home network.
+  netBegin(settings, webSendPage, webCloseLive);
+  webBegin(netServer(), settings);
   improvBegin(settings);
   haBegin(settings, netHostName());
 }
 
 void wifiUpdate(uint32_t now) {
   netUpdate(now, gpsHasTime());
+  // Also with the server off: power saving may turn the radio off while a restart into
+  // a new firmware is due. millis(), not now: netUpdate() may just have handled a request
+  // that set a later time.
+  webLoop(millis());
   improvUpdate(now);
   haUpdate(now, netOnline());
   fwUpdate(now, netOnline());

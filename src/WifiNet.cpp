@@ -38,7 +38,6 @@
 #include "ClockApi.h"
 #include "config.h"
 #include "Firmware.h"
-#include "WebUi.h"
 
 static const uint32_t NET_STEP_MS = 100;                  // the Wi-Fi rules run this often
 static const uint32_t REPLY_GAP_MS = 1000;                // the setup page's reply gets out before the radio switches
@@ -53,6 +52,8 @@ static PowerSaver saver(false);  // netBegin() sets it from the settings
 static DNSServer dns;
 static PageServer server(80);
 static bool serverOn = false;
+static void (*homePage)() = nullptr;   // the web UI page on "/", from netBegin()
+static void (*closeLive)() = nullptr;  // closes its live pages before the server stops
 
 static char hotspotName[24];      // "gps-clock-setup-1A2B"
 static char hostName[16];         // "gps-clock-1a2b"
@@ -243,11 +244,6 @@ void netHotspotText(char* text, size_t size) {
   snprintf_P(text, size, PSTR("WIFI SETUP %s PASSWORD %s"), hotspotName, hotspotPassword);
 }
 
-static void sendRoot() {
-  if (portalOn) sendSetupPage();
-  else webSendPage();
-}
-
 static void sendSave() {
   if (portalOn) saveSetup();
   else server.send(404, "text/plain", "Not found\n");
@@ -256,6 +252,12 @@ static void sendSave() {
 static void sendNotFound() {
   if (portalOn) sendToSetupPage();
   else server.send(404, "text/plain", "Not found\n");
+}
+
+static void sendRoot() {
+  if (portalOn) sendSetupPage();
+  else if (homePage) homePage();
+  else sendNotFound();
 }
 
 // ----------------------------------------------------------------------------
@@ -270,7 +272,7 @@ static void startServer() {
 
 static void stopServer() {
   if (!serverOn) return;
-  webCloseLive();
+  if (closeLive) closeLive();
   server.stop();
   serverOn = false;
 }
@@ -405,8 +407,10 @@ static void step(uint32_t nowMs, bool gpsTime) {
   }
 }
 
-void netBegin(const Settings* saved) {
+void netBegin(const Settings* saved, void (*sendPage)(), void (*closeLivePages)()) {
   settings = saved;
+  homePage = sendPage;
+  closeLive = closeLivePages;
   saver.setOn(settings->powerSaving != 0);
 
   uint8_t mac[6];
@@ -435,7 +439,6 @@ void netBegin(const Settings* saved) {
   server.on("/", HTTP_GET, sendRoot);
   server.on("/save", HTTP_POST, sendSave);
   server.onNotFound(sendNotFound);
-  webBegin(server, settings);
 #if defined(ARDUINO_ARCH_ESP32)
   server.enableDelay(false);  // else each handleClient() with no request waits 1 ms
 #endif
@@ -451,13 +454,13 @@ void netUpdate(uint32_t nowMs, bool gpsTime) {
   }
   if (portalOn) dns.processNextRequest();
   if (serverOn) server.handleClient();
-  // Also with the server off: power saving may turn the radio off while a restart into
-  // a new firmware is due. millis(), not nowMs: a request just handled may have set a
-  // time after it.
-  webLoop(millis());
 #if defined(ARDUINO_ARCH_ESP8266)
   if (mdnsOn) MDNS.update();
 #endif
+}
+
+PageServer& netServer() {
+  return server;
 }
 
 void netWake(uint32_t nowMs) {
