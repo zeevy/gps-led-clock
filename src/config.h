@@ -4,6 +4,7 @@
  *
  * The pins are in board.h, one block per board. Change them with a build
  * flag, for example: PLATFORMIO_BUILD_FLAGS="-D PIN_GPS_RX=4" pio run -t upload
+ * The switches in #ifndef can be set the same way.
  *
  * The Wi-Fi boards set the time zone, the brightness and night hours, the chime,
  * the info scroll, the welcome text and power saving on their web page. The values
@@ -57,10 +58,12 @@
 #define BRIGHTNESS_SUN    1
 #define BRIGHTNESS_LDR    2
 
+#ifndef BRIGHTNESS_MODE
 #if defined(ARDUINO_ARCH_AVR)
 #define BRIGHTNESS_MODE      BRIGHTNESS_HOURS
 #else
 #define BRIGHTNESS_MODE      BRIGHTNESS_SUN
+#endif
 #endif
 #define LED_BRIGHTNESS_HIGH  10  // Day brightness, 0 to 15
 #define LED_BRIGHTNESS_LOW   5   // Night brightness, 0 to 15
@@ -86,10 +89,12 @@
 // Off on the Nano: the sun maths takes about 2.6 KB of flash, and with the serial
 // debug on there is then no room for alarms and reminders. To use it on the Nano
 // with alarms or reminders, set ENABLE_SERIAL_DEBUG to false.
+#ifndef ENABLE_SUN_TIMES
 #if defined(ARDUINO_ARCH_AVR)
 #define ENABLE_SUN_TIMES  false
 #else
 #define ENABLE_SUN_TIMES  true
+#endif
 #endif
 
 // Text on the LED matrix. Capital letters are easier to read on 8 rows of LEDs.
@@ -113,7 +118,9 @@
 #define ALARM_MISSED_MINUTES  15                 // After a power cut, an alarm or reminder up to 15 minutes late still sounds
 
 // A ding dong at the start of each hour, quiet from NIGHT_START_HOUR until NIGHT_END_HOUR
+#ifndef ENABLE_HOURLY_CHIME
 #define ENABLE_HOURLY_CHIME  false
+#endif
 
 // ============================================================================
 // REMINDERS
@@ -172,7 +179,9 @@
 //   d 2026-12-07   sets the date
 //   g              goes back to the GPS time
 // The GPS does not change a test time. A restart also goes back to the GPS time.
+#ifndef ENABLE_SERIAL_DEBUG
 #define ENABLE_SERIAL_DEBUG     true
+#endif
 #define GPS_STATUS_INTERVAL_MS  5000UL  // How often the GPS status line is printed
 
 #endif // CONFIG_H

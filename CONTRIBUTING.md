@@ -18,7 +18,10 @@ For a security problem, do not open a public issue. See [SECURITY.md](SECURITY.m
    pio run                  # Arduino Nano
    pio test -e native       # unit tests for lib/ClockLogic, on your PC
    pio run -e esp32dev      # if you changed code that other boards use
+   pio run -e nano_full     # the Nano with every alarm and reminder; also nano_ldr and nano_sun
    ```
+
+   CI fails on any compiler warning in `src/`, `lib/ClockLogic` and `test/`. To check that locally, run `PLATFORMIO_BUILD_SRC_FLAGS=-Werror pio run` and `PLATFORMIO_BUILD_FLAGS=-Werror pio test -e native`.
 
 4. If you changed the display or GPS code, test it on a real board with the LED matrix and a GPS. Say in the pull request what you tested.
 5. Open the pull request against `master`. The build check must pass. Pull requests are squash merged.
