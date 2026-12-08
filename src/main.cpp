@@ -767,7 +767,7 @@ void drawClock() {
   #if ENABLE_SERIAL_DEBUG
   // Print the local time once a second, for example "2026-12-06T17:08:01"
   if (newDigits.secOnes != shownDigits.secOnes) {
-    char timestamp[20];
+    char timestamp[26];  // room for any uint16_t year, so the compiler sees no cut
     snprintf_P(timestamp, sizeof(timestamp), PSTR("%04u-%02u-%02uT%02u:%02u:%02u"),
                localTime.year, localTime.month, localTime.day,
                localTime.hour, localTime.minute, localTime.second);
@@ -946,10 +946,10 @@ void loadEventDays() {
   for (uint8_t i = 0; i < MAX_ALARMS; i++) alarmStates[i].doneDay = settings.alarmDoneDays[i];
   for (uint8_t i = 0; i < MAX_REMINDERS; i++) reminderClearedDays[i] = settings.reminderClearedDays[i];
   #else
-  for (uint8_t i = 0; i < ALARM_COUNT; i++) {
+  for (uint8_t i = 0; i != ALARM_COUNT; i++) {  // != : no warning when there are none
     EEPROM.get(EEPROM_ALARM_DONE_ADDR + 2 * i, alarmStates[i].doneDay);
   }
-  for (uint8_t i = 0; i < REMINDER_COUNT; i++) {
+  for (uint8_t i = 0; i != REMINDER_COUNT; i++) {
     EEPROM.get(EEPROM_REMINDER_CLEARED_ADDR + 2 * i, reminderClearedDays[i]);
   }
   #endif
@@ -966,10 +966,10 @@ void saveEventDays() {
   for (uint8_t i = 0; i < MAX_REMINDERS; i++) settings.reminderClearedDays[i] = reminderClearedDays[i];
   saveSettings();
   #else
-  for (uint8_t i = 0; i < ALARM_COUNT; i++) {
+  for (uint8_t i = 0; i != ALARM_COUNT; i++) {
     EEPROM.put(EEPROM_ALARM_DONE_ADDR + 2 * i, alarmStates[i].doneDay);
   }
-  for (uint8_t i = 0; i < REMINDER_COUNT; i++) {
+  for (uint8_t i = 0; i != REMINDER_COUNT; i++) {
     EEPROM.put(EEPROM_REMINDER_CLEARED_ADDR + 2 * i, reminderClearedDays[i]);
   }
   storageCommit();
@@ -1056,7 +1056,9 @@ void readCommandChar(char c) {
 #if ENABLE_SERIAL_DEBUG || HAS_WIFI
 /** Reads the serial port: the install page's Wi-Fi setup on the Wi-Fi boards, and the test commands. */
 void readSerial() {
+  #if HAS_WIFI
   uint32_t now = millis();
+  #endif
   while (Serial.available()) {
     uint8_t c = Serial.read();
     #if HAS_WIFI

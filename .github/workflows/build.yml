@@ -20,7 +20,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        env: [nanoatmega328, d1_mini, esp32dev, lolin_s2_mini, esp32s3, esp32s3_usb, esp32c3, esp32c6]
+        # nano_full, nano_ldr and nano_sun are CI only: the Nano with the most config.h
+        # allows (.github/ci/). They are checked like the Nano and never released.
+        env: [nanoatmega328, d1_mini, esp32dev, lolin_s2_mini, esp32s3, esp32s3_usb, esp32c3, esp32c6, nano_full, nano_ldr, nano_sun]
+    env:
+      # Added to build_src_flags in platformio.ini: a warning in src/ fails CI
+      PLATFORMIO_BUILD_SRC_FLAGS: -Werror
 
     steps:
       - name: Checkout
@@ -38,14 +43,14 @@ jobs:
           path: |
             ~/.platformio/.cache
             ~/.cache/pip
-          key: ${{ runner.os }}-pio-${{ matrix.env }}-${{ hashFiles('platformio.ini') }}
+          key: ${{ runner.os }}-pio-${{ matrix.env }}-${{ hashFiles('platformio.ini', '.github/ci/requirements.txt') }}
           restore-keys: |
             ${{ runner.os }}-pio-${{ matrix.env }}-
 
       - name: Install PlatformIO
         run: |
           python -m pip install --upgrade pip
-          pip install --upgrade platformio
+          pip install -r .github/ci/requirements.txt
 
       - name: Build
         # shell: bash adds pipefail, so a failed build is not hidden by tee
@@ -66,7 +71,7 @@ jobs:
             echo "|---|---|---|"
             echo "| $ENV_NAME | ${ram#RAM:} | ${flash#Flash:} |"
           } >> "$GITHUB_STEP_SUMMARY"
-          if [ "$ENV_NAME" = nanoatmega328 ]; then
+          if [[ "$ENV_NAME" == nano* ]]; then
             used=$(echo "$ram" | sed -E 's/.*used ([0-9]+) bytes from ([0-9]+) bytes.*/\1/')
             total=$(echo "$ram" | sed -E 's/.*used ([0-9]+) bytes from ([0-9]+) bytes.*/\2/')
             free=$((total - used))
@@ -78,6 +83,7 @@ jobs:
           fi
 
       - name: Collect firmware files
+        if: ${{ !startsWith(matrix.env, 'nano_') }}
         env:
           ENV_NAME: ${{ matrix.env }}
         run: |
@@ -92,6 +98,7 @@ jobs:
           ls -l out
 
       - name: Upload firmware artifact
+        if: ${{ !startsWith(matrix.env, 'nano_') }}
         uses: actions/upload-artifact@v7
         with:
           name: firmware-${{ matrix.env }}
@@ -117,16 +124,19 @@ jobs:
           path: |
             ~/.platformio/.cache
             ~/.cache/pip
-          key: ${{ runner.os }}-pio-native-${{ hashFiles('platformio.ini') }}
+          key: ${{ runner.os }}-pio-native-${{ hashFiles('platformio.ini', '.github/ci/requirements.txt') }}
           restore-keys: |
             ${{ runner.os }}-pio-native-
 
       - name: Install PlatformIO
         run: |
           python -m pip install --upgrade pip
-          pip install --upgrade platformio
+          pip install -r .github/ci/requirements.txt
 
       - name: Unit tests
+        env:
+          # A warning in the tests or the library fails CI
+          PLATFORMIO_BUILD_FLAGS: -Werror
         run: pio test -e native
 
       # The install page is built only after a release, so a broken script shows here first
