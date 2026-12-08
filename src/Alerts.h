@@ -12,9 +12,12 @@
 
 #include <Rules.h>
 #include <Sound.h>
-#include <WebJson.h>
 
 #include "ClockSetup.h"
+
+#if HAS_WIFI
+#include <WebJson.h>
+#endif
 
 /** @brief Runs the button, the alarms, the reminders, the chime and the buzzer. Call it often. */
 void updateAlerts(uint32_t nowMs);

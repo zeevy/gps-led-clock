@@ -9,9 +9,12 @@
 #define CLOCK_TIME_H
 
 #include <ClockLogic.h>
-#include <WebJson.h>
 
 #include "ClockSetup.h"
+
+#if HAS_WIFI
+#include <WebJson.h>
+#endif
 
 /** @brief The clock has the time: from the GPS in the last hour, NTP, the phone, or a test time */
 bool timeIsValid();

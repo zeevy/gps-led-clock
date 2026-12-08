@@ -28,25 +28,6 @@ struct FormField {
 const char* formValue(const FormField* fields, uint8_t count, const char* name);
 
 /**
- * @brief Copies text with only what the 5x7 font can show: printable ASCII. Curly quotes,
- * dashes, the ellipsis and the no-break space from a phone keyboard become plain ASCII,
- * and other characters are dropped.
- * @return the length of the whole cleaned text; more than size - 1 means it was cut short
- */
-size_t fontSafeText(char* out, size_t size, const char* text);
-
-// What applySettingsForm() changed, so the clock applies only that
-const uint16_t CHANGED_ZONE = 0x01;
-const uint16_t CHANGED_FORMAT = 0x02;      // 12/24 hour, kept at EEPROM address 0
-const uint16_t CHANGED_BRIGHTNESS = 0x04;  // the brightness, its mode or the night hours
-const uint16_t CHANGED_CHIME = 0x08;       // the chime, or the night hours it is quiet in
-const uint16_t CHANGED_INFO = 0x10;
-const uint16_t CHANGED_WELCOME = 0x20;
-const uint16_t CHANGED_POWER = 0x40;
-const uint16_t CHANGED_POSITION = 0x80;
-const uint16_t CHANGED_HA = 0x100;         // Home Assistant: on or off, the broker or its login
-
-/**
  * @brief Applies a POST /api/settings form (docs/web-api.md lists the fields)
  * @param changed the CHANGED_ bits of the values that differ now
  * @param error why the form was refused

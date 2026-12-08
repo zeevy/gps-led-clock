@@ -1,5 +1,5 @@
 // What the page checks in a firmware file before it sends it. The clock
-// checks the same again as the file comes in (lib/ClockLogic/FirmwareFile.h),
+// checks the same again as the file comes in (lib/WifiLogic/FirmwareFile.h),
 // so these are for clear words before a long upload, not for safety.
 import { BOARDS, size } from './format.js';
 

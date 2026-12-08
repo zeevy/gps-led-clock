@@ -10,7 +10,7 @@
 
 #include <Arduino.h>
 #include <Improv.h>
-#include <WebJson.h>
+#include <WifiJoin.h>
 #include <string.h>
 
 #if defined(ARDUINO_ARCH_ESP8266)
@@ -24,20 +24,6 @@
 
 // The install page tells an update from a new install by this name: the same as in its manifest.json
 static const char FIRMWARE_NAME[] = "gps-led-clock";
-
-#if defined(ARDUINO_ARCH_ESP8266)
-static const char CHIP[] = "ESP8266";
-#elif defined(CONFIG_IDF_TARGET_ESP32S2)
-static const char CHIP[] = "ESP32-S2";
-#elif defined(CONFIG_IDF_TARGET_ESP32S3)
-static const char CHIP[] = "ESP32-S3";
-#elif defined(CONFIG_IDF_TARGET_ESP32C3)
-static const char CHIP[] = "ESP32-C3";
-#elif defined(CONFIG_IDF_TARGET_ESP32C6)
-static const char CHIP[] = "ESP32-C6";
-#else
-static const char CHIP[] = "ESP32";
-#endif
 
 static const Settings* settings = nullptr;
 static ImprovReader reader;
@@ -152,7 +138,7 @@ static void runCommand(uint32_t nowMs) {
       sendCurrentState();
       break;
     case IMPROV_GET_INFO: {
-      const char* texts[] = { FIRMWARE_NAME, FIRMWARE_VERSION, CHIP, netHostName() };
+      const char* texts[] = { FIRMWARE_NAME, FIRMWARE_VERSION, CHIP_NAME, netHostName() };
       sendResult(IMPROV_GET_INFO, texts, 4);
       break;
     }

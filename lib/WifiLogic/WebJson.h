@@ -16,51 +16,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "JsonOut.h"
 #include "Settings.h"
-
-/** @brief Writes JSON into a buffer. ok() is false when it did not fit. */
-class JsonOut {
- public:
-  JsonOut(char* buffer, size_t size);
-
-  /** @brief { at the top, or "name":{ inside an object, or { inside an array (name nullptr) */
-  void beginObject(const char* name = nullptr);
-  void endObject();
-  void beginArray(const char* name);
-  void endArray();
-
-  // A value: "name":value inside an object, or value inside an array (name nullptr)
-  void text(const char* name, const char* value);
-  void number(const char* name, long value);
-  /** @brief For UTC seconds, which pass the top of a 32 bit long in 2038 */
-  void unsignedNumber(const char* name, unsigned long value);
-  void boolean(const char* name, bool value);
-  void null(const char* name);
-  /** @brief Up to 4 decimals, trailing zeros dropped, null for NAN */
-  void decimal(const char* name, float value);
-
-  bool ok() const { return !overflow_; }
-  size_t length() const { return length_; }
-  /** @brief Bytes still free, the end of text not counted */
-  size_t room() const { return length_ + 1 < size_ ? size_ - length_ - 1 : 0; }
-  const char* json() const { return buffer_; }
-
- private:
-  void put(char c);
-  void put(const char* text);
-  void putEscaped(const char* text);
-  void item(const char* name);
-
-  char* buffer_;
-  size_t size_;
-  size_t length_ = 0;
-  bool overflow_ = false;
-  uint8_t depth_ = 0;
-  uint16_t empty_ = 0xFFFF;  // bit d: nothing written yet at depth d
-};
-
-/** @brief Where the time came from, for the web UI */
-enum TimeSource : uint8_t { TIME_FROM_NONE, TIME_FROM_GPS, TIME_FROM_NTP, TIME_FROM_PHONE, TIME_FROM_TEST };
 
 /** @brief What a ringing alarm does now */
 enum RingView : uint8_t { RING_IDLE, RING_RINGING, RING_SNOOZED };
@@ -213,23 +170,5 @@ struct PinsView {
 
 /** @brief GET /api/pins: each pin in use, the board's own pin and the pins it may move to */
 void writePinsJson(JsonOut& out, const PinsView& view);
-
-/** @brief The networks of a scan, read through the caller's functions */
-struct NetworkList {
-  uint8_t count;
-  int (*rssi)(void* context, uint8_t index);
-  bool (*named)(void* context, uint8_t index);  // false for a hidden network
-  bool (*sameName)(void* context, uint8_t a, uint8_t b);
-  void* context;
-};
-
-const uint8_t WIFI_NETS_MAX = 20;
-
-/**
- * @brief The order to show a scan in: strongest first, each name once (its strongest),
- * no hidden networks, at most max
- * @return how many indexes it wrote to order
- */
-uint8_t orderNetworks(const NetworkList& list, uint8_t* order, uint8_t max);
 
 #endif // WEB_JSON_H

@@ -35,8 +35,9 @@
  *   config.h gives their first values.
  *
  * Settings are in config.h, pins in board.h, and the logic that needs no hardware
- * (date maths, moon, sun, light sensor, text, alarms, reminders, the message, button, sounds,
- * the rule table, Wi-Fi rules, saved settings, time zones) in lib/ClockLogic.
+ * (date maths, moon, sun, light sensor, text, alarms, reminders, button, sounds, the rule
+ * table) in lib/ClockLogic. What only the Wi-Fi boards use (the message, Wi-Fi rules,
+ * saved settings, time zones, the web replies) is in lib/WifiLogic.
  * This file runs setup(), loop(), waitMs() and serviceEvents(). Each job has its own file:
  * Storage (EEPROM and settings), Gps, ClockTime, Position (sun times), Display (matrix,
  * brightness, scroll), Scrolls (what scrolls), Alerts (alarms, reminders, button, buzzer)
@@ -113,15 +114,7 @@ void setup() {
   fwBegin();  // first: a new firmware that hangs in setup() still goes back to the old one
   #endif
   #if ENABLE_SERIAL_DEBUG || HAS_WIFI
-  #if ARDUINO_USB_MODE && ARDUINO_USB_CDC_ON_BOOT
-  // Serial on the chip's own USB port (S3 super mini, C3). Plugged into a computer with no
-  // program reading the port, each print waited up to 2 s and the web page stopped
-  // answering. Now a print never waits and is dropped when nobody reads. 2 KB holds the
-  // longest Improv reply, the network list.
-  Serial.setTxBufferSize(2048);
-  Serial.setTxTimeoutMs(0);
-  #endif
-  Serial.begin(115200);  // the Wi-Fi boards also take the install page's Wi-Fi setup here
+  serialBegin();
   #endif
   storageBegin();
   #if HAS_WIFI
@@ -129,7 +122,7 @@ void setup() {
   pinsStart(storageSettings()->pins);  // the pins from the Hardware screen, before any pin starts
   #endif
   gpsBegin();
-  pinMode(buttonPin(), INPUT_PULLUP);
+  buttonBegin();
   buzzerBegin();
   ldrBegin();
   #if HAS_WIFI

@@ -9,12 +9,15 @@
 #if USE_SUN
 
 #include <Arduino.h>
-#include <TimeZone.h>
 
 #include "ClockApi.h"
 #include "ClockTime.h"
 #include "Gps.h"
 #include "Storage.h"
+
+#if HAS_WIFI
+#include <TimeZone.h>
+#endif
 
 static Position savedPosition = { NAN, NAN };  // The saved GPS position. NAN until the GPS had a fix once
 static uint16_t sunDay = NO_DAY;       // The local day of sunToday. NO_DAY: work it out again

@@ -4,7 +4,7 @@
  *
  * docs/web-api.md lists the routes and every field. Anyone on the home Wi-Fi can look;
  * every change needs the PIN. The JSON writers and the form readers are in
- * lib/ClockLogic (WebJson.h, WebForm.h), with PC tests.
+ * lib/WifiLogic (WebJson.h, WebForm.h), with PC tests.
  *
  * WifiNet.cpp owns the one server on port 80 (netServer()). While the setup hotspot is open
  * it serves the setup page there, and these routes answer 404.

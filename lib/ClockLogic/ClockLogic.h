@@ -124,6 +124,9 @@ class OwnClock {
   bool valid_ = false;
 };
 
+/** @brief Where the own clock got its time, for the web UI and Home Assistant */
+enum TimeSource : uint8_t { TIME_FROM_NONE, TIME_FROM_GPS, TIME_FROM_NTP, TIME_FROM_PHONE, TIME_FROM_TEST };
+
 /**
  * @struct ClockCommand
  * @brief A test command typed in the serial monitor, see parseClockCommand()

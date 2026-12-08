@@ -138,4 +138,22 @@ void formatHotspotPassword(char* buf, size_t size, uint32_t random);
  */
 size_t htmlEscape(char* out, size_t size, const char* text);
 
+/** @brief The networks of a scan, read through the caller's functions */
+struct NetworkList {
+  uint8_t count;
+  int (*rssi)(void* context, uint8_t index);
+  bool (*named)(void* context, uint8_t index);  // false for a hidden network
+  bool (*sameName)(void* context, uint8_t a, uint8_t b);
+  void* context;
+};
+
+const uint8_t WIFI_NETS_MAX = 20;
+
+/**
+ * @brief The order to show a scan in: strongest first, each name once (its strongest),
+ * no hidden networks, at most max
+ * @return how many indexes it wrote to order
+ */
+uint8_t orderNetworks(const NetworkList& list, uint8_t* order, uint8_t max);
+
 #endif // WIFI_JOIN_H

@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "ClockLogic.h"
 #include "Settings.h"
 #include "WebJson.h"
 

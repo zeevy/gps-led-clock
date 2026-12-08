@@ -73,7 +73,7 @@ void haCommandFilter(const char* id, char* topic, size_t size);
 /** @brief "Sun", "Hours" or "Light sensor", as the web page names the brightness modes */
 const char* haModeName(uint8_t brightnessMode);
 
-/** @brief "GPS", "NTP", "Phone", "Test" or "None" for a TimeSource (WebJson.h) */
+/** @brief "GPS", "NTP", "Phone", "Test" or "None" for a TimeSource (ClockLogic.h) */
 const char* haSourceName(uint8_t source);
 
 enum HaCommandKind : uint8_t {

@@ -29,7 +29,7 @@ npm --prefix web run build
 python3 tools/web_page.py      # web/dist/index.html, gzipped, into src/web_page.h (64 KB at most)
 ```
 
-The sample answers in `mock/` come from the firmware's own JSON code. After a change to `lib/ClockLogic/WebJson.cpp`, run `python3 tools/web_mock.py` and commit `mock/`. CI fails when either file is out of date.
+The sample answers in `mock/` come from the firmware's own JSON code. After a change to `lib/WifiLogic/WebJson.cpp`, run `python3 tools/web_mock.py` and commit `mock/`. CI fails when either file is out of date.
 
 ## Tests
 

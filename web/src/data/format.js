@@ -164,7 +164,7 @@ export const bars = (rssi) => 1 + [-80, -70, -60].filter((dbm) => rssi > dbm).le
 // The welcome text as the clock keeps it: printable ASCII only. Curly
 // quotes, primes, dashes, the minus sign, the no-break space and the ellipsis
 // become their ASCII forms, and any other character is dropped. At most 32
-// characters. The firmware keeps the same list in WebForm.cpp.
+// characters. The firmware keeps the same list in Message.cpp.
 export const WELCOME_MAX = 32;
 const ASCII = [
   [/\u00A0/g, ' '],

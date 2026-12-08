@@ -3,7 +3,7 @@
  * @brief What the clock keeps over a restart, and the values the web UI changes
  *
  * The Nano keeps a few fixed places in its EEPROM. The Wi-Fi boards keep everything
- * except the time format in one settings struct (lib/ClockLogic/Settings.h).
+ * except the time format in one settings struct (lib/WifiLogic/Settings.h).
  *
  * @license MIT
  */

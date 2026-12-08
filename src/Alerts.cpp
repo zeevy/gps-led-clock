@@ -178,7 +178,7 @@ static void updateSound(uint32_t now) {
  * left in pendingAction for loop().
  */
 void updateAlerts(uint32_t now) {
-  ButtonEvent press = button.update(digitalRead(buttonPin()) == LOW, now);
+  ButtonEvent press = button.update(buttonDown(), now);
 
   static uint32_t lastCheckMs = 0;
   uint8_t happened = 0;

@@ -9,14 +9,17 @@
 #include <Arduino.h>
 #include <EEPROM.h>
 #include <ClockLogic.h>
-#include <WebForm.h>
 
 #include "ClockApi.h"
+
+#if HAS_WIFI
+#include <Message.h>
+#endif
 
 // EEPROM layout (board.h STORAGE_SIZE must cover it)
 const int EEPROM_TIME_FORMAT_ADDR = 0;    // 1 byte: 1 = 24 hour, anything else = 12 hour
 #if HAS_WIFI
-// The Wi-Fi boards keep everything else in one settings struct (lib/ClockLogic/Settings.h).
+// The Wi-Fi boards keep everything else in one settings struct (lib/WifiLogic/Settings.h).
 // They have no start counter: the setup page switches 12/24 hour.
 const int EEPROM_SETTINGS_ADDR = 16;
 static_assert(EEPROM_SETTINGS_ADDR + sizeof(Settings) <= STORAGE_SIZE, "board.h: STORAGE_SIZE is too small");

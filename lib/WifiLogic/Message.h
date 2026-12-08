@@ -1,6 +1,7 @@
 /**
  * @file Message.h
- * @brief The message from the web UI, with no hardware (tested on the PC)
+ * @brief The message from the web UI, and typed text cleaned for the matrix font, with no
+ * hardware (tested on the PC)
  *
  * A message beeps once and scrolls once, or again every MESSAGE_GAP_MS with the time
  * in between until its minutes have passed. A new message takes the place of the old
@@ -13,9 +14,18 @@
 #ifndef MESSAGE_H
 #define MESSAGE_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include "Reminders.h"
+
+/**
+ * @brief Copies text with only what the 5x7 font can show: printable ASCII. Curly quotes,
+ * dashes, the ellipsis and the no-break space from a phone keyboard become plain ASCII,
+ * and other characters are dropped.
+ * @return the length of the whole cleaned text; more than size - 1 means it was cut short
+ */
+size_t fontSafeText(char* out, size_t size, const char* text);
 
 /** @brief The time shows this long between two scrolls of a message */
 const uint32_t MESSAGE_GAP_MS = 5000;

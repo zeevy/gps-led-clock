@@ -9,7 +9,6 @@
 
 #include <Arduino.h>
 #include <ClockLogic.h>
-#include <Message.h>
 
 #include "Alerts.h"
 #include "ClockApi.h"
@@ -21,6 +20,8 @@
 #include "WifiNet.h"
 
 #if HAS_WIFI
+#include <Message.h>
+
 static bool formatScrollDue = false;      // the setup page changed 12/24 hour: loop() scrolls the new format
 static Message message;                   // the message from the web UI
 static bool messageScrolling = false;     // its scroll is on the matrix now

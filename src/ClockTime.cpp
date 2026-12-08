@@ -7,8 +7,6 @@
 #include "ClockTime.h"
 
 #include <Arduino.h>
-#include <TimeZone.h>
-#include <WifiJoin.h>
 
 #include "Alerts.h"
 #include "ClockApi.h"
@@ -19,6 +17,9 @@
 #include "WifiNet.h"
 
 #if HAS_WIFI
+#include <TimeZone.h>
+#include <WifiJoin.h>
+
 const unsigned long GPS_TIME_FRESH_MS = 60000;      // the GPS gave the time this recently: NTP is not needed
 // NTP comes every NTP_WAKE_EVERY_MS: its time holds that much longer, so one failed try
 // does not lose the time
