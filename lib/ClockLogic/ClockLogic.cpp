@@ -129,6 +129,10 @@ void OwnClock::set(uint32_t seconds, uint32_t nowMs, uint32_t holdMs) {
 
 bool OwnClock::update(uint32_t nowMs) {
   if (!valid_) return false;
+  // The loop reads millis() before a sync sets the clock, so nowMs can be a little older
+  // than the set. That counts as no time passed: unsigned it would be 49.7 days. The
+  // hold was checked already at that later millis().
+  if ((int32_t)(nowMs - countedMs_) < 0) return true;
   if (holdMs_ != 0 && nowMs - setMs_ >= holdMs_) {
     valid_ = false;
     return false;

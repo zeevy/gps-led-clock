@@ -370,6 +370,32 @@ static void test_own_clock_across_the_millis_wrap() {
   TEST_ASSERT_EQUAL_UINT32(1008, clock.seconds());
 }
 
+// The loop reads millis() first, then a sync may set the clock with a later millis().
+// The update with the older value must not count it as 49.7 days (#52).
+static void test_own_clock_update_from_before_the_set_counts_no_time() {
+  OwnClock clock;
+  clock.set(1000, 5000, 0);
+  TEST_ASSERT_TRUE(clock.update(4990));
+  TEST_ASSERT_EQUAL_UINT32(1000, clock.seconds());
+  TEST_ASSERT_TRUE(clock.update(6000));  // counting goes on from the set
+  TEST_ASSERT_EQUAL_UINT32(1001, clock.seconds());
+
+  clock.set(2000, 0xFFFFFFF0UL, 0);       // just before millis() wraps
+  TEST_ASSERT_TRUE(clock.update(0xFFFFFFE0UL));
+  TEST_ASSERT_EQUAL_UINT32(2000, clock.seconds());
+  TEST_ASSERT_TRUE(clock.update(0x000003D8UL));  // 1000 ms after the set, past the wrap
+  TEST_ASSERT_EQUAL_UINT32(2001, clock.seconds());
+}
+
+static void test_own_clock_update_from_before_the_set_keeps_the_hold() {
+  OwnClock clock;
+  clock.set(1000, 5000, 3600000UL);
+  TEST_ASSERT_TRUE(clock.update(4990));  // not 49.7 days past the hold
+  TEST_ASSERT_EQUAL_UINT32(1000, clock.seconds());
+  TEST_ASSERT_TRUE(clock.update(5000 + 3599999UL));
+  TEST_ASSERT_FALSE(clock.update(5000 + 3600000UL));  // the hour still ends on time
+}
+
 static void test_own_clock_with_no_limit() {
   OwnClock clock;
   clock.set(0, 0, 0);
@@ -439,6 +465,8 @@ int main() {
   RUN_TEST(test_days_in_month);
   RUN_TEST(test_own_clock_counts_seconds);
   RUN_TEST(test_own_clock_runs_for_the_hold_time);
+  RUN_TEST(test_own_clock_update_from_before_the_set_counts_no_time);
+  RUN_TEST(test_own_clock_update_from_before_the_set_keeps_the_hold);
   RUN_TEST(test_own_clock_across_the_millis_wrap);
   RUN_TEST(test_own_clock_with_no_limit);
   RUN_TEST(test_parse_clock_command);
