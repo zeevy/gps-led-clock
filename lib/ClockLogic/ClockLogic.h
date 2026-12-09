@@ -110,7 +110,8 @@ class OwnClock {
   void clear() { valid_ = false; }
 
   /**
-   * @brief Moves the clock to nowMs. Call it often, at least once a day.
+   * @brief Moves the clock to nowMs. Call it often, at least once a day. A nowMs from
+   * before the last set() counts as no time passed.
    * @return true while the time is valid
    */
   bool update(uint32_t nowMs);
