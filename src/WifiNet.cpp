@@ -42,7 +42,6 @@ static const uint32_t NET_STEP_MS = 100;                  // the Wi-Fi rules run
 static const uint32_t REPLY_GAP_MS = 1000;                // the setup page's reply gets out before the radio switches
 static const uint32_t HOTSPOT_SCROLL_MS = 60 * 1000UL;    // with no network saved, the hotspot scrolls this often
 static const uint32_t SYSTEM_CLOCK_SET_MS = 60 * 1000UL;  // the GPS sets the system clock this often
-static const uint32_t SECONDS_1970_TO_2000 = 946684800UL;
 
 static const Settings* settings = nullptr;
 
@@ -62,7 +61,7 @@ static bool mdnsOn = false;
 static bool sntpOn = false;
 static IPAddress shownAddress;    // the address last scrolled after joining
 
-static char scrollText[72];
+static char scrollText[NET_TEXT_SIZE];
 static bool scrollDue = false;
 static uint32_t lastHotspotScrollMs = 0;
 static bool showPin = false;      // the next "WIFI OK" scroll also shows the PIN: after a setup or a new PIN
@@ -229,12 +228,17 @@ static void saveSetup() {
   netLoginChanged(true);  // the first join after a setup shows the web PIN
 }
 
+void netIpText(const IPAddress& address, char* text) {
+  snprintf_P(text, IP_TEXT_SIZE, PSTR("%u.%u.%u.%u"), address[0], address[1], address[2], address[3]);
+}
+
 // Phones check for internet with a known address. The answer sends them to the setup
 // page, so the phone opens it by itself.
 static void sendToSetupPage() {
-  IPAddress address = WiFi.softAPIP();
+  char address[IP_TEXT_SIZE];
+  netIpText(WiFi.softAPIP(), address);
   char location[32];
-  snprintf_P(location, sizeof(location), PSTR("http://%u.%u.%u.%u/"), address[0], address[1], address[2], address[3]);
+  snprintf_P(location, sizeof(location), PSTR("http://%s/"), address);
   server.sendHeader("Location", location, true);
   server.send(302, "text/plain", "");
 }
@@ -338,8 +342,9 @@ static void cameOnline() {
   IPAddress address = WiFi.localIP();
   if (!(address == shownAddress) || showPin) {
     shownAddress = address;
-    int length = snprintf_P(scrollText, sizeof(scrollText), PSTR("WIFI OK %u.%u.%u.%u"),
-                            address[0], address[1], address[2], address[3]);
+    char ip[IP_TEXT_SIZE];
+    netIpText(address, ip);
+    int length = snprintf_P(scrollText, sizeof(scrollText), PSTR("WIFI OK %s"), ip);
     if (showPin && length > 0 && (size_t)length < sizeof(scrollText)) {
       char pin[ACCESS_PIN_DIGITS + 1];
       accessPinFormat(settings->webPin, pin);
@@ -477,11 +482,11 @@ bool netTakeScroll(char* text, size_t size) {
 void netStatusText(char* text, size_t size) {
   switch (join.state()) {
     case WIFI_STATE_ONLINE: {
-      IPAddress address = WiFi.localIP();
+      char ip[IP_TEXT_SIZE];
+      netIpText(WiFi.localIP(), ip);
       char pin[ACCESS_PIN_DIGITS + 1] = "";
       if (settings->webPin != NO_PIN) accessPinFormat(settings->webPin, pin);
-      snprintf_P(text, size, PSTR("%s.local %u.%u.%u.%u PIN %s"), hostName, address[0], address[1], address[2],
-                 address[3], pin);
+      snprintf_P(text, size, PSTR("%s.local %s PIN %s"), hostName, ip, pin);
       break;
     }
     case WIFI_STATE_HOTSPOT:
@@ -553,10 +558,9 @@ bool netLoginPending() {
 }
 
 void netFillState(StateView* view) {
-  static char ip[16];
+  static char ip[IP_TEXT_SIZE];
   bool online = join.state() == WIFI_STATE_ONLINE;
-  IPAddress address = WiFi.localIP();
-  if (online) snprintf_P(ip, sizeof(ip), PSTR("%u.%u.%u.%u"), address[0], address[1], address[2], address[3]);
+  if (online) netIpText(WiFi.localIP(), ip);
   else ip[0] = '\0';
   view->wifi = netStateName();
   view->rssi = online ? WiFi.RSSI() : 0;

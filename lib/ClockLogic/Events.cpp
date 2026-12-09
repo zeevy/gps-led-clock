@@ -20,24 +20,16 @@ bool TimedEvents::hasMode(uint8_t mode) const {
 }
 
 bool validAlarm(const AlarmSetting& alarm) {
-  return alarm.hour < 24 && alarm.minute < 60 && (alarm.days & EVERY_DAY) != 0;
+  return alarm.hour <= LAST_HOUR && alarm.minute <= LAST_MINUTE && (alarm.days & EVERY_DAY) != 0;
+}
+
+static bool sameAlarm(const AlarmSetting& a, const AlarmSetting& b) {
+  return a.hour == b.hour && a.minute == b.minute && a.days == b.days;
 }
 
 void carryAlarmStates(const AlarmSetting* oldAlarms, const AlarmState* oldStates, uint8_t oldCount,
                       const AlarmSetting* newAlarms, AlarmState* newStates, uint8_t newCount) {
-  uint16_t given = 0;  // bit j: old state j went to a new alarm already
-  for (uint8_t i = 0; i < newCount; i++) {
-    newStates[i] = AlarmState();
-    for (uint8_t j = 0; j < oldCount; j++) {
-      const AlarmSetting& a = newAlarms[i];
-      const AlarmSetting& b = oldAlarms[j];
-      if (!(given & (1u << j)) && a.hour == b.hour && a.minute == b.minute && a.days == b.days) {
-        newStates[i] = oldStates[j];
-        given |= 1u << j;
-        break;
-      }
-    }
-  }
+  carryValues(oldAlarms, oldStates, oldCount, newAlarms, newStates, newCount, AlarmState(), sameAlarm);
 }
 
 bool TimedEvents::isDue(uint8_t index, uint16_t day, uint32_t localSeconds) const {

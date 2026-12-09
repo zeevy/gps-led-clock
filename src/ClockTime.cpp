@@ -66,18 +66,31 @@ void useTimeFormat(bool format24) {
 }
 
 /**
+ * Sets the own clock, and on the Wi-Fi boards notes where the time came from and when
+ * @param limitMs how long the clock runs on without a new time, 0 for no limit
+ * @param source a TimeSource (ClockLogic.h)
+ */
+static void setOwnClock(uint32_t utc, uint32_t secondStartMs, uint32_t limitMs, uint8_t source) {
+  ownClock.set(utc, secondStartMs, limitMs);
+  #if HAS_WIFI
+  timeSource = source;
+  timeSetMs = millis();
+  #else
+  (void)source;
+  #endif
+}
+
+/**
  * Sets the own clock from the GPS each time an RMC sentence brings a new date and time.
  * The clock then runs on for CLOCK_HOLDOVER_MS without the GPS.
  */
 void syncClockFromGps() {
   uint32_t seconds;
   if (testTime || !gpsTakeTime(&seconds)) return;
-  ownClock.set(seconds, millis(), CLOCK_HOLDOVER_MS);
+  setOwnClock(seconds, millis(), CLOCK_HOLDOVER_MS, TIME_FROM_GPS);
   #if HAS_WIFI
   gpsTimeFresh = true;
-  lastGpsTimeMs = millis();
-  timeSource = TIME_FROM_GPS;
-  timeSetMs = lastGpsTimeMs;
+  lastGpsTimeMs = timeSetMs;
   netGpsTime(seconds, lastGpsTimeMs);
   #endif
 }
@@ -103,10 +116,8 @@ bool gpsHasTime() {
 void syncClockFromNtp() {
   uint32_t seconds, secondStartMs;
   if (!netTakeNtpTime(&seconds, &secondStartMs) || testTime || gpsHasTime()) return;
-  ownClock.set(seconds, secondStartMs, NTP_HOLDOVER_MS);
+  setOwnClock(seconds, secondStartMs, NTP_HOLDOVER_MS, TIME_FROM_NTP);
   ntpTimeSeen = true;
-  timeSource = TIME_FROM_NTP;
-  timeSetMs = millis();
 }
 #endif
 
@@ -159,9 +170,7 @@ void checkPowerCycles() {
 #if HAS_WIFI
 void clockSetPhoneTime(uint32_t utc2000, uint32_t secondStartMs) {
   testTime = false;
-  ownClock.set(utc2000, secondStartMs, 0);  // no time limit
-  timeSource = TIME_FROM_PHONE;
-  timeSetMs = millis();
+  setOwnClock(utc2000, secondStartMs, 0, TIME_FROM_PHONE);  // no time limit
   alarmsTimeJumped();  // as after a start: alarms passed by the jump do not ring
   remindersTimeJumped();
   debugLine(F("TIME FROM THE PHONE"));
@@ -174,7 +183,7 @@ uint8_t timeSourceNow() {
 void timeFillView(StateView* view, uint32_t nowMs) {
   if (timeValid) {
     uint32_t utc = ownClock.seconds();
-    view->utc1970 = utc + 946684800UL;
+    view->utc1970 = utc + SECONDS_1970_TO_2000;
     view->offsetSeconds = utcOffsetSeconds(utc);
     view->source = timeSource;
     view->agoSeconds = (nowMs - timeSetMs) / 1000;
@@ -247,8 +256,8 @@ static bool runClockCommand(const char* line) {
     return true;
   }
 
-  // Start from the clock's local time, or from 1 January of MIN_VALID_GPS_YEAR without one
-  uint32_t local = timeValid ? localSecondsNow() : secondsSince2000(MIN_VALID_GPS_YEAR, 1, 1, 0, 0, 0);
+  // Start from the clock's local time, or from 1 January of FIRST_YEAR without one
+  uint32_t local = timeValid ? localSecondsNow() : secondsSince2000(FIRST_YEAR, 1, 1, 0, 0, 0);
   uint32_t secondOfDay = local % 86400UL;
   if (command.type == 't') {
     local = local - secondOfDay + command.hour * 3600UL + command.minute * 60UL + command.second;
@@ -256,11 +265,7 @@ static bool runClockCommand(const char* line) {
     local = secondsSince2000(command.year, command.month, command.day, 0, 0, 0) + secondOfDay;
   }
   testTime = true;
-  ownClock.set(utcFromLocal(local), millis(), 0);  // no time limit
-  #if HAS_WIFI
-  timeSource = TIME_FROM_TEST;
-  timeSetMs = millis();
-  #endif
+  setOwnClock(utcFromLocal(local), millis(), 0, TIME_FROM_TEST);  // no time limit
   alarmsTimeJumped();  // alarms passed by the jump do not ring, as after a start
   debugLine(F("TEST TIME SET"));
   return true;

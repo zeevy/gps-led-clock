@@ -55,9 +55,10 @@ static void sendResult(uint8_t command, const char* const* texts, uint8_t count)
 
 /** The clock's web page, for the "Visit device" button of the install page */
 static void sendAddress(uint8_t command) {
-  IPAddress address = WiFi.localIP();
+  char address[IP_TEXT_SIZE];
+  netIpText(WiFi.localIP(), address);
   char url[24];
-  snprintf(url, sizeof(url), "http://%u.%u.%u.%u", address[0], address[1], address[2], address[3]);
+  snprintf(url, sizeof(url), "http://%s", address);
   const char* texts[] = { url };
   sendResult(command, texts, 1);
 }

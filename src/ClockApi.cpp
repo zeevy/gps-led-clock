@@ -118,37 +118,27 @@ void clockHaStates(HaStates* states) {
   memcpy(states->text, messageText(), sizeof(states->text));  // "" when none shows
 }
 
-/** A command from Home Assistant, as the web UI would do it */
+/** A command from Home Assistant, checked by the web UI's form readers. Home Assistant gets no error text. */
 void clockHaCommand(const HaCommand& command) {
-  Settings& settings = *storageSettings();
-  uint16_t changed = 0;
+  const char* error = nullptr;
   switch (command.kind) {
-    case HA_COMMAND_TEXT:
-      clockShowMessage(command.text, 0);
-      return;
+    case HA_COMMAND_TEXT: {
+      char text[REMINDER_TEXT_SIZE];
+      uint8_t minutes = 0;
+      if (messageForm(command.text, nullptr, text, &minutes, &error)) clockShowMessage(text, minutes);
+      break;
+    }
+    case HA_COMMAND_SETTING: {
+      FormField field = { command.field, command.text };
+      clockSettingsForm(&field, 1, &error);
+      break;
+    }
     case HA_COMMAND_STOP:
       stopAlarmFromHomeAssistant();
-      return;
-    case HA_COMMAND_DAY:
-      settings.dayBrightness = command.value;
-      changed = CHANGED_BRIGHTNESS;
-      break;
-    case HA_COMMAND_NIGHT:
-      settings.nightBrightness = command.value;
-      changed = CHANGED_BRIGHTNESS;
-      break;
-    case HA_COMMAND_MODE:
-      settings.brightnessMode = command.value;
-      changed = CHANGED_BRIGHTNESS;
-      break;
-    case HA_COMMAND_CHIME:
-      settings.hourlyChime = command.value;
-      changed = CHANGED_CHIME;
       break;
     default:
-      return;
+      break;
   }
-  clockSettingsChanged(changed, clockIs24Hour());
 }
 
 /** The clock part of the web UI state. */

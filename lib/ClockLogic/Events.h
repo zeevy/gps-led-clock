@@ -159,6 +159,27 @@ class TimedEvents {
 void carryAlarmStates(const AlarmSetting* oldAlarms, const AlarmState* oldStates, uint8_t oldCount,
                       const AlarmSetting* newAlarms, AlarmState* newStates, uint8_t newCount);
 
+/**
+ * @brief The loop of carryAlarmStates() and carryClearedDays(): each new item takes the
+ * value of the first old item that same() matches and that has not given its value yet.
+ * Any other new item gets fresh. At most 16 old items.
+ */
+template <typename Item, typename Value, typename Same>
+void carryValues(const Item* oldList, const Value* oldValues, uint8_t oldCount, const Item* newList,
+                 Value* newValues, uint8_t newCount, const Value& fresh, Same same) {
+  uint16_t given = 0;  // bit j: old value j went to a new item already
+  for (uint8_t i = 0; i < newCount; i++) {
+    newValues[i] = fresh;
+    for (uint8_t j = 0; j < oldCount; j++) {
+      if (!(given & (1u << j)) && same(newList[i], oldList[j])) {
+        newValues[i] = oldValues[j];
+        given |= 1u << j;
+        break;
+      }
+    }
+  }
+}
+
 /** @brief The next ring of any alarm, for the web UI */
 struct NextAlarm {
   uint8_t hour;

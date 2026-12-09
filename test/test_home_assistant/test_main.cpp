@@ -6,6 +6,7 @@
 
 #include "ClockLogic.h"
 #include "HomeAssistant.h"
+#include "WebForm.h"
 #include "WebJson.h"
 
 void setUp() {}
@@ -15,6 +16,24 @@ static const HaDevice DEVICE = { "1a2b", "v2.1.0", "esp32s3", "192.168.1.20" };
 
 static HaCommand command(const char* topic, const char* payload) {
   return haCommand(topic, reinterpret_cast<const uint8_t*>(payload), strlen(payload), "1a2b");
+}
+
+// A setting checked and applied the way the clock does it: by the web settings form.
+// false when the command is not a setting or the form refuses it.
+static bool applySetting(const HaCommand& c, Settings* settings) {
+  if (c.kind != HA_COMMAND_SETTING) return false;
+  FormField field = { c.field, c.text };
+  bool is24Hour = true;
+  uint16_t changed = 0;
+  const char* error = nullptr;
+  return applySettingsForm(&field, 1, settings, &is24Hour, &changed, &error);
+}
+
+// A message checked the way the clock does it: by the web message form
+static bool message(const HaCommand& c, char* shown) {
+  uint8_t minutes = 0;
+  const char* error = nullptr;
+  return c.kind == HA_COMMAND_TEXT && messageForm(c.text, nullptr, shown, &minutes, &error);
 }
 
 static void test_discovery_topics() {
@@ -114,20 +133,18 @@ static void test_text_command() {
   HaCommand c = command("gps_clock/1a2b/txt/set", "Tea is ready");
   TEST_ASSERT_EQUAL_UINT8(HA_COMMAND_TEXT, c.kind);
   TEST_ASSERT_EQUAL_STRING("Tea is ready", c.text);
+  char shown[REMINDER_TEXT_SIZE];
+  TEST_ASSERT_TRUE(message(c, shown));
+  TEST_ASSERT_EQUAL_STRING("Tea is ready", shown);
 
   c = command("gps_clock/1a2b/txt/set", "It\xE2\x80\x99s 5 \xE2\x80\x93 go\xF0\x9F\x98\x80");  // curly quote, dash, emoji
-  TEST_ASSERT_EQUAL_UINT8(HA_COMMAND_TEXT, c.kind);
-  TEST_ASSERT_EQUAL_STRING("It's 5 - go", c.text);
+  TEST_ASSERT_TRUE(message(c, shown));
+  TEST_ASSERT_EQUAL_STRING("It's 5 - go", shown);
 
-  c = command("gps_clock/1a2b/txt/set", "12345678901234567890123456789012");  // 32: the most
-  TEST_ASSERT_EQUAL_UINT8(HA_COMMAND_TEXT, c.kind);
-  c = command("gps_clock/1a2b/txt/set", "123456789012345678901234567890123");  // 33: refused, not cut
-  TEST_ASSERT_EQUAL_UINT8(HA_COMMAND_NONE, c.kind);
-  TEST_ASSERT_EQUAL_STRING("", c.text);
-  c = command("gps_clock/1a2b/txt/set", "");
-  TEST_ASSERT_EQUAL_UINT8(HA_COMMAND_NONE, c.kind);
-  c = command("gps_clock/1a2b/txt/set", "\xF0\x9F\x98\x80");  // only an emoji: nothing to show
-  TEST_ASSERT_EQUAL_UINT8(HA_COMMAND_NONE, c.kind);
+  TEST_ASSERT_TRUE(message(command("gps_clock/1a2b/txt/set", "12345678901234567890123456789012"), shown));  // 32: the most
+  TEST_ASSERT_FALSE(message(command("gps_clock/1a2b/txt/set", "123456789012345678901234567890123"), shown));  // 33: refused, not cut
+  TEST_ASSERT_FALSE(message(command("gps_clock/1a2b/txt/set", ""), shown));
+  TEST_ASSERT_FALSE(message(command("gps_clock/1a2b/txt/set", "\xF0\x9F\x98\x80"), shown));  // only an emoji: nothing to show
 
   char longest[200];
   memset(longest, 'a', sizeof(longest));
@@ -136,39 +153,63 @@ static void test_text_command() {
 }
 
 static void test_brightness_commands() {
+  Settings settings;
+  settingsDefaults(&settings);
   HaCommand c = command("gps_clock/1a2b/day/set", "7");
-  TEST_ASSERT_EQUAL_UINT8(HA_COMMAND_DAY, c.kind);
-  TEST_ASSERT_EQUAL_UINT8(7, c.value);
+  TEST_ASSERT_EQUAL_UINT8(HA_COMMAND_SETTING, c.kind);
+  TEST_ASSERT_EQUAL_STRING("dayBri", c.field);
+  TEST_ASSERT_TRUE(applySetting(c, &settings));
+  TEST_ASSERT_EQUAL_UINT8(7, settings.dayBrightness);
+
   c = command("gps_clock/1a2b/night/set", "0");
-  TEST_ASSERT_EQUAL_UINT8(HA_COMMAND_NIGHT, c.kind);
-  TEST_ASSERT_EQUAL_UINT8(0, c.value);
-  c = command("gps_clock/1a2b/night/set", "15.0");
-  TEST_ASSERT_EQUAL_UINT8(HA_COMMAND_NIGHT, c.kind);
-  TEST_ASSERT_EQUAL_UINT8(15, c.value);
-  const char* const bad[] = { "16", "-1", "", "7.5", "abc", "7 ", " 7", "1000000000000" };
-  for (const char* value : bad) TEST_ASSERT_EQUAL_UINT8_MESSAGE(HA_COMMAND_NONE, command("gps_clock/1a2b/day/set", value).kind, value);
+  TEST_ASSERT_EQUAL_STRING("nightBri", c.field);
+  TEST_ASSERT_TRUE(applySetting(c, &settings));
+  TEST_ASSERT_EQUAL_UINT8(0, settings.nightBrightness);
+
+  c = command("gps_clock/1a2b/night/set", "15.0");  // as some tools send it
+  TEST_ASSERT_EQUAL_STRING("15", c.text);
+  TEST_ASSERT_TRUE(applySetting(c, &settings));
+  TEST_ASSERT_EQUAL_UINT8(15, settings.nightBrightness);
+  TEST_ASSERT_TRUE(applySetting(command("gps_clock/1a2b/day/set", "3."), &settings));
+  TEST_ASSERT_EQUAL_UINT8(3, settings.dayBrightness);
+
+  const char* const bad[] = { "16", "-1", "", "7.5", "abc", "7 ", " 7", "1000000000000", ".0", "7.0.0" };
+  for (const char* value : bad) {
+    TEST_ASSERT_FALSE_MESSAGE(applySetting(command("gps_clock/1a2b/day/set", value), &settings), value);
+  }
+  TEST_ASSERT_EQUAL_UINT8(3, settings.dayBrightness);  // a refused value changes nothing
 }
 
 static void test_mode_chime_stop_and_birth_commands() {
+  Settings settings;
+  settingsDefaults(&settings);
   HaCommand c = command("gps_clock/1a2b/mode/set", "Light sensor");
-  TEST_ASSERT_EQUAL_UINT8(HA_COMMAND_MODE, c.kind);
-  TEST_ASSERT_EQUAL_UINT8(2, c.value);
-  TEST_ASSERT_EQUAL_UINT8(0, command("gps_clock/1a2b/mode/set", "Hours").value);
-  TEST_ASSERT_EQUAL_UINT8(1, command("gps_clock/1a2b/mode/set", "Sun").value);
+  TEST_ASSERT_EQUAL_UINT8(HA_COMMAND_SETTING, c.kind);
+  TEST_ASSERT_EQUAL_STRING("briMode", c.field);
+  TEST_ASSERT_EQUAL_STRING("ldr", c.text);
+  TEST_ASSERT_TRUE(applySetting(c, &settings));
+  TEST_ASSERT_EQUAL_UINT8(BRIGHTNESS_LDR, settings.brightnessMode);
+  TEST_ASSERT_TRUE(applySetting(command("gps_clock/1a2b/mode/set", "Hours"), &settings));
+  TEST_ASSERT_EQUAL_UINT8(BRIGHTNESS_HOURS, settings.brightnessMode);
+  TEST_ASSERT_TRUE(applySetting(command("gps_clock/1a2b/mode/set", "Sun"), &settings));
+  TEST_ASSERT_EQUAL_UINT8(BRIGHTNESS_SUN, settings.brightnessMode);
   TEST_ASSERT_EQUAL_UINT8(HA_COMMAND_NONE, command("gps_clock/1a2b/mode/set", "sun").kind);
 
   c = command("gps_clock/1a2b/chime/set", "ON");
-  TEST_ASSERT_EQUAL_UINT8(HA_COMMAND_CHIME, c.kind);
-  TEST_ASSERT_EQUAL_UINT8(1, c.value);
-  c = command("gps_clock/1a2b/chime/set", "OFF");
-  TEST_ASSERT_EQUAL_UINT8(HA_COMMAND_CHIME, c.kind);
-  TEST_ASSERT_EQUAL_UINT8(0, c.value);
+  TEST_ASSERT_EQUAL_STRING("chime", c.field);
+  TEST_ASSERT_TRUE(applySetting(c, &settings));
+  TEST_ASSERT_EQUAL_UINT8(1, settings.hourlyChime);
+  TEST_ASSERT_TRUE(applySetting(command("gps_clock/1a2b/chime/set", "OFF"), &settings));
+  TEST_ASSERT_EQUAL_UINT8(0, settings.hourlyChime);
   TEST_ASSERT_EQUAL_UINT8(HA_COMMAND_NONE, command("gps_clock/1a2b/chime/set", "on").kind);
+  TEST_ASSERT_EQUAL_UINT8(HA_COMMAND_NONE, command("gps_clock/1a2b/chime/set", "1").kind);
 
   TEST_ASSERT_EQUAL_UINT8(HA_COMMAND_STOP, command("gps_clock/1a2b/stop/set", "PRESS").kind);
   TEST_ASSERT_EQUAL_UINT8(HA_COMMAND_NONE, command("gps_clock/1a2b/stop/set", "").kind);
 
-  TEST_ASSERT_EQUAL_UINT8(HA_COMMAND_BIRTH, command("homeassistant/status", "online").kind);
+  c = command("homeassistant/status", "online");
+  TEST_ASSERT_EQUAL_UINT8(HA_COMMAND_BIRTH, c.kind);
+  TEST_ASSERT_EQUAL_STRING("", c.text);
   TEST_ASSERT_EQUAL_UINT8(HA_COMMAND_NONE, command("homeassistant/status", "offline").kind);
 }
 

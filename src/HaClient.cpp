@@ -36,6 +36,7 @@
 #endif
 
 #include "ClockApi.h"
+#include "WifiNet.h"
 
 // The ESP32 runs lwIP in its own task: calls into it hold the core lock, as AsyncTCP
 // does, and the callbacks run in that task under the same lock. The D1 mini has one
@@ -74,7 +75,7 @@ const Settings* settings = nullptr;
 char id[HA_ID_SIZE] = "";
 char clientId[24];
 char statusTopic[HA_TOPIC_SIZE];
-char address[16];
+char address[IP_TEXT_SIZE];
 WiFiClient* tcp = nullptr;  // made the first time Home Assistant is on, never freed
 PubSubClient* mqtt = nullptr;
 HaRetry retry;
@@ -274,8 +275,7 @@ void wentOnline(uint32_t nowMs) {
   haCommandFilter(id, topic, sizeof(topic));
   mqtt->subscribe(topic);
   mqtt->subscribe(HA_BIRTH_TOPIC);
-  IPAddress ip = WiFi.localIP();
-  snprintf(address, sizeof(address), "%u.%u.%u.%u", ip[0], ip[1], ip[2], ip[3]);
+  netIpText(WiFi.localIP(), address);
   discoveryNext = 0;
   discoveryAtMs = nowMs;
   roomMs = nowMs;

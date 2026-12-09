@@ -318,19 +318,20 @@ static int readForm(FormField* fields, char* store, size_t size) {
 }
 
 /**
- * Reads the posted form into fields. Sends 413 when it does not fit.
- * @return how many fields, or -1 after the 413
+ * The start of each form write: from the home network, signed in, and the posted form
+ * read into fields. Sends 413 when it does not fit.
+ * @return how many fields, or -1 when an answer has gone out
  */
-static int readFormOr413(FormField* fields) {
+static int readSignedInForm(FormField* fields) {
+  if (!onHomeNetwork() || !requirePin()) return -1;
   int count = readForm(fields, reply, sizeof(reply));
   if (count < 0) sendText(413, "Too much in one form.");
   return count;
 }
 
 static void handleSettingsChange() {
-  if (!onHomeNetwork() || !requirePin()) return;
   FormField fields[FORM_FIELDS_MAX];
-  int count = readFormOr413(fields);
+  int count = readSignedInForm(fields);
   if (count < 0) return;
   const char* error = nullptr;
   if (!clockSettingsForm(fields, (uint8_t)count, &error)) {
@@ -350,9 +351,8 @@ static void handleHa() {
 }
 
 static void handleHaChange() {
-  if (!onHomeNetwork() || !requirePin()) return;
   FormField fields[FORM_FIELDS_MAX];
-  int count = readFormOr413(fields);
+  int count = readSignedInForm(fields);
   if (count < 0) return;
   const char* error = nullptr;
   if (!clockHaForm(fields, (uint8_t)count, &error)) {
@@ -377,9 +377,8 @@ static void handleReminders() {
 }
 
 static void handleAlarmsChange() {
-  if (!onHomeNetwork() || !requirePin()) return;
   FormField fields[FORM_FIELDS_MAX];
-  int count = readFormOr413(fields);
+  int count = readSignedInForm(fields);
   if (count < 0) return;
   AlarmSetting list[SETTINGS_MAX_ALARMS];
   uint8_t size = 0;
@@ -393,9 +392,8 @@ static void handleAlarmsChange() {
 }
 
 static void handleRemindersChange() {
-  if (!onHomeNetwork() || !requirePin()) return;
   FormField fields[FORM_FIELDS_MAX];
-  int count = readFormOr413(fields);
+  int count = readSignedInForm(fields);
   if (count < 0) return;
   Reminder list[MAX_REMINDERS];
   uint8_t size = 0;
@@ -482,15 +480,14 @@ static void handleReboot() {
 
 /** New pins are read only at the start, so a saved set restarts the clock. */
 static void handlePinsChange() {
-  if (!onHomeNetwork() || !requirePin()) return;
+  FormField fields[FORM_FIELDS_MAX];
+  int count = readSignedInForm(fields);
+  if (count < 0) return;
   if (fwOnTrial()) {
     sendText(409, "The new firmware is on trial, and the restart for new pins brings the old one back. "
                   "Wait until it is kept, 10 seconds after it joins the Wi-Fi.");
     return;
   }
-  FormField fields[FORM_FIELDS_MAX];
-  int count = readFormOr413(fields);
-  if (count < 0) return;
   int8_t saved[PIN_ROLES];
   char error[80];
   if (!applyPinsForm(fields, (uint8_t)count, PIN_CHIP, pinsNow(), BOARD_PINS, saved, error, sizeof(error))) {

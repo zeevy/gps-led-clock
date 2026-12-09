@@ -21,7 +21,7 @@ void settingsDefaults(Settings* settings) {
   settings->webPin = NO_PIN;
   settings->dayBrightness = 10;
   settings->nightBrightness = 5;
-  settings->brightnessMode = 1;  // BRIGHTNESS_SUN
+  settings->brightnessMode = BRIGHTNESS_SUN;
   settings->nightStartHour = 21;
   settings->nightEndHour = 7;
   settings->infoEverySeconds = 150;
@@ -38,11 +38,11 @@ void settingsStamp(Settings* settings) {
 /** A value out of its range, for example from flash that went bad, takes the default. */
 static void keepInRange(Settings* settings, const Settings& defaults) {
   if (settings->webPin > 999999UL) settings->webPin = NO_PIN;
-  if (settings->dayBrightness > 15) settings->dayBrightness = defaults.dayBrightness;
-  if (settings->nightBrightness > 15) settings->nightBrightness = defaults.nightBrightness;
+  if (settings->dayBrightness > BRIGHTNESS_MAX) settings->dayBrightness = defaults.dayBrightness;
+  if (settings->nightBrightness > BRIGHTNESS_MAX) settings->nightBrightness = defaults.nightBrightness;
   if (settings->brightnessMode >= BRIGHTNESS_MODES) settings->brightnessMode = defaults.brightnessMode;
-  if (settings->nightStartHour > 23) settings->nightStartHour = defaults.nightStartHour;
-  if (settings->nightEndHour > 23) settings->nightEndHour = defaults.nightEndHour;
+  if (settings->nightStartHour > LAST_HOUR) settings->nightStartHour = defaults.nightStartHour;
+  if (settings->nightEndHour > LAST_HOUR) settings->nightEndHour = defaults.nightEndHour;
   if (settings->hourlyChime > 1) settings->hourlyChime = defaults.hourlyChime;
   if (settings->powerSaving > 1) settings->powerSaving = defaults.powerSaving;
   if (settings->infoEverySeconds < INFO_EVERY_MIN_SECONDS || settings->infoEverySeconds > INFO_EVERY_MAX_SECONDS) {
@@ -121,4 +121,35 @@ bool validWifiLogin(const char* name, const char* password) {
     if (!isHexDigit(password[i])) return false;
   }
   return true;
+}
+
+// The keys the web forms and replies use, in mode order and in repeat order
+static const char* const BRIGHTNESS_MODE_KEYS[BRIGHTNESS_MODES] = { "hours", "sun", "ldr" };
+static const char* const REPEAT_KEYS[] = { "once", "monthly", "yearly", "days" };  // ONCE, MONTHLY, YEARLY, a day set
+static const uint8_t REPEAT_KEY_COUNT = sizeof(REPEAT_KEYS) / sizeof(REPEAT_KEYS[0]);
+static const uint8_t DAYS_KEY = REPEAT_KEY_COUNT - 1;
+static_assert(MONTHLY == ONCE + 1 && YEARLY == ONCE + 2 && DAYS_KEY == 3, "REPEAT_KEYS: ONCE to YEARLY, then days");
+
+const char* brightnessModeKey(uint8_t mode) {
+  return BRIGHTNESS_MODE_KEYS[mode < BRIGHTNESS_MODES ? mode : BRIGHTNESS_SUN];
+}
+
+uint8_t brightnessModeFromKey(const char* key) {
+  uint8_t mode = 0;
+  while (mode < BRIGHTNESS_MODES && strcmp(key, BRIGHTNESS_MODE_KEYS[mode]) != 0) mode++;
+  return mode;
+}
+
+const char* reminderRepeatKey(uint8_t repeat) {
+  return REPEAT_KEYS[repeat >= ONCE && repeat <= YEARLY ? repeat - ONCE : DAYS_KEY];
+}
+
+bool reminderRepeatFromKey(const char* key, uint8_t* repeat) {
+  for (uint8_t i = 0; i < REPEAT_KEY_COUNT; i++) {
+    if (strcmp(key, REPEAT_KEYS[i]) == 0) {
+      *repeat = i < DAYS_KEY ? (uint8_t)(ONCE + i) : 0;
+      return true;
+    }
+  }
+  return false;
 }

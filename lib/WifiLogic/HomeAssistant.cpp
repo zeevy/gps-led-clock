@@ -10,7 +10,6 @@
 #include <string.h>
 
 #include "JsonOut.h"
-#include "Message.h"
 #include "Settings.h"
 
 namespace {
@@ -41,8 +40,6 @@ const EntityInfo ENTITIES[HA_ENTITIES] = {
 const char* const MODE_NAMES[BRIGHTNESS_MODES] = { "Hours", "Sun", "Light sensor" };  // _HOURS, _SUN, _LDR
 const uint8_t MODE_ORDER[BRIGHTNESS_MODES] = { 1, 0, 2 };  // Sun, Hours, Light sensor, as the page shows them
 
-const size_t COMMAND_MAX = 160;  // 32 characters of 3 UTF-8 bytes each, and room
-
 bool fits(int written, size_t size) { return written > 0 && static_cast<size_t>(written) < size; }
 
 // "gps_clock/1a2b/<key><end>"
@@ -50,22 +47,38 @@ bool baseTopic(const char* id, const char* key, const char* end, char* topic, si
   return fits(snprintf(topic, size, "gps_clock/%s/%s%s", id, key, end), size);
 }
 
-// "7", or "7.0" as some tools send it: 0 to 15
-bool readBrightness(const char* text, uint8_t* value) {
-  if (text[0] < '0' || text[0] > '9') return false;
-  uint16_t number = 0;
-  const char* c = text;
-  for (; *c >= '0' && *c <= '9'; c++) {
-    number = number * 10 + (*c - '0');
-    if (number > 15) return false;
+// "7.0" or "7." as some tools send a whole number becomes "7". Any other text stays as it is.
+void dropZeroDecimals(char* text) {
+  char* dot = strchr(text, '.');
+  if (!dot || dot == text) return;
+  const char* c = dot + 1;
+  while (*c == '0') c++;
+  if (*c == '\0') *dot = '\0';
+}
+
+// The entity a "gps_clock/<id>/<key>/set" topic is for, or HA_ENTITIES for none
+uint8_t commandEntity(const char* topic, const char* id) {
+  char prefix[HA_TOPIC_SIZE];
+  if (!baseTopic(id, "", "", prefix, sizeof(prefix))) return HA_ENTITIES;
+  size_t prefixLength = strlen(prefix);
+  if (strncmp(topic, prefix, prefixLength) != 0) return HA_ENTITIES;
+  const char* key = topic + prefixLength;
+  const char* end = strchr(key, '/');
+  if (!end || strcmp(end, "/set") != 0) return HA_ENTITIES;
+  size_t keyLength = end - key;
+
+  uint8_t entity = 0;
+  while (entity < HA_ENTITIES && !(ENTITIES[entity].command && strlen(ENTITIES[entity].key) == keyLength &&
+                                   strncmp(ENTITIES[entity].key, key, keyLength) == 0)) {
+    entity++;
   }
-  if (*c == '.') {
-    c++;
-    while (*c == '0') c++;
-  }
-  if (*c != '\0') return false;
-  *value = static_cast<uint8_t>(number);
-  return true;
+  return entity;
+}
+
+// The field of the web settings form (WebForm.h) that takes the value in command->text
+void setting(HaCommand* command, const char* field) {
+  command->kind = HA_COMMAND_SETTING;
+  command->field = field;
 }
 
 }  // namespace
@@ -109,7 +122,7 @@ bool haDiscoveryPayload(HaEntity entity, const HaDevice& device, char* payload, 
     case HA_DAY:
     case HA_NIGHT:
       out.number("min", 0);
-      out.number("max", 15);
+      out.number("max", BRIGHTNESS_MAX);
       out.text("mode", "slider");
       break;
     case HA_MODE:
@@ -157,54 +170,36 @@ const char* haSourceName(uint8_t source) {
 
 HaCommand haCommand(const char* topic, const uint8_t* payload, size_t length, const char* id) {
   HaCommand command;
-  if (length >= COMMAND_MAX) return command;
-  char text[COMMAND_MAX];
+  if (length >= HA_COMMAND_SIZE) return command;
+  char* text = command.text;
   memcpy(text, payload, length);
   text[length] = '\0';
 
-  if (strcmp(topic, HA_BIRTH_TOPIC) == 0) {
-    if (strcmp(text, "online") == 0) command.kind = HA_COMMAND_BIRTH;
-    return command;
-  }
+  if (strcmp(topic, HA_BIRTH_TOPIC) == 0 && strcmp(text, "online") == 0) command.kind = HA_COMMAND_BIRTH;
 
-  // "gps_clock/<id>/<key>/set"
-  char prefix[HA_TOPIC_SIZE];
-  if (!baseTopic(id, "", "", prefix, sizeof(prefix))) return command;
-  size_t prefixLength = strlen(prefix);
-  if (strncmp(topic, prefix, prefixLength) != 0) return command;
-  const char* key = topic + prefixLength;
-  const char* end = strchr(key, '/');
-  if (!end || strcmp(end, "/set") != 0) return command;
-  size_t keyLength = end - key;
-
-  uint8_t entity = 0;
-  while (entity < HA_ENTITIES && !(ENTITIES[entity].command && strlen(ENTITIES[entity].key) == keyLength &&
-                                   strncmp(ENTITIES[entity].key, key, keyLength) == 0)) {
-    entity++;
-  }
-
+  uint8_t entity = commandEntity(topic, id);
   switch (entity) {
-    case HA_TEXT: {
-      size_t cleaned = fontSafeText(command.text, sizeof(command.text), text);
-      if (cleaned >= 1 && cleaned <= REMINDER_TEXT_SIZE - 1) command.kind = HA_COMMAND_TEXT;
+    case HA_TEXT:
+      command.kind = HA_COMMAND_TEXT;
       break;
-    }
     case HA_DAY:
     case HA_NIGHT:
-      if (readBrightness(text, &command.value)) command.kind = entity == HA_DAY ? HA_COMMAND_DAY : HA_COMMAND_NIGHT;
+      dropZeroDecimals(text);
+      setting(&command, entity == HA_DAY ? "dayBri" : "nightBri");
       break;
-    case HA_MODE:
-      for (uint8_t mode = 0; mode < BRIGHTNESS_MODES; mode++) {
-        if (strcmp(text, MODE_NAMES[mode]) == 0) {
-          command.kind = HA_COMMAND_MODE;
-          command.value = mode;
-        }
+    case HA_MODE: {
+      uint8_t mode = 0;
+      while (mode < BRIGHTNESS_MODES && strcmp(text, MODE_NAMES[mode]) != 0) mode++;
+      if (mode < BRIGHTNESS_MODES) {
+        strcpy(text, brightnessModeKey(mode));
+        setting(&command, "briMode");
       }
       break;
+    }
     case HA_CHIME:
       if (strcmp(text, "ON") == 0 || strcmp(text, "OFF") == 0) {
-        command.kind = HA_COMMAND_CHIME;
-        command.value = text[1] == 'N' ? 1 : 0;
+        strcpy(text, text[1] == 'N' ? "1" : "0");
+        setting(&command, "chime");
       }
       break;
     case HA_STOP:
@@ -213,7 +208,7 @@ HaCommand haCommand(const char* topic, const uint8_t* payload, size_t length, co
     default:
       break;
   }
-  if (command.kind != HA_COMMAND_TEXT) command.text[0] = '\0';
+  if (command.kind != HA_COMMAND_TEXT && command.kind != HA_COMMAND_SETTING) text[0] = '\0';
   return command;
 }
 

@@ -23,6 +23,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "ClockLimits.h"
+
 class TextWriter;
 
 /**
@@ -62,13 +64,13 @@ TimeDigits toDigits(uint8_t hour, uint8_t minute, uint8_t second, bool is24h);
 
 /**
  * @brief Days from 2000-01-01 to a date, 2000-01-01 is day 0.
- * Works for the years 2000 to 2135.
+ * Works for the years 2000 to LAST_YEAR (2135).
  */
 uint16_t daysSince2000(uint16_t year, uint8_t month, uint8_t day);
 
 /**
  * @brief Seconds from 2000-01-01 00:00:00 to the given date and time.
- * Works for the years 2000 to 2135.
+ * Works for the years 2000 to LAST_YEAR (2135).
  */
 uint32_t secondsSince2000(uint16_t year, uint8_t month, uint8_t day,
                           uint8_t hour, uint8_t minute, uint8_t second);

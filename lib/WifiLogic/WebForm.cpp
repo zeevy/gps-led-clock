@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "ClockLogic.h"
 #include "Message.h"
 #include "Sun.h"
 
@@ -119,7 +120,7 @@ bool applySettingsForm(const FormField* fields, uint8_t count, Settings* setting
   uint8_t* brightness[] = { &next.dayBrightness, &next.nightBrightness };
   for (uint8_t i = 0; i < 2; i++) {
     if ((value = formValue(fields, count, BRIGHTNESS_FIELDS[i]))) {
-      if (!readNumber(value, 15, &number)) {
+      if (!readNumber(value, BRIGHTNESS_MAX, &number)) {
         *error = "The brightness is 0 to 15.";
         return false;
       }
@@ -129,11 +130,7 @@ bool applySettingsForm(const FormField* fields, uint8_t count, Settings* setting
   }
 
   if ((value = formValue(fields, count, "briMode"))) {
-    static const char* const MODES[] = { "hours", "sun", "ldr" };  // BRIGHTNESS_HOURS, _SUN, _LDR
-    uint8_t mode = BRIGHTNESS_MODES;
-    for (uint8_t i = 0; i < BRIGHTNESS_MODES; i++) {
-      if (strcmp(value, MODES[i]) == 0) mode = i;
-    }
+    uint8_t mode = brightnessModeFromKey(value);
     if (mode == BRIGHTNESS_MODES) {
       *error = "The brightness mode is sun, hours or ldr.";
       return false;
@@ -146,7 +143,7 @@ bool applySettingsForm(const FormField* fields, uint8_t count, Settings* setting
   uint8_t* hours[] = { &next.nightStartHour, &next.nightEndHour };
   for (uint8_t i = 0; i < 2; i++) {
     if ((value = formValue(fields, count, HOUR_FIELDS[i]))) {
-      if (!readNumber(value, 23, &number)) {
+      if (!readNumber(value, LAST_HOUR, &number)) {
         *error = "The night hours are 0 to 23.";
         return false;
       }
@@ -381,7 +378,7 @@ bool applyAlarmsForm(const FormField* fields, uint8_t count, AlarmSetting* alarm
       *error = "Send each alarm as hour,minute,days,on.";
       return false;
     }
-    if (hour > 23 || minute > 59) {
+    if (hour > LAST_HOUR || minute > LAST_MINUTE) {
       *error = "An alarm time is 00:00 to 23:59.";
       return false;
     }
@@ -415,7 +412,7 @@ bool applyRemindersForm(const FormField* fields, uint8_t count, Reminder* remind
     }
     strcpy(copy, value);
     uint32_t numbers[7];  // days, year, day, month, hour, minute, countdown
-    static const uint32_t MAX[7] = { EVERY_DAY, 2135, 31, 12, 23, 59, 255 };
+    static const uint32_t MAX[7] = { EVERY_DAY, LAST_YEAR, 31, 12, LAST_HOUR, LAST_MINUTE, 255 };
     bool ok = splitAtCommas(copy, parts, 9) == 9;
     for (uint8_t k = 0; ok && k < 7; k++) ok = readNumber(parts[k + 1], 0xFFFF, &numbers[k]);
     if (!ok) {
@@ -432,23 +429,18 @@ bool applyRemindersForm(const FormField* fields, uint8_t count, Reminder* remind
     }
     Reminder& reminder = next[i];
     memset(&reminder, 0, sizeof(reminder));
-    const char* repeat = parts[0];
-    if (strcmp(repeat, "days") == 0) {
+    if (!reminderRepeatFromKey(parts[0], &reminder.repeat)) {
+      *error = "A reminder repeats once, days, monthly or yearly.";
+      return false;
+    }
+    if (reminder.repeat == 0) {  // "days": the day set is the first number
       if (numbers[0] < 1 || numbers[0] > EVERY_DAY) {
         *error = "Pick at least one day for each weekly reminder.";
         return false;
       }
       reminder.repeat = (uint8_t)numbers[0];
-    } else if (strcmp(repeat, "once") == 0) {
-      reminder.repeat = ONCE;
+    } else if (reminder.repeat == ONCE) {
       reminder.year = (uint16_t)(numbers[1] <= MAX[1] ? numbers[1] : 0);
-    } else if (strcmp(repeat, "monthly") == 0) {
-      reminder.repeat = MONTHLY;
-    } else if (strcmp(repeat, "yearly") == 0) {
-      reminder.repeat = YEARLY;
-    } else {
-      *error = "A reminder repeats once, days, monthly or yearly.";
-      return false;
     }
     if (reminder.repeat >= ONCE) {
       reminder.day = (uint8_t)(numbers[2] <= MAX[2] ? numbers[2] : 0);
@@ -524,20 +516,20 @@ bool applyPinsForm(const FormField* fields, uint8_t count, PinChip chip, const i
 }
 
 bool parsePhoneTime(const char* text, uint32_t* utc2000, uint16_t* millisPart, const char** error) {
-  static const uint64_t FIRST_MS = 1704067200000ULL;  // 2024-01-01, the same limit as the GPS time
-  static const uint64_t SECONDS_1970_TO_2000 = 946684800ULL;
   uint64_t ms = 0;
   bool ok = text && *text && strlen(text) <= 15;
   for (const char* p = text; ok && *p; p++) {
     ok = *p >= '0' && *p <= '9';
     ms = ms * 10 + (uint64_t)(*p - '0');
   }
-  uint64_t seconds = ms / 1000 - SECONDS_1970_TO_2000;
-  if (!ok || ms < FIRST_MS || seconds > 0xFFFFFFFFULL) {
+  // From 1 January of FIRST_YEAR, the same limit as the GPS time, to the end of 32 bit seconds from 2000
+  uint64_t seconds = ms / 1000;
+  uint64_t first = SECONDS_1970_TO_2000 + secondsSince2000(FIRST_YEAR, 1, 1, 0, 0, 0);
+  if (!ok || seconds < first || seconds - SECONDS_1970_TO_2000 > 0xFFFFFFFFULL) {
     *error = "That is not a time from the phone.";
     return false;
   }
-  *utc2000 = (uint32_t)seconds;
+  *utc2000 = (uint32_t)(seconds - SECONDS_1970_TO_2000);
   *millisPart = (uint16_t)(ms % 1000);
   return true;
 }
