@@ -11,9 +11,26 @@
 #include <time.h>
 
 #include "ClockLogic.h"
+#include "Settings.h"
+
+void zoneRuleForLibrary(const char* rule, char* out, size_t size) {
+  if (size == 0) return;
+  size_t o = 0;
+  for (const char* p = rule; *p && o + 1 < size; p++) {
+    out[o++] = *p;
+    if (*p == '/' && p[1] == '-') {  // "/-1" or "/-1:30" becomes "/0"
+      if (o + 1 < size) out[o++] = '0';
+      p++;
+      while (p[1] == ':' || (p[1] >= '0' && p[1] <= '9')) p++;
+    }
+  }
+  out[o] = '\0';
+}
 
 void setZoneRule(const char* rule) {
-  setenv("TZ", rule, 1);
+  char forLibrary[ZONE_RULE_SIZE];
+  zoneRuleForLibrary(rule, forLibrary, sizeof(forLibrary));
+  setenv("TZ", forLibrary, 1);  // setenv keeps its own copy
   tzset();
 }
 

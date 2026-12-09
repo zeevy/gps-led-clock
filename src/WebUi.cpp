@@ -299,7 +299,7 @@ void webSendPage() {
 
 static void writeState(JsonOut& out) {
   StateView view = {};
-  view.version = FIRMWARE_VERSION;
+  view.version = fwVersion();
   view.board = FIRMWARE_BOARD;
   view.upSeconds = uptimeSeconds();
   view.freeHeap = freeHeap();

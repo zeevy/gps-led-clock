@@ -107,13 +107,15 @@ static void ntpSynced(struct timeval*) {
 }
 #endif
 
-// Both calls also set the zone rule (the TZ variable), so they get the saved one
+// Both calls also set the zone rule (the TZ variable), so they get it as setZoneRule() gives it
 static void startNtp() {
+  char rule[ZONE_RULE_SIZE];
+  zoneRuleForLibrary(settings->zoneRule, rule, sizeof(rule));
 #if defined(ARDUINO_ARCH_ESP8266)
-  configTime(settings->zoneRule, NTP_SERVER_1, NTP_SERVER_2);
+  configTime(rule, NTP_SERVER_1, NTP_SERVER_2);
 #else
   sntp_set_sync_interval(NTP_WAKE_EVERY_MS);
-  configTzTime(settings->zoneRule, NTP_SERVER_1, NTP_SERVER_2);
+  configTzTime(rule, NTP_SERVER_1, NTP_SERVER_2);
 #endif
   sntpOn = true;
 }
