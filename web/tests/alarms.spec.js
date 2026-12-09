@@ -1,15 +1,20 @@
 // Alarms: the list by time with the days in words, the on and off switch,
 // adding, changing and deleting in the dialog, the whole list sent each
-// time, the limit of 8, and the clock's refusal.
+// time with the version read, the limit of 8, and the clock's refusal.
 import { expect, test } from '@playwright/test';
-import { allPosts, card, clockAlarms, clockState, nextGet, nextPost } from './clock.js';
+import { allPosts, card, clockAlarms, clockState, nextGet, nextPost, sample } from './clock.js';
 
 async function open(page, { change, state } = {}) {
   await clockState(page, state);
-  await clockAlarms(page, change);
+  const clock = await clockAlarms(page, change);
   await page.goto('/#alarms');
   await expect(card(page, 'Alarms')).toBeVisible();
+  return clock;
 }
+
+// The version of the sample list, and after each change the clock took.
+const V = sample('alarms').version;
+const v = (changes = 0) => String(V + changes);
 
 const rows = (page) => page.getByRole('list', { name: 'Alarms' }).getByRole('listitem');
 const refuse = (page, status, body) => page.route('**/api/alarms', (route) => (route.request().method() === 'POST' ? route.fulfill({ status, contentType: 'text/plain', body }) : route.fallback()));
@@ -43,14 +48,14 @@ test('the switch sends the whole list at once, then reads it again', async ({ pa
   const sent = nextPost(page, '/api/alarms');
   const read = nextGet(page, '/api/alarms');
   await off.click();
-  expect(await sent).toEqual({ n: '2', a0: '6,30,62,1', a1: '8,0,65,1' });
+  expect(await sent).toEqual({ v: v(), n: '2', a0: '6,30,62,1', a1: '8,0,65,1' });
   await read;
   await expect(off).toHaveAttribute('aria-checked', 'true');
   await expect(off).toHaveText('On');
   const on = page.getByRole('switch', { name: 'Alarm 06:30' });
   const again = nextPost(page, '/api/alarms');
   await on.click();
-  expect(await again).toEqual({ n: '2', a0: '6,30,62,0', a1: '8,0,65,1' });
+  expect(await again).toEqual({ v: v(1), n: '2', a0: '6,30,62,0', a1: '8,0,65,1' });
   await expect(on).toHaveAttribute('aria-checked', 'false');
 });
 
@@ -68,7 +73,7 @@ test('Add alarm: 07:00 Monday to Friday to start, the days Monday first, sent in
   for (const d of ['Tue', 'Wed', 'Thu', 'Fri', 'Sat']) await dialog.getByRole('button', { name: d, exact: true }).click();
   const sent = nextPost(page, '/api/alarms');
   await dialog.getByRole('button', { name: 'Save' }).click();
-  expect(await sent).toEqual({ n: '3', a0: '5,15,66,1', a1: '6,30,62,1', a2: '8,0,65,0' });
+  expect(await sent).toEqual({ v: v(), n: '3', a0: '5,15,66,1', a1: '6,30,62,1', a2: '8,0,65,0' });
   await expect(dialog).toHaveCount(0);
   await expect(rows(page)).toHaveText([/^05:15\s*Mon, Sat\s*On$/, /^06:30/, /^08:00/]);
   await expect(card(page, 'Alarms')).toContainText('3 of 8 alarms.');
@@ -87,7 +92,7 @@ test('a tap on an alarm opens it, and Save sends it changed and turned on', asyn
   await dialog.getByRole('button', { name: 'Sat', exact: true }).click();
   const sent = nextPost(page, '/api/alarms');
   await dialog.getByRole('button', { name: 'Save' }).click();
-  expect(await sent).toEqual({ n: '2', a0: '6,30,62,1', a1: '9,45,1,1' });
+  expect(await sent).toEqual({ v: v(), n: '2', a0: '6,30,62,1', a1: '9,45,1,1' });
   await expect(dialog).toHaveCount(0);
   await expect(rows(page)).toHaveText([/^06:30/, /^09:45\s*Sun\s*On$/]);
 });
@@ -113,13 +118,13 @@ test('Delete sends the list without the alarm, down to none', async ({ page }) =
   await page.getByRole('button', { name: 'Edit alarm 06:30, Mon to Fri' }).click();
   let sent = nextPost(page, '/api/alarms');
   await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
-  expect(await sent).toEqual({ n: '1', a0: '8,0,65,0' });
+  expect(await sent).toEqual({ v: v(), n: '1', a0: '8,0,65,0' });
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(rows(page)).toHaveText([/^08:00/]);
   await page.getByRole('button', { name: 'Edit alarm 08:00, Weekend' }).click();
   sent = nextPost(page, '/api/alarms');
   await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
-  expect(await sent).toEqual({ n: '0' });
+  expect(await sent).toEqual({ v: v(1), n: '0' });
   await expect(card(page, 'Alarms')).toContainText('No alarms yet.');
   await expect(card(page, 'Alarms')).toContainText('0 of 8 alarms.');
 });
@@ -156,6 +161,75 @@ test("a refused switch says the clock's words and goes back", async ({ page }) =
   await off.click();
   await expect(page.getByRole('status').filter({ hasText: 'Pick at least one day for each alarm.' })).toBeVisible();
   await expect(off).toHaveAttribute('aria-checked', 'false');
+});
+
+test('two quick taps: the second waits for the first, and sends the version it made', async ({ page }) => {
+  await open(page);
+  const posts = allPosts(page, '/api/alarms');
+  // The clock holds the first change, so the second tap comes before its answer
+  let answer;
+  const held = new Promise((r) => (answer = r));
+  await page.route('**/api/alarms', async (route) => {
+    if (route.request().method() === 'POST') await held;
+    return route.fallback();
+  });
+  await page.getByRole('switch', { name: 'Alarm 08:00' }).click();
+  await page.getByRole('switch', { name: 'Alarm 06:30' }).click();
+  await expect.poll(() => posts.length).toBe(1);
+  answer();
+  await expect.poll(() => posts.length).toBe(2);
+  expect(posts).toEqual([
+    { v: v(), n: '2', a0: '6,30,62,1', a1: '8,0,65,1' },
+    { v: v(1), n: '2', a0: '6,30,62,0', a1: '8,0,65,1' },
+  ]);
+  await expect(page.getByRole('switch', { name: 'Alarm 06:30' })).toHaveAttribute('aria-checked', 'false');
+  await expect(page.getByRole('switch', { name: 'Alarm 08:00' })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByRole('status')).toHaveCount(0);
+});
+
+test('a quick tap after a refused one is refused too, so the old list is not saved over the new one', async ({ page }) => {
+  const clock = await open(page);
+  clock.elsewhere((a) => a.alarms.push({ h: 21, m: 0, days: 127, on: true }));
+  const posts = allPosts(page, '/api/alarms');
+  let answer;
+  const held = new Promise((r) => (answer = r));
+  await page.route('**/api/alarms', async (route) => {
+    if (route.request().method() === 'POST') await held;
+    return route.fallback();
+  });
+  await page.getByRole('switch', { name: 'Alarm 08:00' }).click();
+  await page.getByRole('switch', { name: 'Alarm 06:30' }).click();
+  await expect.poll(() => posts.length).toBe(1);
+  answer();
+  await expect.poll(() => posts.length).toBe(2);
+  // Both go with the version the page read before the other page's change
+  expect(posts.map((p) => p.v)).toEqual([v(), v()]);
+  await expect(rows(page)).toHaveText([/^06:30.*On$/, /^08:00\s*Weekend\s*Off$/, /^21:00\s*Every day\s*On$/]);
+  await expect(page.getByRole('status').filter({ hasText: 'Another page changed this list. Check it and try again.' }).first()).toBeVisible();
+});
+
+test('a list another page changed: the clock refuses, the page says so and reads the list again', async ({ page }) => {
+  const clock = await open(page);
+  clock.elsewhere((a) => a.alarms.push({ h: 21, m: 0, days: 127, on: true }));
+  const off = page.getByRole('switch', { name: 'Alarm 08:00' });
+  const sent = nextPost(page, '/api/alarms');
+  await off.click();
+  expect((await sent).v).toBe(v());
+  await expect(page.getByRole('status').filter({ hasText: 'Another page changed this list. Check it and try again.' })).toBeVisible();
+  await expect(off).toHaveAttribute('aria-checked', 'false');
+  await expect(rows(page)).toHaveText([/^06:30/, /^08:00\s*Weekend\s*Off$/, /^21:00\s*Every day\s*On$/]);
+  // Tapped again, the change goes with the version read after
+  const again = nextPost(page, '/api/alarms');
+  await off.click();
+  expect(await again).toEqual({ v: v(1), n: '3', a0: '6,30,62,1', a1: '8,0,65,1', a2: '21,0,127,1' });
+  await expect(off).toHaveAttribute('aria-checked', 'true');
+});
+
+test('a clock that sends no version gets no v', async ({ page }) => {
+  await open(page, { change: (a) => delete a.version });
+  const sent = nextPost(page, '/api/alarms');
+  await page.getByRole('switch', { name: 'Alarm 08:00' }).click();
+  expect(await sent).toEqual({ n: '2', a0: '6,30,62,1', a1: '8,0,65,1' });
 });
 
 test('a change refused for the PIN opens the PIN dialog', async ({ page }) => {

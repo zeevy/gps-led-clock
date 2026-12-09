@@ -151,6 +151,13 @@ void settingsActiveAlarms(const Settings& settings, AlarmSetting out[SETTINGS_MA
  */
 bool validWifiLogin(const char* name, const char* password);
 
+/**
+ * @brief A latitude or longitude kept to 2 decimals, about 1 km: enough for the sun
+ * times, which move by less than 4 s, and no closer home position on the network.
+ * NAN stays NAN.
+ */
+float roundedPosition(float degrees);
+
 /** @brief "hours", "sun" or "ldr": a brightness mode in the web forms and replies. "sun" for a bad number. */
 const char* brightnessModeKey(uint8_t mode);
 

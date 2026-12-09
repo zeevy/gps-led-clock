@@ -135,7 +135,7 @@ int main(int argc, char** argv) {
   // Two alarms, the second one switched off
   const AlarmSetting alarms[] = { { 6, 30, MONDAY_TO_FRIDAY }, { 8, 0, WEEKEND | ALARM_OFF } };
   JsonOut alarmsOut(buffer, sizeof(buffer));
-  writeAlarmsJson(alarmsOut, alarms, 2);
+  writeAlarmsJson(alarmsOut, alarms, 2, 1234567890UL);
   ok &= write(dir, "alarms.json", alarmsOut);
 
   // One of each repeat
@@ -146,7 +146,7 @@ int main(int argc, char** argv) {
     { MONDAY | THURSDAY, 0, 0, 0, 18, 0, 0, "GYM" },
   };
   JsonOut remindersOut(buffer, sizeof(buffer));
-  writeRemindersJson(remindersOut, reminders, 4);
+  writeRemindersJson(remindersOut, reminders, 4, 987654321UL);
   ok &= write(dir, "reminders.json", remindersOut);
 
   JsonOut sessionOut(buffer, sizeof(buffer));

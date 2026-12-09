@@ -100,8 +100,8 @@ void writeSettingsJson(JsonOut& out, const Settings& settings, bool is24Hour) {
   out.text(F("welcome"), settings.welcomeText);
   out.boolean(F("saving"), settings.powerSaving != 0);
   out.boolean(F("ha"), settings.haOn != 0);  // power saving stays off while Home Assistant is on
-  out.decimal(F("lat"), settings.latitude);
-  out.decimal(F("lon"), settings.longitude);
+  out.decimal(F("lat"), roundedPosition(settings.latitude));  // a value saved before 2 decimals too
+  out.decimal(F("lon"), roundedPosition(settings.longitude));
   out.endObject();
 }
 
@@ -132,8 +132,9 @@ void writeHaJson(JsonOut& out, const HaView& view) {
   out.endObject();
 }
 
-void writeAlarmsJson(JsonOut& out, const AlarmSetting* alarms, uint8_t count) {
+void writeAlarmsJson(JsonOut& out, const AlarmSetting* alarms, uint8_t count, uint32_t version) {
   out.beginObject();
+  out.unsignedNumber(F("version"), version);
   out.number(F("max"), SETTINGS_MAX_ALARMS);
   out.beginArray(F("alarms"));
   for (uint8_t i = 0; i < count; i++) {
@@ -148,8 +149,9 @@ void writeAlarmsJson(JsonOut& out, const AlarmSetting* alarms, uint8_t count) {
   out.endObject();
 }
 
-void writeRemindersJson(JsonOut& out, const Reminder* reminders, uint8_t count) {
+void writeRemindersJson(JsonOut& out, const Reminder* reminders, uint8_t count, uint32_t version) {
   out.beginObject();
+  out.unsignedNumber(F("version"), version);
   out.number(F("max"), SETTINGS_MAX_REMINDERS);
   out.beginArray(F("reminders"));
   for (uint8_t i = 0; i < count; i++) {

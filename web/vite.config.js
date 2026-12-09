@@ -76,7 +76,20 @@ export default defineConfig(({ mode }) => {
     // The dev server's first scan of the imports has its own JSX setting.
     optimizeDeps: { rolldownOptions: { transform: { jsx: JSX } } },
     server: {
-      proxy: live ? { '/api': { target: clock, changeOrigin: true, ws: true } } : undefined,
+      proxy: live
+        ? {
+            '/api': {
+              target: clock,
+              changeOrigin: true,
+              ws: true,
+              // The clock refuses any Origin but its own, and here it is localhost. One with none is taken.
+              configure(proxy) {
+                proxy.on('proxyReq', (req) => req.removeHeader('origin'));
+                proxy.on('proxyReqWs', (req) => req.removeHeader('origin'));
+              },
+            },
+          }
+        : undefined,
     },
     build: { target: 'es2020' },
   };

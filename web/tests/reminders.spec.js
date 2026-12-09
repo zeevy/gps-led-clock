@@ -1,15 +1,16 @@
 // Reminders: the list with when each falls in words and its countdown,
 // adding, changing and deleting in the dialog, only the fields a repeat
-// uses, the whole list sent each time with 0 for the rest, the checks, the
-// limit of 8, and the clock's refusal.
+// uses, the whole list sent each time with 0 for the rest and the version
+// read, the checks, the limit of 8, and the clock's refusal.
 import { expect, test } from '@playwright/test';
-import { allPosts, card, clockReminders, clockState, nextGet, nextPost } from './clock.js';
+import { allPosts, card, clockReminders, clockState, nextGet, nextPost, sample } from './clock.js';
 
 async function open(page, { change, state } = {}) {
   await clockState(page, state);
-  await clockReminders(page, change);
+  const clock = await clockReminders(page, change);
   await page.goto('/#reminders');
   await expect(card(page, 'Reminders')).toBeVisible();
+  return clock;
 }
 
 const rows = (page) => page.getByRole('list', { name: 'Reminders' }).getByRole('listitem');
@@ -22,6 +23,9 @@ const SAMPLE = {
   r2: 'once,0,2027,15,3,16,30,0,DENTIST AT 5',
   r3: 'days,18,0,0,0,18,0,0,GYM',
 };
+// The version of the sample list, and after each change the clock took.
+const V = sample('reminders').version;
+const v = (changes = 0) => String(V + changes);
 
 test('the list from the sample answer: the text, when it falls in words, and the countdown', async ({ page }) => {
   await clockState(page);
@@ -70,7 +74,7 @@ test('Add reminder: once, today at 09:00 to start, the text kept to what the clo
   const sent = nextPost(page, '/api/reminders');
   const read = nextGet(page, '/api/reminders');
   await dialog.getByRole('button', { name: 'Save' }).click();
-  expect(await sent).toEqual({ n: '5', ...SAMPLE, r4: 'once,0,2026,20,1,18,45,3,MUM, DAD VISIT' });
+  expect(await sent).toEqual({ v: v(), n: '5', ...SAMPLE, r4: 'once,0,2026,20,1,18,45,3,MUM, DAD VISIT' });
   await read;
   await expect(dialog).toHaveCount(0);
   await expect(rows(page).last()).toHaveText(/^MUM, DAD VISIT\s*3 day countdown\s*20 January 2026 at 18:45$/);
@@ -106,7 +110,7 @@ test('each repeat shows only the fields it uses, and sends 0 for the rest', asyn
   for (const d of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']) await dialog.getByRole('button', { name: d, exact: true }).click();
   const sent = nextPost(page, '/api/reminders');
   await dialog.getByRole('button', { name: 'Save' }).click();
-  expect(await sent).toEqual({ n: '4', ...SAMPLE, r0: 'days,65,0,0,0,9,0,10,CHRISTMAS' });
+  expect(await sent).toEqual({ v: v(), n: '4', ...SAMPLE, r0: 'days,65,0,0,0,9,0,10,CHRISTMAS' });
   await expect(rows(page).first()).toHaveText(/^CHRISTMAS\s*10 day countdown\s*Weekend at 09:00$/);
 });
 
@@ -120,7 +124,7 @@ test('a monthly reminder on the 31st, and a yearly one on 29 February', async ({
   await expect(dialog.getByText('In a shorter month it falls on the last day.')).toBeVisible();
   let sent = nextPost(page, '/api/reminders');
   await dialog.getByRole('button', { name: 'Save' }).click();
-  expect(await sent).toEqual({ n: '4', ...SAMPLE, r1: 'monthly,0,0,31,0,10,0,0,PAY THE RENT' });
+  expect(await sent).toEqual({ v: v(), n: '4', ...SAMPLE, r1: 'monthly,0,0,31,0,10,0,0,PAY THE RENT' });
   await expect(rows(page).nth(1)).toHaveText(/31st of every month at 10:00$/);
 
   await edit(page, 'DENTIST AT 5');
@@ -132,6 +136,7 @@ test('a monthly reminder on the 31st, and a yearly one on 29 February', async ({
   sent = nextPost(page, '/api/reminders');
   await dialog.getByRole('button', { name: 'Save' }).click();
   expect((await sent).r2).toBe('yearly,0,0,29,2,16,30,0,DENTIST AT 5');
+  expect((await sent).v).toBe(v(1));
   await expect(rows(page).nth(2)).toHaveText(/29 February every year at 16:30$/);
 });
 
@@ -180,7 +185,7 @@ test('Delete sends the list without the reminder', async ({ page }) => {
   await edit(page, 'PAY THE RENT');
   const sent = nextPost(page, '/api/reminders');
   await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
-  expect(await sent).toEqual({ n: '3', r0: SAMPLE.r0, r1: SAMPLE.r2, r2: SAMPLE.r3 });
+  expect(await sent).toEqual({ v: v(), n: '3', r0: SAMPLE.r0, r1: SAMPLE.r2, r2: SAMPLE.r3 });
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(rows(page)).toHaveText([/^CHRISTMAS/, /^DENTIST AT 5/, /^GYM/]);
 });
@@ -206,6 +211,20 @@ test("a refusal shows the clock's words in the dialog, and the list stays as it 
   await expect(dialog.getByText('That reminder date does not exist.')).toBeVisible();
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(rows(page).last()).toHaveText(/^GYM/);
+});
+
+test('a list another page changed: the dialog says so, and the list is read again', async ({ page }) => {
+  const clock = await open(page);
+  clock.elsewhere((r) => (r.reminders = r.reminders.filter((x) => x.text !== 'PAY THE RENT')));
+  await edit(page, 'GYM');
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Text', { exact: true }).fill('SWIM');
+  const sent = nextPost(page, '/api/reminders');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  expect((await sent).v).toBe(v());
+  await expect(dialog.getByText('Another page changed this list. Check it and try again.')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(rows(page)).toHaveText([/^CHRISTMAS/, /^DENTIST AT 5/, /^GYM/]);
 });
 
 test('an empty list says so', async ({ page }) => {

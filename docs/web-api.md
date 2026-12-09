@@ -4,7 +4,12 @@ The clock serves the page and the API on port 80 while it is on the home Wi-Fi. 
 
 JSON replies: `application/json`, `Cache-Control: no-store`. Refusals: `text/plain`, one short line, with the status code.
 
-Every GET needs no PIN. Every POST except `/api/auth` needs the session cookie (`gcsid`, `HttpOnly; SameSite=Strict; Path=/; Max-Age=1800`), else `403` with the text `Enter the PIN first.`. POST bodies are `application/x-www-form-urlencoded`. Plain and url-encoded bodies over 2048 bytes are refused with `413`, and so is a `POST /api/settings`, `/api/alarms`, `/api/reminders`, `/api/pins` or `/api/ha` with more than 16 fields.
+Only the clock's own page may use it, so another web page open in the house cannot (`lib/WifiLogic/WebOrigin.h`). Every route, the page and the WebSocket check two headers, else `403` `Open the page at the clock's own address.` (the firmware upload answers `404` then):
+
+- `Host` must be an IPv4 address, an IPv6 address in `[ ]`, or the clock's own name (`gps-clock-1a2b`), alone or with a domain such as `.local` or the router's `.lan`, with or without a port.
+- `Origin`, when the request has one, must be `http://` and the same `Host`. Browsers send it on a POST and on the WebSocket. Tools such as curl send none, and they still work.
+
+Every GET needs no PIN. Every POST except `/api/auth` and `/api/logout` needs the session cookie (`gcsid`, `HttpOnly; SameSite=Strict; Path=/; Max-Age=1800`), else `403` with the text `Enter the PIN first.`. POST bodies are `application/x-www-form-urlencoded`. Plain and url-encoded bodies over 2048 bytes are refused with `413`, and so is a `POST /api/settings`, `/api/alarms`, `/api/reminders`, `/api/pins` or `/api/ha` with more than 16 fields.
 
 Limits that keep one slow or large request from holding the clock (`include/core/web_limits.h`, `tools/patch_webserver.py`):
 
@@ -28,15 +33,16 @@ Limits that keep one slow or large request from holding the clock (`include/core
 | `POST /api/time` | `t=<Date.now()>` (ms since 1970, UTC). `200` `Time set.` It lasts until GPS or NTP time comes |
 | `POST /api/wifi/scan` | starts a scan in the background. `200` `Scanning.` `GET /api/wifi` shows `"scan":"busy"` until it is done |
 | `POST /api/wifi` | `ssid=<name>` and, only when typed, `pass=<password>`. No `pass` with the saved name keeps the saved password. A new name with no `pass` is an open network. `200` `Saved. The clock now joins <name>.` `400` with the reason |
-| `POST /api/pin` | `pin=<6 digits>`. `200` `PIN changed. Sign in again with the new PIN.` Every browser is signed out |
+| `POST /api/logout` | no fields, no PIN. `200` `Signed out.` Ends this browser's session and clears the cookie. Other browsers stay signed in |
+| `POST /api/pin` | `old=<the PIN now>&pin=<6 digits>`. `200` `PIN changed. Sign in again with the new PIN.` Every browser is signed out. `400` `A PIN is 6 digits.` or `The old PIN is 6 digits.` `403` `The old PIN is not right.` `429` as for `/api/auth`: a wrong old PIN counts toward the same lock |
 | `POST /api/pins` | any of `din`, `clk`, `cs`, `gps`, `button`, `buzzer` and `ldr`, each a GPIO number. A part not sent keeps its pin. `200` `Saved. The clock restarts with the new pins.` The clock restarts about 1 s later. `400` with the reason; then nothing was changed. `409` while a new firmware is on trial. See [Pins](#pins-get-apipins-and-post-apipins) |
 | `POST /api/ha` | any of `on`, `host`, `port`, `user` and `password`. `200` `Saved.` `400` with the reason; then nothing was changed. See [Home Assistant](#home-assistant-get-apiha-and-post-apiha) |
 | `POST /api/reboot` | `200` `Restarting.` The clock restarts about 1 s later. `409` while a new firmware is on trial: a restart then brings the old one back |
 | `POST /api/firmware` | a new firmware, the app file of a release for this board (`gps-led-clock-<tag>-<env>.bin`, not the `.factory.bin`). ESP32 boards: the file as the body (`Content-Type: application/octet-stream`, with `Content-Length`). D1 mini: a `multipart/form-data` form with the file. `200` `Written. The clock restarts into the new firmware.` The clock restarts about 1 s later. See [Firmware update](#firmware-update) for the checks and the refusals |
 | `GET /api/alarms` | the alarms, below |
-| `POST /api/alarms` | the whole list, below. `200` `Saved.` `400` with the reason; then nothing was changed |
+| `POST /api/alarms` | the whole list, below. `200` `Saved.` `400` with the reason; then nothing was changed. `409` when another page changed the list since this one read it |
 | `GET /api/reminders` | the reminders, below |
-| `POST /api/reminders` | the whole list, below. `200` `Saved.` `400` with the reason; then nothing was changed |
+| `POST /api/reminders` | the whole list, below. `200` `Saved.` `400` with the reason; then nothing was changed. `409` when another page changed the list since this one read it |
 | `POST /api/message` | `text=<1 to 32 characters>` and `minutes=<0 to 60>` (empty or missing is 0). `200` `Showing.` The clock beeps once and scrolls it once, or again and again for that many minutes with the time showing for 5 s between. A ringing alarm or a reminder goes first. A new message takes the place of the old one |
 | `POST /api/message/stop` | `200` `Stopped.` A short press of the button also stops it |
 
@@ -96,8 +102,8 @@ Limits that keep one slow or large request from holding the clock (`include/core
   "welcome": "Arduino 32x8 GPS Clock",
   "saving": false,
   "ha": false,
-  "lat": 17.385,
-  "lon": 78.4867
+  "lat": 17.39,
+  "lon": 78.49
 }
 ```
 
@@ -114,7 +120,7 @@ POST field rules (a POST may carry any subset; all fields are checked before any
 | `infoEvery` | seconds between info scrolls, 30 to 3600 |
 | `welcome` | 0 to 32 characters, scrolled at start. Only printable ASCII is kept; the firmware turns curly quotes, dashes and the ellipsis into ASCII and drops the rest. The page does the same as the user types |
 | `saving` | `1` or `0` (power saving). `1` is refused while Home Assistant is on (`"ha": true` in the JSON): `400` `Power saving stays off while Home Assistant is on.` |
-| `lat` and `lon` | sent together: -90 to 90 and -180 to 180, up to 4 decimals. Both `""` clears the position. In the JSON they are `null` when there is none |
+| `lat` and `lon` | sent together: -90 to 90 and -180 to 180. Both `""` clears the position. In the JSON they are `null` when there is none. The clock keeps 2 decimals, about 1 km, which is enough for the sun times. So the JSON never shows the home closer than that. The GPS position is saved the same way |
 
 ## Wi-Fi (`GET /api/wifi`)
 
@@ -243,7 +249,7 @@ At each start the clock checks the saved pins again. A saved pin this board does
 | `host` | the broker: a name or an IPv4 address, 1 to 63 of `A-Z a-z 0-9 . - _`, not starting with `.` or `-` |
 | `port` | 1 to 65535, 1883 by default |
 | `user` | 0 to 63 printable ASCII characters. Empty: no login |
-| `password` | 0 to 63 printable ASCII characters. Empty: no password. Not sent: the saved one stays |
+| `password` | 0 to 63 printable ASCII characters. Empty: no password. Not sent: the saved one stays. A new `host` with a password saved needs `password` too, typed again or empty, else `400` `Type the password again for the new broker, or tick No password.` So a changed address cannot carry the saved password off to another machine |
 
 What the clock does on MQTT (`lib/WifiLogic/HomeAssistant.cpp` makes the messages, `src/HaClient.cpp` sends them):
 
@@ -268,6 +274,7 @@ What the clock does on MQTT (`lib/WifiLogic/HomeAssistant.cpp` makes the message
 
 ```json
 {
+  "version": 1234567890,
   "max": 8,
   "alarms": [
     { "h": 6, "m": 30, "days": 62, "on": true },
@@ -281,10 +288,13 @@ What the clock does on MQTT (`lib/WifiLogic/HomeAssistant.cpp` makes the message
 
 `POST /api/alarms` sends the whole list and replaces it: `n=<0 to 8>`, then `a0` to `a<n-1>`, each `hour,minute,days,on`, for example `n=2&a0=6,30,62,1&a1=8,0,65,0`. Every alarm needs a time from 00:00 to 23:59 and at least one day. An alarm sent with the same time, days and on as before keeps what it was doing: done for today, ringing or snoozed. A changed or new one starts fresh.
 
+`version` changes with each save of the list. Send it back as `v` with the list. When another page saved the list since, the clock answers `409` `Another page changed this list. Check it and try again.` and changes nothing. Read the list again, then send the change again. A list sent without `v`, as from a tool, is taken as before. The version starts at a random number after each restart.
+
 ## Reminders (`GET /api/reminders`, and `POST /api/reminders`)
 
 ```json
 {
+  "version": 987654321,
   "max": 8,
   "reminders": [
     { "repeat": "yearly", "days": 0, "year": 0, "day": 25, "month": 12, "h": 9, "m": 0, "countdown": 10, "text": "CHRISTMAS" },
@@ -306,6 +316,8 @@ What the clock does on MQTT (`lib/WifiLogic/HomeAssistant.cpp` makes the message
 - At its time a reminder beeps and scrolls, then scrolls with the date until a short press clears it or the day ends.
 
 `POST /api/reminders` sends the whole list and replaces it: `n=<0 to 8>`, then `r0` to `r<n-1>`, each `repeat,days,year,day,month,hour,minute,countdown,text` with every number present (0 where unused). The text comes last, so it may hold commas. For example `n=1&r0=yearly,0,0,25,12,9,0,10,CHRISTMAS`. A date that does not exist (31 April, 29 February in a once reminder of a year that has none) is refused. A reminder sent the same as before keeps its "cleared today".
+
+`version` and `v` work as for the alarms.
 
 ## Firmware update
 

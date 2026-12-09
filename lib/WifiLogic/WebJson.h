@@ -58,10 +58,10 @@ struct StateView {
 void writeStateJson(JsonOut& out, const StateView& view);
 
 /** @brief GET /api/alarms. An alarm with ALARM_OFF in its days is "on":false. */
-void writeAlarmsJson(JsonOut& out, const AlarmSetting* alarms, uint8_t count);
+void writeAlarmsJson(JsonOut& out, const AlarmSetting* alarms, uint8_t count, uint32_t version);
 
 /** @brief GET /api/reminders */
-void writeRemindersJson(JsonOut& out, const Reminder* reminders, uint8_t count);
+void writeRemindersJson(JsonOut& out, const Reminder* reminders, uint8_t count, uint32_t version);
 
 /** @brief GET /api/settings. The Wi-Fi password and the PIN are never in it. */
 void writeSettingsJson(JsonOut& out, const Settings& settings, bool is24Hour);

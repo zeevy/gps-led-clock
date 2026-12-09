@@ -74,3 +74,13 @@ bool AccessPinGate::check(uint32_t expected, uint32_t given, uint32_t nowMs) {
   }
   return false;
 }
+
+AccessPinTry accessPinTry(AccessPinGate& gate, uint32_t expected, const char* text, uint32_t nowMs) {
+  if (gate.isLocked(nowMs)) return PIN_LOCKED;
+  uint32_t given = 0;
+  bool digits = accessPinParse(text, &given);
+  if (!digits || expected >= ACCESS_PIN_MODULUS) given = expected + 1;  // counted as a wrong try
+  bool right = gate.check(expected, given, nowMs);
+  if (!digits) return PIN_NOT_6_DIGITS;
+  return right ? PIN_RIGHT : PIN_WRONG;
+}

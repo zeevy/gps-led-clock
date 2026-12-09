@@ -63,8 +63,8 @@ test('draws every setting from the clock', async ({ page }) => {
   await expect(page.getByLabel('Welcome text')).toHaveValue('Arduino 32x8 GPS Clock');
   await expect(page.getByLabel('Characters used')).toHaveText('22 / 32');
   await group(page, 'Place');
-  await expect(page.getByLabel('Latitude')).toHaveValue('17.385');
-  await expect(page.getByLabel('Longitude')).toHaveValue('78.4867');
+  await expect(page.getByLabel('Latitude')).toHaveValue('17.39');
+  await expect(page.getByLabel('Longitude')).toHaveValue('78.49');
   await group(page, 'Power');
   await expect(page.getByRole('switch', { name: 'Power saving' })).toHaveAttribute('aria-checked', 'false');
 });
@@ -193,7 +193,7 @@ test('the welcome text keeps only what the clock can show, as it is typed', asyn
   await expect(page.getByRole('status').filter({ hasText: 'Welcome text saved.' })).toBeVisible();
 });
 
-test('the place: typed, checked, rounded to 4 decimals, and cleared', async ({ page }) => {
+test('the place: typed, checked, rounded to 2 decimals, and cleared', async ({ page }) => {
   await open(page);
   await group(page, 'Place');
   await expect(page.getByText('cannot share this phone\'s place with a page on plain http')).toBeVisible();
@@ -212,7 +212,9 @@ test('the place: typed, checked, rounded to 4 decimals, and cleared', async ({ p
   await lon.fill('77.594566');
   let sent = nextPost(page, '/api/settings');
   await page.getByRole('button', { name: 'Save place' }).click();
-  expect(await sent).toEqual({ lat: '12.9716', lon: '77.5946' });
+  expect(await sent).toEqual({ lat: '12.97', lon: '77.59' });
+  await expect(lat).toHaveValue('12.97');
+  await expect(lon).toHaveValue('77.59');
   sent = nextPost(page, '/api/settings');
   await page.getByRole('button', { name: 'Clear' }).click();
   expect(await sent).toEqual({ lat: '', lon: '' });

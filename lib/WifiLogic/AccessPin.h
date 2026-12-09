@@ -57,4 +57,16 @@ struct AccessPinGate {
   bool check(uint32_t expected, uint32_t given, uint32_t nowMs);
 };
 
+/** @brief How one typed PIN went */
+enum AccessPinTry : uint8_t { PIN_RIGHT, PIN_NOT_6_DIGITS, PIN_WRONG, PIN_LOCKED };
+
+/**
+ * @brief Checks a typed PIN and counts it, for the sign in, a PIN change and the setup
+ * page. A text that is not 6 digits counts as a wrong try too, or the length check would
+ * be a free guess. While locked nothing is counted.
+ * @param expected the PIN, or a value of ACCESS_PIN_MODULUS or more when there is none yet,
+ * which nothing matches
+ */
+AccessPinTry accessPinTry(AccessPinGate& gate, uint32_t expected, const char* text, uint32_t nowMs);
+
 #endif // ACCESS_PIN_H

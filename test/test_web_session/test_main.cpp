@@ -141,6 +141,22 @@ static void test_new_pin_ends_every_session() {
   TEST_ASSERT_FALSE(in(sessions, second, 0));
 }
 
+static void test_sign_out_ends_only_that_session() {
+  WebSessions sessions;
+  char first[33], second[33];
+  openWith(sessions, 1, 0, first);
+  openWith(sessions, 5, 0, second);
+  char header[80];
+  snprintf(header, sizeof(header), "theme=dark; gcsid=%s", first);
+  sessions.end(header, 1000);
+  TEST_ASSERT_FALSE(in(sessions, first, 1000));
+  TEST_ASSERT_TRUE(in(sessions, second, 1000));  // the other browser stays signed in
+  sessions.end(header, 1000);                    // signed out already: nothing happens
+  sessions.end(nullptr, 1000);                   // no cookie at all
+  sessions.end("gcsid=00000000000000000000000000000000", 1000);
+  TEST_ASSERT_TRUE(in(sessions, second, 1000));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_cookie_text_and_token);
@@ -152,5 +168,6 @@ int main() {
   RUN_TEST(test_bad_cookies_are_not_signed_in);
   RUN_TEST(test_no_session_and_empty_slots_never_match);
   RUN_TEST(test_new_pin_ends_every_session);
+  RUN_TEST(test_sign_out_ends_only_that_session);
   return UNITY_END();
 }

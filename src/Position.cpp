@@ -16,6 +16,7 @@
 #include "Storage.h"
 
 #if HAS_WIFI
+#include <Settings.h>
 #include <TimeZone.h>
 #endif
 
@@ -37,6 +38,12 @@ void updatePosition() {
   if (validPosition(savedPosition.latitude, savedPosition.longitude) &&
       !movedOver1Km(savedPosition.latitude, savedPosition.longitude, latitude, longitude)) return;
 
+  #if HAS_WIFI
+  // 2 decimals, about 1 km, since the web page shows it on the home network. That is
+  // at most 0.8 km off, so the next fix at the same place does not save it again.
+  latitude = roundedPosition(latitude);
+  longitude = roundedPosition(longitude);
+  #endif
   savedPosition = { latitude, longitude };
   writePosition(savedPosition);
   sunDay = NO_DAY;  // the sun times change with the place

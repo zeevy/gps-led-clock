@@ -21,7 +21,7 @@ Each folder tests one file of a library and is named after it. `test_web_form` a
 | `test_sound` | `ClockLogic/Sound` | the beep, chime and alarm patterns |
 | `test_sun` | `ClockLogic/Sun` | sunrise and sunset, the saved position |
 | `test_text_writer` | `ClockLogic/TextWriter` | the text writer |
-| `test_access_pin` | `WifiLogic/AccessPin` | the web UI PIN and the lock after wrong tries |
+| `test_access_pin` | `WifiLogic/AccessPin` | the web UI PIN, a typed PIN, and the lock after wrong tries |
 | `test_firmware_file` | `WifiLogic/FirmwareFile` | the firmware file check, the trial of a new firmware |
 | `test_firmware_upload` | `WifiLogic/FirmwareUpload` | the steps of an upload request: refusals, time limit, percent, the answer |
 | `test_flash_text` | `WifiLogic/FlashText` | the fixed texts: compare, copy cut to fit, format |
@@ -37,7 +37,8 @@ Each folder tests one file of a library and is named after it. `test_web_form` a
 | `test_time_zone` | `WifiLogic/TimeZone` | the time zone rules, UTC from a local time |
 | `test_web_form` | `WifiLogic/WebForm`, `include/core/web_limits.h` | the web UI forms, the POST size limit |
 | `test_web_json` | `WifiLogic/WebJson` | the web UI JSON replies |
-| `test_web_session` | `WifiLogic/WebSession` | who is signed in: the 30 minutes, the 4 slots, the cookie |
+| `test_web_origin` | `WifiLogic/WebOrigin` | the Host and Origin a request needs on the home network |
+| `test_web_session` | `WifiLogic/WebSession` | who is signed in: the 30 minutes, the 4 slots, the cookie, sign out |
 | `test_web_socket_text` | `WifiLogic/WebSocketText` | the WebSocket key and frames |
 | `test_wifi_join` | `WifiLogic/WifiJoin` | joining Wi-Fi, the setup hotspot, power saving, names, the network list |
 

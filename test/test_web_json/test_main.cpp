@@ -102,7 +102,7 @@ static void test_settings_json_never_has_the_password_or_pin() {
   TEST_ASSERT_EQUAL_STRING(
     "{\"zone\":\"Asia/Kolkata\",\"rule\":\"IST-5:30\",\"h24\":true,\"dayBri\":10,\"nightBri\":5,"
     "\"briMode\":\"sun\",\"nightFrom\":21,\"nightTo\":7,\"chime\":false,\"infoEvery\":150,"
-    "\"welcome\":\"Arduino 32x8 GPS Clock\",\"saving\":false,\"ha\":false,\"lat\":17.385,\"lon\":78.4867}",
+    "\"welcome\":\"Arduino 32x8 GPS Clock\",\"saving\":false,\"ha\":false,\"lat\":17.39,\"lon\":78.49}",  // a value saved with more decimals goes out with 2
     buffer);
   TEST_ASSERT_NULL(strstr(buffer, "secret123"));
   TEST_ASSERT_NULL(strstr(buffer, "482913"));
@@ -191,15 +191,15 @@ static void test_alarms_json() {
   AlarmSetting alarms[] = { { 6, 30, MONDAY_TO_FRIDAY }, { 8, 0, WEEKEND | ALARM_OFF } };
   char buffer[200];
   JsonOut out(buffer, sizeof(buffer));
-  writeAlarmsJson(out, alarms, 2);
+  writeAlarmsJson(out, alarms, 2, 4294967295UL);
   TEST_ASSERT_TRUE(out.ok());
   TEST_ASSERT_EQUAL_STRING(
-    "{\"max\":8,\"alarms\":[{\"h\":6,\"m\":30,\"days\":62,\"on\":true},{\"h\":8,\"m\":0,\"days\":65,\"on\":false}]}",
+    "{\"version\":4294967295,\"max\":8,\"alarms\":[{\"h\":6,\"m\":30,\"days\":62,\"on\":true},{\"h\":8,\"m\":0,\"days\":65,\"on\":false}]}",
     buffer);
 
   JsonOut none(buffer, sizeof(buffer));
-  writeAlarmsJson(none, alarms, 0);
-  TEST_ASSERT_EQUAL_STRING("{\"max\":8,\"alarms\":[]}", buffer);
+  writeAlarmsJson(none, alarms, 0, 0);
+  TEST_ASSERT_EQUAL_STRING("{\"version\":0,\"max\":8,\"alarms\":[]}", buffer);
 }
 
 static void test_reminders_json() {
@@ -211,10 +211,10 @@ static void test_reminders_json() {
   };
   char buffer[700];
   JsonOut out(buffer, sizeof(buffer));
-  writeRemindersJson(out, reminders, 4);
+  writeRemindersJson(out, reminders, 4, 12);
   TEST_ASSERT_TRUE(out.ok());
   TEST_ASSERT_EQUAL_STRING(
-    "{\"max\":8,\"reminders\":["
+    "{\"version\":12,\"max\":8,\"reminders\":["
     "{\"repeat\":\"yearly\",\"days\":0,\"year\":0,\"day\":25,\"month\":12,\"h\":9,\"m\":0,\"countdown\":10,"
     "\"text\":\"CHRISTMAS\"},"
     "{\"repeat\":\"monthly\",\"days\":0,\"year\":0,\"day\":31,\"month\":0,\"h\":10,\"m\":5,\"countdown\":0,"
@@ -235,7 +235,7 @@ static void test_eight_long_reminders_fit_the_reply() {
   }
   char buffer[2048];  // the reply buffer of WebUi.cpp
   JsonOut out(buffer, sizeof(buffer));
-  writeRemindersJson(out, reminders, SETTINGS_MAX_REMINDERS);
+  writeRemindersJson(out, reminders, SETTINGS_MAX_REMINDERS, 4294967295UL);  // the longest version too
   TEST_ASSERT_TRUE(out.ok());
 }
 

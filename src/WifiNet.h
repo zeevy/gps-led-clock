@@ -73,8 +73,9 @@ void netOpenHotspot(uint32_t nowMs);
 void netSyncNow();
 
 /**
- * @brief Text to scroll once: the hotspot name and password when it opens, or the
- * address after joining a network, with the PIN after a setup
+ * @brief Text to scroll once: the PIN after each start, the hotspot name and password
+ * when it opens and every minute while it is open, or the address after joining a
+ * network, with the PIN after a setup
  * @return false when there is nothing to scroll
  */
 bool netTakeScroll(char* text, size_t size);

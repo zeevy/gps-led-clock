@@ -117,20 +117,37 @@ export function upload(path, file, asForm, progress) {
   });
 }
 
+// After 5 wrong PINs the clock waits a while, longer each time, and says
+// how long. The error for that answer.
+function tooMany(res, text) {
+  const wait = res.headers.get('Retry-After');
+  // Up to whole minutes, so "Try again in 2 min" is not too early
+  const sec = Number(wait);
+  const shown = sec >= 60 ? Math.ceil(sec / 60) * 60 : sec;
+  return new Error(wait ? `Too many wrong PINs. Try again in ${duration(shown)}.` : text.trim() || 'Too many wrong PINs. Try again later.');
+}
+
 // Signs in with the PIN. Resolves on success. Throws with the clock's
-// reason. After 5 wrong PINs the clock waits a while, longer each time, and
-// says how long.
+// reason.
 export async function signIn(pin) {
   const { res, text } = await call('/api/auth', { method: 'POST', body: new URLSearchParams({ pin }) });
-  if (res.status === 429) {
-    const wait = res.headers.get('Retry-After');
-    // Up to whole minutes, so "Try again in 2 min" is not too early
-    const sec = Number(wait);
-    const shown = sec >= 60 ? Math.ceil(sec / 60) * 60 : sec;
-    throw new Error(wait ? `Too many wrong PINs. Try again in ${duration(shown)}.` : text.trim() || 'Too many wrong PINs. Try again later.');
-  }
+  if (res.status === 429) throw tooMany(res, text);
   if (!res.ok) throw refusal(res, text.trim());
   signedIn.value = true;
+}
+
+// Changes the PIN, with the old one. A new PIN signs every browser out.
+// Resolves to the clock's words. Throws with the clock's reason. A wrong old
+// PIN is a 403 too, and counts as a wrong PIN for signing in. So after a 403
+// the page asks whether it is still signed in, and opens the PIN dialog only
+// when it is not.
+export async function changePin(old, pin) {
+  const { res, text } = await call('/api/pin', { method: 'POST', body: new URLSearchParams({ old, pin }) });
+  if (res.status === 429) throw tooMany(res, text);
+  if (res.status === 403 && !(await checkSignIn())) pinAsked.value = true;
+  if (!res.ok) throw refusal(res, text.trim());
+  signedIn.value = false;
+  return text.trim();
 }
 
 let running = false; // the page is in view

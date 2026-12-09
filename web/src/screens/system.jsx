@@ -1,14 +1,14 @@
 // System: the firmware and its update, the chip, its memory and sensors,
-// the GPS, signing in, a new PIN, and a restart. The hardware
+// the GPS, signing in and out, a new PIN, and a restart. The hardware
 // facts are read when the screen opens and again every 5 s while it shows.
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { checkSignIn, pinAsked, signedIn, state, upload } from '../data/clock.js';
+import { changePin, checkSignIn, pinAsked, signedIn, state, upload } from '../data/clock.js';
 import { act, say } from '../data/act.js';
 import { checkFirmware } from '../data/firmware.js';
 import { system } from '../data/reads.js';
 import { BOARDS, count, duration, kb, size } from '../data/format.js';
 import LIMITS from '../data/limits.json';
-import { Ask, Banner, Bar, Button, Card, Chip, FactRows, INPUT, Loading, Modal, SettingRow, StatusHead, Unread } from '../ui/kit.jsx';
+import { Ask, Banner, Bar, Button, Card, FactRows, INPUT, Loading, Modal, SettingRow, StatusHead, Unread } from '../ui/kit.jsx';
 
 const EVERY_MS = 5000;
 
@@ -53,6 +53,11 @@ export function System() {
   }, []);
   const restart = async () => {
     if (await act('/api/reboot', {}, true)) setAway({ up: s.up });
+  };
+  // The clock ends this browser's session. The PIN is asked for again only
+  // at the next change.
+  const signOut = async () => {
+    if (await act('/api/logout', {}, true)) signedIn.value = false;
   };
   async function choose(e) {
     const file = e.currentTarget.files?.[0];
@@ -191,13 +196,15 @@ export function System() {
         </Card>
       )}
       <Card title="Access" icon="lock" class="md:col-span-2">
-        <SettingRow icon="lock-open" title="Sign in" note={signedIn.value ? 'This browser can change the clock.' : `Changes need the ${LIMITS.pinDigits} digit PIN.`}>
+        <SettingRow
+          icon={signedIn.value ? 'lock-open' : 'lock'}
+          title={signedIn.value ? 'Signed in' : 'Sign in'}
+          note={signedIn.value ? 'This browser can change the clock.' : `Changes need the ${LIMITS.pinDigits} digit PIN.`}
+        >
           {signedIn.value ? (
-            <span>
-              <Chip tone="good" icon="lock-open">
-                Signed in
-              </Chip>
-            </span>
+            <Button kind="secondary" icon="lock" onClick={signOut}>
+              Sign out
+            </Button>
           ) : (
             <Button kind="secondary" icon="lock" onClick={() => (pinAsked.value = true)}>
               Sign in
@@ -284,9 +291,10 @@ function UpdateForm({ update, esp32, max, sent, onSend, onAgain, onClose }) {
   );
 }
 
-// A new PIN, typed twice. The clock ends the session, so the page asks for
-// the new PIN at once.
+// The old PIN, then a new PIN typed twice. The clock ends the session, so
+// the page asks for the new PIN at once. A refusal shows in the form.
 function PinForm({ onClose }) {
+  const [old, setOld] = useState('');
   const [pin, setPin] = useState('');
   const [again, setAgain] = useState('');
   const [error, setError] = useState('');
@@ -294,28 +302,31 @@ function PinForm({ onClose }) {
   const digits = (v) => v.replace(/\D/g, '').slice(0, LIMITS.pinDigits);
   async function submit(e) {
     e.preventDefault();
+    if (old.length !== LIMITS.pinDigits) return setError(`The old PIN is ${LIMITS.pinDigits} digits.`);
     if (pin.length !== LIMITS.pinDigits) return setError(`A PIN is ${LIMITS.pinDigits} digits.`);
     if (pin !== again) return setError('The two PINs are not the same.');
     setError('');
     setBusy(true);
     // Sent, never drawn: the page keeps no copy of the PIN.
-    if (await act('/api/pin', { pin }, true)) {
+    try {
+      say(await changePin(old, pin));
       onClose();
-      signedIn.value = false;
       pinAsked.value = true;
-      return;
+    } catch (x) {
+      setError(x.message);
+      setBusy(false);
     }
-    setBusy(false);
   }
-  const box = (label, value, set) => (
+  const box = (label, value, set, autocomplete = 'new-password') => (
     <label class="grid gap-1">
       <span class="label">{label}</span>
-      <input aria-label={label} class={`${INPUT} num`} inputmode="numeric" type="password" maxLength={LIMITS.pinDigits} value={value} onInput={(e) => set(digits(e.currentTarget.value))} autocomplete="new-password" />
+      <input aria-label={label} class={`${INPUT} num`} inputmode="numeric" type="password" maxLength={LIMITS.pinDigits} value={value} onInput={(e) => set(digits(e.currentTarget.value))} autocomplete={autocomplete} />
     </label>
   );
   return (
     <Modal title="Change PIN" onClose={onClose}>
       <form onSubmit={submit} class="grid gap-4">
+        <div class="grid grid-cols-2 gap-2">{box('Old PIN', old, setOld, 'current-password')}</div>
         <div class="grid grid-cols-2 gap-2">
           {box('New PIN', pin, setPin)}
           {box('New PIN again', again, setAgain)}

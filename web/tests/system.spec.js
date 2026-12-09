@@ -1,5 +1,6 @@
 // System: the firmware and the board, the hardware facts and how they are
-// read, signed in or not, a new PIN, and a restart asked first.
+// read, signed in or not, signing out, a new PIN with the old one, and a
+// restart asked first.
 import { expect, test } from '@playwright/test';
 import { card, clockState, clockSystem, nextPost, stopClock } from './clock.js';
 
@@ -137,8 +138,30 @@ test('signed in', async ({ page }) => {
   await open(page, { signed: true });
   const access = card(page, 'Access');
   await expect(access.getByText('Signed in', { exact: true })).toBeVisible();
+  await expect(access).toContainText('This browser can change the clock.');
   await expect(access.getByRole('button', { name: 'Sign in' })).toHaveCount(0);
+  await expect(access.getByRole('button', { name: 'Sign out' })).toBeVisible();
   await expect(page.getByRole('banner').getByRole('button', { name: 'Signed in' })).toBeVisible();
+});
+
+test('Sign out: the clock ends the session, and the PIN is not asked for at once', async ({ page }) => {
+  await open(page, { signed: true });
+  await page.route('**/api/logout', (route) => route.fulfill({ contentType: 'text/plain', body: 'Signed out.' }));
+  const access = card(page, 'Access');
+  const sent = nextPost(page, '/api/logout');
+  await access.getByRole('button', { name: 'Sign out' }).click();
+  expect(await sent).toEqual({});
+  await expect(page.getByRole('status').filter({ hasText: 'Signed out.' })).toBeVisible();
+  await expect(access.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  await expect(access.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
+  await expect(access).toContainText('Changes need the 6 digit PIN.');
+  await expect(page.getByRole('banner').getByRole('button', { name: 'Sign in' })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('no Sign out while not signed in', async ({ page }) => {
+  await open(page);
+  await expect(card(page, 'Access').getByRole('button', { name: 'Sign out' })).toHaveCount(0);
 });
 
 test('not signed in, and Sign in opens the PIN dialog', async ({ page }) => {
@@ -169,11 +192,18 @@ test('a wrong PIN, and too many, show what the clock says', async ({ page }) => 
   await expect(dialog.getByText('Too many wrong PINs. Try again in 42 s.')).toBeVisible();
 });
 
-test('a new PIN is typed twice, sent, and the page asks for it', async ({ page }) => {
+test('the old PIN and a new one typed twice are sent, and the page asks for the new one', async ({ page }) => {
   await open(page, { signed: true });
   await page.route('**/api/pin', (route) => route.fulfill({ contentType: 'text/plain', body: 'PIN changed. Sign in again with the new PIN.' }));
   await page.getByRole('button', { name: 'Change PIN' }).click();
   const form = page.getByRole('dialog');
+  await expect(form.getByLabel('Old PIN')).toHaveAttribute('autocomplete', 'current-password');
+  await expect(form.getByLabel('New PIN', { exact: true })).toHaveAttribute('autocomplete', 'new-password');
+  await form.getByRole('button', { name: 'Change PIN' }).click();
+  await expect(form.getByText('The old PIN is 6 digits.')).toBeVisible();
+  await form.getByLabel('Old PIN').fill('12a345');
+  await expect(form.getByLabel('Old PIN')).toHaveValue('12345');
+  await form.getByLabel('Old PIN').fill('123456');
   await form.getByLabel('New PIN', { exact: true }).fill('65432');
   await form.getByRole('button', { name: 'Change PIN' }).click();
   await expect(form.getByText('A PIN is 6 digits.')).toBeVisible();
@@ -184,8 +214,48 @@ test('a new PIN is typed twice, sent, and the page asks for it', async ({ page }
   await form.getByLabel('New PIN again').fill('654321');
   const sent = nextPost(page, '/api/pin');
   await form.getByRole('button', { name: 'Change PIN' }).click();
-  expect(await sent).toEqual({ pin: '654321' });
+  expect(await sent).toEqual({ old: '123456', pin: '654321' });
   await expect(page.getByRole('status').filter({ hasText: 'PIN changed. Sign in again with the new PIN.' })).toBeVisible();
+  await expect(page.getByRole('dialog').getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await expect(page.getByRole('banner').getByRole('button', { name: 'Sign in' })).toBeVisible();
+});
+
+// Fills the PIN form with a right shape, and sends it
+async function changePin(page) {
+  await page.getByRole('button', { name: 'Change PIN' }).click();
+  const form = page.getByRole('dialog');
+  await form.getByLabel('Old PIN').fill('111111');
+  await form.getByLabel('New PIN', { exact: true }).fill('654321');
+  await form.getByLabel('New PIN again').fill('654321');
+  await form.getByRole('button', { name: 'Change PIN' }).click();
+  return form;
+}
+
+test('a wrong old PIN shows in the form, and the browser stays signed in', async ({ page }) => {
+  await open(page, { signed: true });
+  let tries = 0;
+  await page.route('**/api/pin', (route) =>
+    ++tries === 1
+      ? route.fulfill({ status: 403, contentType: 'text/plain', body: 'The old PIN is not right.' })
+      : route.fulfill({ status: 429, contentType: 'text/plain', body: 'Too many wrong PINs. Try again later.' }),
+  );
+  const form = await changePin(page);
+  await expect(form.getByText('The old PIN is not right.')).toBeVisible();
+  await expect(form.getByRole('heading', { name: 'Change PIN' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toHaveCount(0);
+  await expect(page.getByRole('banner').getByRole('button', { name: 'Signed in' })).toBeVisible();
+  await form.getByRole('button', { name: 'Change PIN' }).click();
+  await expect(form.getByText('Too many wrong PINs. Try again later.')).toBeVisible();
+  await expect(form.getByRole('button', { name: 'Change PIN' })).toBeEnabled();
+});
+
+test('a PIN change refused for a session that ended opens the PIN dialog', async ({ page }) => {
+  await open(page, { signed: true });
+  await page.route('**/api/pin', (route) => route.fulfill({ status: 403, contentType: 'text/plain', body: 'Enter the PIN first.' }));
+  await page.unroute('**/api/session');
+  await page.route('**/api/session', (route) => route.fulfill({ json: { in: false } }));
+  const form = await changePin(page);
+  await expect(form.getByText('Enter the PIN first.')).toBeVisible();
   await expect(page.getByRole('dialog').getByRole('heading', { name: 'Sign in' })).toBeVisible();
   await expect(page.getByRole('banner').getByRole('button', { name: 'Sign in' })).toBeVisible();
 });

@@ -60,7 +60,7 @@ class UploadFlow {
   /**
    * @brief The first piece of a file
    * @param length the whole body, for the progress, 0 or less when not known
-   * @param onHome false while the hotspot is open
+   * @param onHome false while the hotspot is open, or for a request from another page (WebOrigin.h)
    */
   void begin(long length, bool onHome, bool signedIn, uint32_t nowMs);
 

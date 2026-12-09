@@ -41,7 +41,7 @@
 
 static const uint32_t NET_STEP_MS = 100;                  // the Wi-Fi rules run this often
 static const uint32_t REPLY_GAP_MS = 1000;                // the setup page's reply gets out before the radio switches
-static const uint32_t HOTSPOT_SCROLL_MS = 60 * 1000UL;    // with no network saved, the hotspot scrolls this often
+static const uint32_t HOTSPOT_SCROLL_MS = 60 * 1000UL;    // while the hotspot is open, its name and key scroll this often
 static const uint32_t SYSTEM_CLOCK_SET_MS = 60 * 1000UL;  // the GPS sets the system clock this often
 
 static const Settings* settings = nullptr;
@@ -66,6 +66,8 @@ static char scrollText[NET_TEXT_SIZE];
 static bool scrollDue = false;
 static uint32_t lastHotspotScrollMs = 0;
 static bool showPin = false;      // the next "WIFI OK" scroll also shows the PIN: after a setup or a new PIN
+static bool startPinDue = false;  // the PIN scrolls once after each start, so it can be read with no network
+static AccessPinGate setupGate;   // wrong PINs on the setup page. The web UI has its own: both never run at once
 
 static bool newLoginDue = false;  // the setup page or the web UI saved a network: try it after REPLY_GAP_MS
 static uint32_t newLoginMs = 0;
@@ -77,6 +79,15 @@ static uint32_t systemClockSetMs = 0;
 
 static bool hasLogin() {
   return settings->wifiName[0] != '\0';
+}
+
+/**
+ * A network is saved and a PIN made: then the setup page asks for the PIN, so the hotspot
+ * key alone cannot change the network. Not until the first join after a new PIN or a setup:
+ * the matrix has not shown the PIN yet, and the network came through this page or the cable.
+ */
+static bool setupNeedsPin() {
+  return hasLogin() && settings->webPin != NO_PIN && !showPin;
 }
 
 // ----------------------------------------------------------------------------
@@ -226,6 +237,12 @@ static void sendSetupPage() {
                   "<option value=24%s>24 hour</option></select></label>"),
              format24 ? "" : " selected", format24 ? " selected" : "");
   server.sendContent(line, strlen(line));
+  if (setupNeedsPin()) {
+    static const char PIN_BOX[] PROGMEM =
+      "<label>Web PIN<input name=pin type=password inputmode=numeric maxlength=6 autocomplete=off></label>"
+      "<p>The 6 digits the matrix scrolls after each start.</p>";
+    server.sendContent_P(PIN_BOX);
+  }
   static const char FORM_BOTTOM[] PROGMEM =
     "<button>Save</button></form>"
     "<p>The clock joins the network and closes this hotspot. Then this phone goes back to its own Wi-Fi.</p>";
@@ -239,6 +256,19 @@ static void saveSetup() {
   String picked = server.arg(F("n"));
   String password = server.arg(F("p"));
   const char* name = typed.length() > 0 ? typed.c_str() : picked.c_str();
+  bool pinChecked = setupNeedsPin();
+  if (pinChecked) {
+    switch (accessPinTry(setupGate, settings->webPin, server.arg(F("pin")).c_str(), millis())) {
+      case PIN_RIGHT: break;
+      case PIN_LOCKED:
+        sendMessagePage(429, PSTR("<h2>Not saved</h2><p>Too many wrong PINs. Try again later.</p><p><a href=/>Back</a></p>"), name);
+        return;
+      default:
+        sendMessagePage(403, PSTR("<h2>Not saved</h2><p>That PIN is not right. The matrix scrolls it after each start.</p>"
+                                  "<p><a href=/>Back</a></p>"), name);
+        return;
+    }
+  }
   if (!netSetLogin(name, password.c_str())) {
     sendMessagePage(400, PSTR("<h2>Not saved</h2><p>Check the network \"%s\". " WIFI_LOGIN_ERROR "</p>"
                               "<p><a href=/>Back</a></p>"), name);
@@ -248,7 +278,9 @@ static void saveSetup() {
   sendMessagePage(200, PSTR("<h2>Saved</h2><p>The clock now joins \"%s\" and closes this hotspot. "
                             "When it joins, the matrix scrolls its address.</p>"
                             "<p>If the password is wrong, the hotspot opens again in about 20 seconds.</p>"), name);
-  netLoginChanged(true);  // the first join after a setup shows the web PIN
+  // The first join shows the web PIN, unless it was just typed: then a failed join keeps
+  // asking for it, and the hotspot key alone cannot change the network
+  netLoginChanged(!pinChecked);
 }
 
 void netIpText(const IPAddress& address, char* text) {
@@ -426,8 +458,8 @@ static void step(uint32_t nowMs, bool gpsTime) {
   if (ntpWanted && !sntpOn) startNtp();
   else if (!ntpWanted && sntpOn) stopNtp();
 
-  // While nobody has set the clock up, the hotspot keeps showing how to join it
-  if (portalOn && !in.hasLogin && nowMs - lastHotspotScrollMs >= HOTSPOT_SCROLL_MS) {
+  // While the hotspot is open, the matrix keeps showing how to join it
+  if (portalOn && nowMs - lastHotspotScrollMs >= HOTSPOT_SCROLL_MS) {
     netHotspotText(scrollText, sizeof(scrollText));
     scrollDue = true;
     lastHotspotScrollMs = nowMs;
@@ -444,6 +476,7 @@ void netBegin(const Settings* saved, void (*sendPage)(), void (*closeKeptPages)(
   readMac(mac);
   formatHotspotName(hotspotName, sizeof(hotspotName), mac);
   formatHostName(hostName, sizeof(hostName), mac);
+  startPinDue = settings->webPin != NO_PIN;  // a new clock has none yet: the first join shows it
 
   setZoneRule(settings->zoneRule);
 #if defined(ARDUINO_ARCH_ESP8266)
@@ -496,6 +529,13 @@ void netOpenHotspot(uint32_t nowMs) {
 }
 
 bool netTakeScroll(char* text, size_t size) {
+  if (startPinDue) {
+    startPinDue = false;
+    char pin[ACCESS_PIN_DIGITS + 1];
+    accessPinFormat(settings->webPin, pin);
+    snprintf_P(text, size, PSTR(SECRET_TEXT_START_PIN), pin);
+    return true;
+  }
   if (!scrollDue) return false;
   scrollDue = false;
   strlcpy(text, scrollText, size);

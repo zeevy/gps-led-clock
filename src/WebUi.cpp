@@ -17,6 +17,7 @@
 #include <PageSend.h>
 #include <WebForm.h>
 #include <WebJson.h>
+#include <WebOrigin.h>
 #include <WebSession.h>
 #include <WebSocketText.h>
 #include <WifiJoin.h>
@@ -45,6 +46,11 @@ static const Settings* settings = nullptr;
 
 static AccessPinGate gate;
 static WebSessions sessions;
+
+// Each change of a list adds one, so a page that read it before gets 409 (formVersionMatches).
+// Starts at random, so a page from before a restart does not match by chance.
+static uint32_t alarmsVersion = 0;
+static uint32_t remindersVersion = 0;
 
 static bool restartDue = false;
 static uint32_t restartAtMs = 0;
@@ -79,10 +85,22 @@ static void sendJson(const JsonOut& out) {
   server->sendContent(out.json(), out.length());
 }
 
-/** While the hotspot is open only the setup page answers. */
+/** From the home network, to the clock's address or name, from its own page or a tool (WebOrigin.h) */
+static bool fromOwnPage() {
+  if (netHotspotOpen()) return false;
+  String host = server->hostHeader();
+  if (!webHostAllowed(host.c_str(), netHostName())) return false;
+  return !server->hasHeader(F("Origin")) || webOriginAllowed(server->header(F("Origin")).c_str(), host.c_str());
+}
+
+/** While the hotspot is open only the setup page answers. On the home network only the clock's own page. */
 static bool onHomeNetwork() {
-  if (!netHotspotOpen()) return true;
-  sendText(404, F("Not found"));
+  if (netHotspotOpen()) {
+    sendText(404, F("Not found"));
+    return false;
+  }
+  if (fromOwnPage()) return true;
+  sendText(403, F("Open the page at the clock's own address."));
   return false;
 }
 
@@ -111,27 +129,36 @@ static void sendSignedIn() {
   sendText(200, F("Signed in."));
 }
 
+/**
+ * Checks a typed PIN with the gate. Sends the refusal and returns false when it is not
+ * the right one: 400 for not 6 digits, 403 with wrongText, 429 while locked.
+ */
+static bool rightPin(const char* typed, FlashText digitsText, FlashText wrongText) {
+  uint32_t now = millis();
+  switch (accessPinTry(gate, settings->webPin, typed, now)) {
+    case PIN_RIGHT: return true;
+    case PIN_NOT_6_DIGITS: sendText(400, digitsText); return false;
+    case PIN_WRONG: sendText(403, wrongText); return false;
+    default: break;
+  }
+  char wait[12];
+  snprintf_P(wait, sizeof(wait), PSTR("%lu"), (unsigned long)((gate.retryAfterMs(now) + 999) / 1000));
+  server->sendHeader(F("Retry-After"), wait);
+  sendText(429, F("Too many wrong PINs. Try again later."));
+  return false;
+}
+
 static void handleAuth() {
   if (!onHomeNetwork()) return;
-  uint32_t now = millis();
-  if (gate.isLocked(now)) {
-    char wait[12];
-    snprintf_P(wait, sizeof(wait), PSTR("%lu"), (unsigned long)((gate.retryAfterMs(now) + 999) / 1000));
-    server->sendHeader(F("Retry-After"), wait);
-    sendText(429, F("Too many wrong PINs. Try again later."));
-    return;
-  }
-  uint32_t given = 0;
-  if (!accessPinParse(server->arg(F("pin")).c_str(), &given)) {
-    gate.check(settings->webPin, settings->webPin + 1, now);  // counts as wrong, or the length check is a free guess
-    sendText(400, F("A PIN is 6 digits."));
-    return;
-  }
-  if (settings->webPin == NO_PIN || !gate.check(settings->webPin, given, now)) {
-    sendText(403, F("That PIN is not right."));
-    return;
-  }
+  if (!rightPin(server->arg(F("pin")).c_str(), F("A PIN is 6 digits."), F("That PIN is not right."))) return;
   sendSignedIn();
+}
+
+static void handleLogout() {
+  if (!onHomeNetwork()) return;
+  if (server->hasHeader(F("Cookie"))) sessions.end(server->header(F("Cookie")).c_str(), millis());
+  server->sendHeader(F("Set-Cookie"), webSessionEndCookie());
+  sendText(200, F("Signed out."));
 }
 
 static void handleSession() {
@@ -150,6 +177,9 @@ static void handlePin() {
     sendText(400, F("A PIN is 6 digits."));
     return;
   }
+  // The old PIN too, so a browser left signed in cannot change it. Wrong tries count
+  // toward the same lock as the sign in.
+  if (!rightPin(server->arg(F("old")).c_str(), F("The old PIN is 6 digits."), F("The old PIN is not right."))) return;
   clockSetWebPin(pin);
   clockSaveLater();
   sessions.endAll();
@@ -237,6 +267,7 @@ static void pageLoop(uint32_t nowMs) {
 }
 
 void webSendPage() {
+  if (!onHomeNetwork()) return;
   if (server->header(F("If-None-Match")) == kWebPageEtag) {
     server->sendHeader(F("Cache-Control"), F("no-cache"));
     server->sendHeader(F("ETag"), kWebPageEtag);
@@ -418,14 +449,14 @@ static void handleHaChange() {
 static void handleAlarms() {
   if (!onHomeNetwork()) return;
   JsonOut out(reply, sizeof(reply));
-  writeAlarmsJson(out, settings->alarms, settings->alarmCount);
+  writeAlarmsJson(out, settings->alarms, settings->alarmCount, alarmsVersion);
   sendJson(out);
 }
 
 static void handleReminders() {
   if (!onHomeNetwork()) return;
   JsonOut out(reply, sizeof(reply));
-  writeRemindersJson(out, settings->reminders, settings->reminderCount);
+  writeRemindersJson(out, settings->reminders, settings->reminderCount, remindersVersion);
   sendJson(out);
 }
 
@@ -433,6 +464,10 @@ static void handleAlarmsChange() {
   FormField fields[FORM_FIELDS_MAX];
   int count = readSignedInForm(fields);
   if (count < 0) return;
+  if (!formVersionMatches(fields, (uint8_t)count, alarmsVersion)) {
+    sendText(409, F("Another page changed this list. Check it and try again."));
+    return;
+  }
   AlarmSetting list[SETTINGS_MAX_ALARMS];
   uint8_t size = 0;
   FlashText error = nullptr;
@@ -441,6 +476,7 @@ static void handleAlarmsChange() {
     return;
   }
   clockSetAlarms(list, size);
+  alarmsVersion++;
   sendText(200, F("Saved."));
 }
 
@@ -448,6 +484,10 @@ static void handleRemindersChange() {
   FormField fields[FORM_FIELDS_MAX];
   int count = readSignedInForm(fields);
   if (count < 0) return;
+  if (!formVersionMatches(fields, (uint8_t)count, remindersVersion)) {
+    sendText(409, F("Another page changed this list. Check it and try again."));
+    return;
+  }
   Reminder list[MAX_REMINDERS];
   uint8_t size = 0;
   FlashText error = nullptr;
@@ -456,6 +496,7 @@ static void handleRemindersChange() {
     return;
   }
   clockSetReminders(list, size);
+  remindersVersion++;
   sendText(200, F("Saved."));
 }
 
@@ -597,7 +638,7 @@ static BoardUpload uploadBoard;
 static UploadFlow upload(uploadBoard, WEB_MAX_UPLOAD_MS);
 
 static void uploadBegin(long length) {
-  upload.begin(length, !netHotspotOpen(), signedIn(), millis());
+  upload.begin(length, fromOwnPage(), signedIn(), millis());
 }
 
 #if defined(ARDUINO_ARCH_ESP8266)
@@ -634,7 +675,7 @@ static void handleFirmwarePiece() {
 #endif
 
 static void handleFirmwareDone() {
-  upload.done(!netHotspotOpen(), signedIn());
+  upload.done(fromOwnPage(), signedIn());
 }
 
 // ----------------------------------------------------------------------------
@@ -767,7 +808,9 @@ void webCloseKept() {
 void webBegin(PageServer& pageServer, const Settings* savedSettings) {
   server = &pageServer;
   settings = savedSettings;
-  static const char* HEADERS[] = { "Cookie", "If-None-Match", "Sec-WebSocket-Key", "Sec-WebSocket-Version" };
+  static const char* HEADERS[] = { "Cookie", "If-None-Match", "Origin", "Sec-WebSocket-Key", "Sec-WebSocket-Version" };
+  alarmsVersion = hardwareRandom();
+  remindersVersion = hardwareRandom();
   server->collectHeaders(HEADERS, sizeof(HEADERS) / sizeof(HEADERS[0]));
 
   server->on(F("/api/state"), HTTP_GET, handleState);
@@ -779,6 +822,7 @@ void webBegin(PageServer& pageServer, const Settings* savedSettings) {
   server->on(F("/api/session"), HTTP_GET, handleSession);
   server->on(F("/api/auth"), HTTP_POST, handleAuth);
   server->on(F("/api/pin"), HTTP_POST, handlePin);
+  server->on(F("/api/logout"), HTTP_POST, handleLogout);
   server->on(F("/api/ha"), HTTP_GET, handleHa);
   server->on(F("/api/ha"), HTTP_POST, handleHaChange);
   server->on(F("/api/alarms"), HTTP_GET, handleAlarms);

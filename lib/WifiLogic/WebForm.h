@@ -49,6 +49,13 @@ bool applySettingsForm(const FormField* fields, uint8_t count, Settings* setting
 bool applyHaForm(const FormField* fields, uint8_t count, Settings* settings, uint16_t* changed, FlashText* error);
 
 /**
+ * @brief true when a list form fits the list as it is now: its field v is the version
+ * the page read, or it has no v, as from a tool. false means another page changed the
+ * list since, and the page should read it again.
+ */
+bool formVersionMatches(const FormField* fields, uint8_t count, uint32_t version);
+
+/**
  * @brief Reads a POST /api/alarms form, the whole list: n, then a0 to a(n-1), each
  * "hour,minute,days,on" with days as the bits of Events.h (Sunday is 1)
  * @param alarms room for SETTINGS_MAX_ALARMS

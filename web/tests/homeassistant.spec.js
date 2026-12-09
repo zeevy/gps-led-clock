@@ -1,7 +1,8 @@
 // Home Assistant in Settings: the state the clock gives, read again while it
 // waits, Save with only the boxes changed, the saved password never shown,
 // turning it on with no broker and with power saving on, the Power row held
-// off, the page's own checks, a refusal, and the layout on a phone.
+// off, the page's own checks, the saved password held back from a new
+// broker, a refusal, and the layout on a phone.
 import { expect, test } from '@playwright/test';
 import { allPosts, card, clockSettings, clockState, nextGet, nextPost, phone, sample, stopClock } from './clock.js';
 
@@ -190,6 +191,34 @@ test('the page checks the boxes before it sends them', async ({ page }) => {
   await expect(page.getByText('The port is a number from 1 to 65535.')).toBeVisible();
   await expect(page.getByText('Use plain letters, digits and signs only.')).toBeVisible();
   expect(posts).toEqual([]);
+});
+
+test('a new broker needs the saved password typed again, or No password', async ({ page }) => {
+  await open(page, { ha: 'ha-online', change: (h) => Object.assign(h, { on: false, state: 'off' }) });
+  const posts = allPosts(page, '/api/ha');
+  const pass = page.getByLabel('Password', { exact: true });
+  const again = 'Type the password again for the new broker, or tick No password.';
+  await page.getByLabel('Address').fill('192.168.1.30');
+  await expect(pass).toHaveAttribute('placeholder', 'Type it again for the new broker');
+  await saveButton(page).click();
+  await expect(page.getByText(again)).toBeVisible();
+  // Turning on takes the new broker with it, so it is held back too
+  await toggle(page).click();
+  await expect(toggle(page)).toHaveAttribute('aria-checked', 'false');
+  expect(posts).toEqual([]);
+  // The broker as saved keeps the saved password
+  await page.getByLabel('Address').fill('192.168.1.20');
+  await expect(pass).toHaveAttribute('placeholder', 'Saved. Empty keeps it.');
+  await page.getByLabel('Address').fill('192.168.1.30');
+  await pass.fill('secret');
+  await expect(page.getByText(again)).toHaveCount(0);
+  let sent = nextPost(page, '/api/ha');
+  await saveButton(page).click();
+  expect(await sent).toEqual({ host: '192.168.1.30', password: 'secret' });
+  await page.getByRole('checkbox', { name: 'No password' }).check();
+  sent = nextPost(page, '/api/ha');
+  await saveButton(page).click();
+  expect(await sent).toEqual({ host: '192.168.1.30', password: '' });
 });
 
 test("a refusal shows the clock's reason and puts the switch back", async ({ page }) => {
