@@ -229,7 +229,7 @@ When a Wi-Fi is already saved, the setup page also asks for the web page PIN. So
 
 While the GPS gives the time, the clock uses it and the internet time (NTP) is off. Without GPS time, for example with no GPS module or far from a window, the clock asks NTP every 30 minutes. The NTP time holds for 1 hour after the next try, so one failed try changes nothing. With the GPS plugged in again, it goes back to the GPS. The serial monitor shows where the time comes from, for example `wifi=online time=ntp`.
 
-The Wi-Fi boards use a time zone rule, which also switches daylight saving on and off. Pick the zone on the [web page](#web-page). The first start uses the `TIME_ZONE` rule in `src/config.h`. The comments there have examples, and the [list of rules](https://github.com/nayarsystems/posix_tz_db/blob/master/zones.csv) has every city. India is `IST-5:30`, Sydney is `AEST-10AEDT,M10.1.0,M4.1.0/3`.
+The Wi-Fi boards use a time zone rule, which also switches daylight saving on and off. Pick the zone on the [web page](#web-page). The first start uses the `TIME_ZONE` rule in `src/config.h`. The comments there have examples, and the [list of rules](https://github.com/nayarsystems/posix_tz_db/blob/master/zones.csv) has every city. India is `IST-5:30`, Sydney is `AEST-10AEDT,M10.1.0,M4.1.0/3`. Greenland's rule changes the clock at 23:00 the day before (`/-1`), which the C library cannot read, so the clock changes at 00:00 there, an hour late.
 
 A clock with no GPS module works too. The GPS pin has its pull-up on, so an empty pin reads as a quiet line.
 
