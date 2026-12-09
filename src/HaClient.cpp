@@ -79,7 +79,7 @@ PubSubClient* mqtt = nullptr;
 HaRetry retry;
 Step step = STEP_IDLE;
 bool wifiOnline = false;
-const char* error = "";
+FlashText error = nullptr;  // why the last try failed, nullptr for none
 uint32_t stepMs = 0;
 uint32_t brokerIp = 0;  // network order, as lwIP keeps it
 
@@ -201,15 +201,15 @@ void onMessage(char* topic, uint8_t* payload, unsigned int length) {
   }
 }
 
-const char* connectError(int state) {
+FlashText connectError(int state) {
   switch (state) {
     case MQTT_CONNECT_BAD_CREDENTIALS:
     case MQTT_CONNECT_UNAUTHORIZED:
-      return "The broker refused the user or password.";
+      return F("The broker refused the user or password.");
     case MQTT_CONNECTION_TIMEOUT:
-      return "The broker took the connection but did not answer MQTT.";
+      return F("The broker took the connection but did not answer MQTT.");
     default:
-      return "The broker did not take the MQTT connection.";
+      return F("The broker did not take the MQTT connection.");
   }
 }
 
@@ -255,7 +255,7 @@ void send(const char* topic, const char* payload, bool retained) {
   if (!mqtt->publish(topic, payload, retained)) tcp->stop();
 }
 
-void fail(uint32_t nowMs, const char* why) {
+void fail(uint32_t nowMs, FlashText why) {
   stopCheck();
   if (tcp) tcp->stop();
   retry.failed(nowMs);
@@ -275,7 +275,7 @@ void wentOnline(uint32_t nowMs) {
   discoveryAtMs = nowMs;
   roomMs = nowMs;
   retry.succeeded();
-  error = "";
+  error = nullptr;
   step = STEP_ONLINE;
   debugLine(F("HOME ASSISTANT ONLINE"));
 }
@@ -360,7 +360,7 @@ void haUpdate(uint32_t nowMs, bool online) {
         brokerIp = lookupIp;
         startCheck(nowMs);
       } else if (lookupResult == RESULT_FAILED || nowMs - stepMs >= LOOKUP_LIMIT_MS) {
-        fail(nowMs, "The broker's name was not found. Try its IP address.");
+        fail(nowMs, F("The broker's name was not found. Try its IP address."));
       }
       break;
     case STEP_CHECK:
@@ -371,21 +371,21 @@ void haUpdate(uint32_t nowMs, bool online) {
           fail(nowMs, connectError(mqtt->state()));
         }
       } else if (checkResult == RESULT_REFUSED) {
-        fail(nowMs, "Nothing listens on the broker's port.");
+        fail(nowMs, F("Nothing listens on the broker's port."));
       } else if (checkResult == RESULT_FAILED || nowMs - stepMs >= CHECK_LIMIT_MS) {
-        fail(nowMs, "The broker did not answer.");
+        fail(nowMs, F("The broker did not answer."));
       }
       break;
     case STEP_ONLINE:
       // With no room even PubSubClient's 2-byte ping in loop() would wait (up to 10 s
       // in the ESP32 core), so nothing runs until there is room again
       if (mqtt->connected() && !roomToSend()) {
-        if (nowMs - roomMs >= STUCK_LIMIT_MS) fail(nowMs, "The connection to the broker dropped.");
+        if (nowMs - roomMs >= STUCK_LIMIT_MS) fail(nowMs, F("The connection to the broker dropped."));
         break;
       }
       roomMs = nowMs;
       if (!mqtt->loop()) {  // loop() also sees a dropped connection
-        fail(nowMs, "The connection to the broker dropped.");
+        fail(nowMs, F("The connection to the broker dropped."));
         break;
       }
       sendNext(nowMs);
@@ -397,7 +397,7 @@ void haSettingsSaved(bool changed) {
   if (!changed && step == STEP_ONLINE) return;  // nothing new, and the link works
   if (step != STEP_IDLE) stop(true);
   retry.succeeded();  // try at once
-  error = "";
+  error = nullptr;
 }
 
 void haFillView(HaView* view) {

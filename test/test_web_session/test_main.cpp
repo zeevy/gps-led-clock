@@ -35,7 +35,7 @@ static void test_cookie_text_and_token() {
   sessions.open(random, 1000, cookie, sizeof(cookie));
   TEST_ASSERT_EQUAL_STRING(
       "gcsid=0123abcd00000001ffffffff00000000; Path=/; Max-Age=1800; HttpOnly; SameSite=Strict", cookie);
-  TEST_ASSERT_EQUAL_STRING("gcsid=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict", WEB_SESSION_END_COOKIE);
+  TEST_ASSERT_EQUAL_STRING("gcsid=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict", flashAddress(webSessionEndCookie()));
 }
 
 static void test_signed_in_for_30_minutes() {

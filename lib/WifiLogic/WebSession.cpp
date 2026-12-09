@@ -12,9 +12,9 @@
 
 static const char COOKIE_AFTER_ANOTHER[] = "; gcsid=";
 static const char* const COOKIE_NAME = COOKIE_AFTER_ANOTHER + 2;
-const char WEB_SESSION_END_COOKIE[] = "gcsid=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict";
+FlashText webSessionEndCookie() { return F("gcsid=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict"); }
 
-static bool sameText(const char* a, const char* b, size_t length) {
+static bool sameBytes(const char* a, const char* b, size_t length) {
   uint8_t differ = 0;  // every byte is compared, so the time does not tell how much was right
   for (size_t i = 0; i < length; i++) differ |= (uint8_t)(a[i] ^ b[i]);
   return differ == 0;
@@ -47,7 +47,7 @@ bool WebSessions::isIn(const char* cookieHeader, uint32_t nowMs) {
   bool match = false;
   for (const Slot& slot : slots_) {
     // Every slot is compared, so the time does not tell which one matched
-    match = (slot.token[0] != '\0' && sameText(token, slot.token, WEB_SESSION_TOKEN_LENGTH)) || match;
+    match = (slot.token[0] != '\0' && sameBytes(token, slot.token, WEB_SESSION_TOKEN_LENGTH)) || match;
   }
   return match;
 }
@@ -61,10 +61,10 @@ void WebSessions::open(const uint32_t random[4], uint32_t nowMs, char* setCookie
     }
     if (nowMs - slot.startMs > nowMs - chosen->startMs) chosen = &slot;
   }
-  snprintf(chosen->token, sizeof(chosen->token), "%08lx%08lx%08lx%08lx", (unsigned long)random[0],
+  formatText(chosen->token, sizeof(chosen->token), "%08lx%08lx%08lx%08lx", (unsigned long)random[0],
            (unsigned long)random[1], (unsigned long)random[2], (unsigned long)random[3]);
   chosen->startMs = nowMs;
-  snprintf(setCookie, size, "%s%s; Path=/; Max-Age=%lu; HttpOnly; SameSite=Strict", COOKIE_NAME, chosen->token,
+  formatText(setCookie, size, "%s%s; Path=/; Max-Age=%lu; HttpOnly; SameSite=Strict", COOKIE_NAME, chosen->token,
            (unsigned long)(WEB_SESSION_MS / 1000));
 }
 

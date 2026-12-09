@@ -20,18 +20,24 @@ void UploadFlow::refuse(uint16_t status, const char* text) {
   board_.answer(status, text, true);
 }
 
+void UploadFlow::refuse(uint16_t status, FlashText text) {
+  answered_ = true;
+  stopped();
+  board_.answer(status, text, true);
+}
+
 void UploadFlow::begin(long length, bool onHome, bool signedIn, uint32_t nowMs) {
   bool again = written_;
   started_ = true;
   answered_ = false;
   status_ = 0;
   percent_ = -1;
-  if (!onHome) return refuse(404, "Not found");
-  if (!signedIn) return refuse(403, "Enter the PIN first.");
+  if (!onHome) return refuse(404, F("Not found"));
+  if (!signedIn) return refuse(403, F("Enter the PIN first."));
   // A second file in one form: the first is written already
-  if (again) return refuse(400, "Send one firmware file at a time.");
+  if (again) return refuse(400, F("Send one firmware file at a time."));
   // The loop waits for the whole file, so the alarm could not be stopped until the restart
-  if (board_.alarmRings()) return refuse(409, "An alarm is ringing. Stop it, then send the file again.");
+  if (board_.alarmRings()) return refuse(409, F("An alarm is ringing. Stop it, then send the file again."));
   length_ = length > 0 ? (uint32_t)length : 0;
   uint16_t status = board_.start(length);
   if (status != 0) return refuse(status, board_.error());
@@ -42,7 +48,7 @@ void UploadFlow::begin(long length, bool onHome, bool signedIn, uint32_t nowMs) 
 
 void UploadFlow::piece(const uint8_t* data, size_t size, uint32_t doneBytes, uint32_t nowMs) {
   if (!started_ || answered_) return;
-  if (nowMs - startMs_ >= maxMs_) return refuse(408, "The upload took too long.");
+  if (nowMs - startMs_ >= maxMs_) return refuse(408, F("The upload took too long."));
   uint16_t status = board_.write(data, size);
   if (status != 0) return refuse(status, board_.error());
   uint64_t percent = length_ > 0 ? (uint64_t)doneBytes * 100 / length_ : 0;
@@ -84,12 +90,12 @@ void UploadFlow::done(bool onHome, bool signedIn) {
   // The PIN was checked at the first piece. A sign in that ran out during the
   // upload does not undo a file that is written and set to start.
   if (written) {
-    board_.answer(200, "Written. The clock restarts into the new firmware.", false);
+    board_.answer(200, F("Written. The clock restarts into the new firmware."), false);
     return;
   }
   stopped();
-  if (!onHome) return board_.answer(404, "Not found", false);
-  if (!signedIn) return board_.answer(403, "Enter the PIN first.", false);
-  if (!started) return board_.answer(400, "No firmware file came.", false);  // a form without a file
+  if (!onHome) return board_.answer(404, F("Not found"), false);
+  if (!signedIn) return board_.answer(403, F("Enter the PIN first."), false);
+  if (!started) return board_.answer(400, F("No firmware file came."), false);  // a form without a file
   board_.answer(status_ != 0 ? status_ : 500, board_.error(), false);
 }

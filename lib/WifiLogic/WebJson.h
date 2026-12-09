@@ -47,7 +47,7 @@ struct StateView {
   uint8_t ring;           // RingView
   const char* message;    // the message from the web UI that shows or waits to, nullptr for none
   uint16_t messageLeft;   // seconds it still repeats, 0 when it scrolls once
-  const char* wifi;       // "off", "joining", "online", "hotspot" or "retrying"
+  FlashText wifi;         // "off", "joining", "online", "hotspot" or "retrying"
   int rssi;               // dBm, 0 when not online
   const char* ip;         // "" when not online
   const char* host;       // "gps-clock-1a2b"
@@ -74,7 +74,7 @@ struct HaView {
   const Settings* settings;
   uint8_t state;          // HaStateView
   uint16_t retrySeconds;  // HA_STATE_WAITING: the next try comes in this many seconds
-  const char* error;      // why the last try failed, "" for none
+  FlashText error;        // why the last try failed, nullptr for none
   const char* id;         // "1a2b"
 };
 
@@ -96,7 +96,7 @@ enum ScanView : uint8_t { SCAN_NONE, SCAN_BUSY, SCAN_DONE };
 /** @brief Everything GET /api/wifi shows */
 struct WifiView {
   const char* ssid;   // the saved network, "" for none
-  const char* state;  // as StateView::wifi
+  FlashText state;    // as StateView::wifi
   const char* ip;
   const char* host;
   int rssi;

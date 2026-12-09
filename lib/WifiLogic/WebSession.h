@@ -17,13 +17,15 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "FlashText.h"
+
 const uint32_t WEB_SESSION_MS = 30 * 60 * 1000UL;  // a sign in lasts 30 minutes
 const uint8_t WEB_SESSIONS = 4;                    // browsers signed in at the same time
 const uint8_t WEB_SESSION_TOKEN_LENGTH = 32;
 const size_t WEB_SESSION_COOKIE_SIZE = 96;  // room for the Set-Cookie text of a new session
 
 /** @brief The Set-Cookie text that ends the session in the browser */
-extern const char WEB_SESSION_END_COOKIE[];
+FlashText webSessionEndCookie();
 
 class WebSessions {
  public:

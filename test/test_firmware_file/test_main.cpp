@@ -158,9 +158,9 @@ void test_too_long_want_finds_nothing() {
 }
 
 void test_problem_texts() {
-  TEST_ASSERT_EQUAL_STRING("", firmwareProblemText(FIRMWARE_OK));
+  TEST_ASSERT_EQUAL_STRING("", flashAddress(firmwareProblemText(FIRMWARE_OK)));
   const FirmwareProblem problems[] = { FIRMWARE_NOT_FIRMWARE, FIRMWARE_FACTORY, FIRMWARE_OTHER_BOARD, FIRMWARE_TOO_SHORT };
-  for (FirmwareProblem problem : problems) TEST_ASSERT_TRUE(strlen(firmwareProblemText(problem)) > 10);
+  for (FirmwareProblem problem : problems) TEST_ASSERT_TRUE(strlen(flashAddress(firmwareProblemText(problem))) > 10);
 }
 
 void test_file_fits() {

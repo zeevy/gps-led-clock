@@ -112,7 +112,7 @@ bool netTakeNtpTime(uint32_t* utcSeconds, uint32_t* secondStartMs);
 void netGpsTime(uint32_t utcSeconds, uint32_t nowMs);
 
 /** @brief "off", "joining", "online", "hotspot" or "retrying", for the serial monitor and the web UI */
-const char* netStateName();
+FlashText netStateName();
 
 /** @brief The settings have a new zone rule */
 void netZoneChanged();

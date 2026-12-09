@@ -37,21 +37,15 @@ static uint16_t refuse(uint16_t status, const char* text) {
   return status;
 }
 
-/** Copies a fixed text out of flash into errorText */
-static void copyError(const __FlashStringHelper* text) {
-  strncpy_P(errorText, reinterpret_cast<PGM_P>(text), sizeof(errorText) - 1);
-  errorText[sizeof(errorText) - 1] = '\0';
-}
-
 /** refuse() with a fixed text, which stays in flash until then */
-static uint16_t refuse(uint16_t status, const __FlashStringHelper* text) {
-  copyError(text);
+static uint16_t refuse(uint16_t status, FlashText text) {
+  copyText(errorText, sizeof(errorText), text);
   return refuse(status, errorText);
 }
 
 /** refuse() with a fixed text and the update library's own words after it */
-static uint16_t refuseWithReason(uint16_t status, const __FlashStringHelper* text) {
-  copyError(text);
+static uint16_t refuseWithReason(uint16_t status, FlashText text) {
+  copyText(errorText, sizeof(errorText), text);
   strlcat(errorText, ": ", sizeof(errorText));
 #if defined(ARDUINO_ARCH_ESP8266)
   strlcat(errorText, Update.getErrorString().c_str(), sizeof(errorText));

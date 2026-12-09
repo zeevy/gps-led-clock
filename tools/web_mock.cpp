@@ -97,7 +97,7 @@ int main(int argc, char** argv) {
   state.alarmDays = 1;
   state.ring = RING_IDLE;
   state.message = nullptr;  // no message showing
-  state.wifi = "online";
+  state.wifi = F("online");
   state.rssi = -61;
   state.ip = "192.168.1.23";
   state.host = "gps-clock-1a2b";
@@ -127,7 +127,7 @@ int main(int argc, char** argv) {
   writeSettingsJson(settingsOut, settings, true);
   ok &= write(dir, "settings.json", settingsOut);
 
-  WifiView wifi = { "Home", "online", "192.168.1.23", "gps-clock-1a2b", -61, SCAN_DONE, 3, netAt, nullptr };
+  WifiView wifi = { "Home", F("online"), "192.168.1.23", "gps-clock-1a2b", -61, SCAN_DONE, 3, netAt, nullptr };
   JsonOut wifiOut(buffer, sizeof(buffer));
   writeWifiJson(wifiOut, wifi);
   ok &= write(dir, "wifi.json", wifiOut);
@@ -151,7 +151,7 @@ int main(int argc, char** argv) {
 
   JsonOut sessionOut(buffer, sizeof(buffer));
   sessionOut.beginObject();
-  sessionOut.boolean("in", false);
+  sessionOut.boolean(F("in"), false);
   sessionOut.endObject();
   ok &= write(dir, "session.json", sessionOut);
 
@@ -210,7 +210,7 @@ int main(int argc, char** argv) {
   // Home Assistant: never set up, online, and waiting after a failure
   Settings ha;
   settingsDefaults(&ha);
-  HaView haView = { &ha, HA_STATE_OFF, 0, "", "1a2b" };
+  HaView haView = { &ha, HA_STATE_OFF, 0, nullptr, "1a2b" };
   JsonOut haOut(buffer, sizeof(buffer));
   writeHaJson(haOut, haView);
   ok &= write(dir, "ha.json", haOut);
@@ -226,7 +226,7 @@ int main(int argc, char** argv) {
 
   haView.state = HA_STATE_WAITING;
   haView.retrySeconds = 45;
-  haView.error = "The broker did not answer.";
+  haView.error = F("The broker did not answer.");
   JsonOut haWaitingOut(buffer, sizeof(buffer));
   writeHaJson(haWaitingOut, haView);
   ok &= write(dir, "ha-waiting.json", haWaitingOut);
@@ -242,16 +242,16 @@ int main(int argc, char** argv) {
   static_assert(HA_HOST_SIZE == HA_LOGIN_SIZE, "the page has one limit for the broker, the user and the password");
   JsonOut limitsOut(buffer, sizeof(buffer));
   limitsOut.beginObject();
-  limitsOut.number("textMax", REMINDER_TEXT_SIZE - 1);
-  limitsOut.number("brightnessMax", BRIGHTNESS_MAX);
-  limitsOut.number("firstYear", FIRST_YEAR);
-  limitsOut.number("lastYear", LAST_YEAR);
-  limitsOut.number("countdownMax", COUNTDOWN_MAX_DAYS);
-  limitsOut.number("pinDigits", ACCESS_PIN_DIGITS);
-  limitsOut.number("wifiNameMax", WIFI_NAME_SIZE - 1);
-  limitsOut.number("wifiPasswordMax", WIFI_PASSWORD_SIZE - 1);
-  limitsOut.number("haTextMax", HA_HOST_SIZE - 1);
-  limitsOut.number("haPort", HA_DEFAULT_PORT);
+  limitsOut.number(F("textMax"), REMINDER_TEXT_SIZE - 1);
+  limitsOut.number(F("brightnessMax"), BRIGHTNESS_MAX);
+  limitsOut.number(F("firstYear"), FIRST_YEAR);
+  limitsOut.number(F("lastYear"), LAST_YEAR);
+  limitsOut.number(F("countdownMax"), COUNTDOWN_MAX_DAYS);
+  limitsOut.number(F("pinDigits"), ACCESS_PIN_DIGITS);
+  limitsOut.number(F("wifiNameMax"), WIFI_NAME_SIZE - 1);
+  limitsOut.number(F("wifiPasswordMax"), WIFI_PASSWORD_SIZE - 1);
+  limitsOut.number(F("haTextMax"), HA_HOST_SIZE - 1);
+  limitsOut.number(F("haPort"), HA_DEFAULT_PORT);
   limitsOut.endObject();
   ok &= write(dir, "limits.json", limitsOut);
 

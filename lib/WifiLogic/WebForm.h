@@ -5,7 +5,8 @@
  *
  * The web server gives the fields as name and value pairs. Each reader checks every
  * field before it changes anything, so a form with one bad field changes nothing.
- * The error texts go back to the page as they are.
+ * The error texts go back to the page as they are. They are fixed texts in flash
+ * (FlashText.h), except the pins error, which names the pins.
  *
  * @license MIT
  */
@@ -16,6 +17,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "FlashText.h"
 #include "Settings.h"
 
 /** @brief One posted field */
@@ -26,6 +28,8 @@ struct FormField {
 
 /** @brief The value of a field, or nullptr when it was not sent */
 const char* formValue(const FormField* fields, uint8_t count, const char* name);
+/** @brief The same for a fixed name, F("zone") */
+const char* formValue(const FormField* fields, uint8_t count, FlashText name);
 
 /**
  * @brief Applies a POST /api/settings form (docs/web-api.md lists the fields)
@@ -34,7 +38,7 @@ const char* formValue(const FormField* fields, uint8_t count, const char* name);
  * @return false when a field is wrong: then nothing changed
  */
 bool applySettingsForm(const FormField* fields, uint8_t count, Settings* settings, bool* is24Hour,
-                       uint16_t* changed, const char** error);
+                       uint16_t* changed, FlashText* error);
 
 /**
  * @brief Applies a POST /api/ha form: on, host, port, user and password, each only when
@@ -42,7 +46,7 @@ bool applySettingsForm(const FormField* fields, uint8_t count, Settings* setting
  * @param changed CHANGED_HA, and CHANGED_POWER when power saving went off
  * @return false when a field is wrong: then nothing changed
  */
-bool applyHaForm(const FormField* fields, uint8_t count, Settings* settings, uint16_t* changed, const char** error);
+bool applyHaForm(const FormField* fields, uint8_t count, Settings* settings, uint16_t* changed, FlashText* error);
 
 /**
  * @brief Reads a POST /api/alarms form, the whole list: n, then a0 to a(n-1), each
@@ -51,7 +55,7 @@ bool applyHaForm(const FormField* fields, uint8_t count, Settings* settings, uin
  * @return false with the reason when a field is wrong: then nothing changed
  */
 bool applyAlarmsForm(const FormField* fields, uint8_t count, AlarmSetting* alarms, uint8_t* alarmCount,
-                     const char** error);
+                     FlashText* error);
 
 /**
  * @brief Reads a POST /api/reminders form, the whole list: n, then r0 to r(n-1), each
@@ -61,7 +65,7 @@ bool applyAlarmsForm(const FormField* fields, uint8_t count, AlarmSetting* alarm
  * @return false with the reason when a field is wrong: then nothing changed
  */
 bool applyRemindersForm(const FormField* fields, uint8_t count, Reminder* reminders, uint8_t* reminderCount,
-                        const char** error);
+                        FlashText* error);
 
 /**
  * @brief Reads a POST /api/message form
@@ -70,7 +74,7 @@ bool applyRemindersForm(const FormField* fields, uint8_t count, Reminder* remind
  * @param out REMINDER_TEXT_SIZE bytes
  * @return false with the reason
  */
-bool messageForm(const char* text, const char* minutes, char* out, uint8_t* minutesOut, const char** error);
+bool messageForm(const char* text, const char* minutes, char* out, uint8_t* minutesOut, FlashText* error);
 
 /**
  * @brief The network to save from a POST /api/wifi form
@@ -80,7 +84,7 @@ bool messageForm(const char* text, const char* minutes, char* out, uint8_t* minu
  * @return false with the reason when the name or the password does not fit the rules
  */
 bool wifiFormLogin(const char* ssid, const char* password, const Settings& saved, char* name, char* pass,
-                   const char** error);
+                   FlashText* error);
 
 /**
  * @brief Reads a POST /api/pins form: din, clk, cs, gps, button, buzzer and ldr, each a
@@ -100,6 +104,6 @@ bool applyPinsForm(const FormField* fields, uint8_t count, PinChip chip, const i
  * @param millisPart the milliseconds into that second
  * @return false with the reason for a value that is not a time from 2024 to 2135
  */
-bool parsePhoneTime(const char* text, uint32_t* utc2000, uint16_t* millisPart, const char** error);
+bool parsePhoneTime(const char* text, uint32_t* utc2000, uint16_t* millisPart, FlashText* error);
 
 #endif // WEB_FORM_H

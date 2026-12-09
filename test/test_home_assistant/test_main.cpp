@@ -25,14 +25,14 @@ static bool applySetting(const HaCommand& c, Settings* settings) {
   FormField field = { c.field, c.text };
   bool is24Hour = true;
   uint16_t changed = 0;
-  const char* error = nullptr;
+  FlashText error = nullptr;
   return applySettingsForm(&field, 1, settings, &is24Hour, &changed, &error);
 }
 
 // A message checked the way the clock does it: by the web message form
 static bool message(const HaCommand& c, char* shown) {
   uint8_t minutes = 0;
-  const char* error = nullptr;
+  FlashText error = nullptr;
   return c.kind == HA_COMMAND_TEXT && messageForm(c.text, nullptr, shown, &minutes, &error);
 }
 

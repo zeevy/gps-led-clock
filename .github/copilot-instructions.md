@@ -36,7 +36,7 @@ The first build downloads the toolchains and libraries, so it needs internet and
 ## Rules
 
 - The Nano has 2 KB of RAM and 30 KB of flash for the program. Check the RAM and Flash lines after `pio run`.
-- Keep text in flash: `F("...")` for printing, `PSTR` with `snprintf_P` for formatting. The D1 mini needs this too, and there a plain string call on a flash text crashes the board: use the `_P` calls or `FlashTables.h`. The AVR `snprintf` cannot print `float` and has no `*` width. Do not use `%S` either: it means something else on the ESP32.
+- Keep text in flash: `F("...")` for printing, `PSTR` with `snprintf_P` for formatting. The D1 mini needs this too, and there a plain string call on a flash text crashes the board: use the `_P` calls or `FlashTables.h`. In `lib/WifiLogic` a fixed text is a `FlashText` from `F("...")` (`FlashText.h`), so the compiler refuses such a call. The AVR `snprintf` cannot print `float` and has no `*` width. Do not use `%S` either: it means something else on the ESP32.
 - On the Nano the GPS uses NeoSWSerial, which keeps only 63 bytes, about 65 ms of data at 9600 baud. Never call `delay()`. Use `waitMs(ms)`, which keeps reading the GPS.
 - Do not use pins D0 and D1 on the Nano. The USB upload and the serial monitor use them.
 - Test display and GPS changes on a real board with the LED matrix and a GPS, and say what you tested in the pull request.

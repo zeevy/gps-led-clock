@@ -24,6 +24,7 @@ Each folder tests one file of a library and is named after it. `test_web_form` a
 | `test_access_pin` | `WifiLogic/AccessPin` | the web UI PIN and the lock after wrong tries |
 | `test_firmware_file` | `WifiLogic/FirmwareFile` | the firmware file check, the trial of a new firmware |
 | `test_firmware_upload` | `WifiLogic/FirmwareUpload` | the steps of an upload request: refusals, time limit, percent, the answer |
+| `test_flash_text` | `WifiLogic/FlashText` | the fixed texts: compare, copy cut to fit, format |
 | `test_home_assistant` | `WifiLogic/HomeAssistant` | discovery messages, commands, the wait between tries, which states go out and when |
 | `test_improv` | `WifiLogic/Improv` | the Improv Wi-Fi frames |
 | `test_json_out` | `WifiLogic/JsonOut` | the JSON writer |

@@ -138,7 +138,7 @@ static void handleSession() {
   if (!onHomeNetwork()) return;
   JsonOut out(reply, sizeof(reply));
   out.beginObject();
-  out.boolean("in", signedIn());
+  out.boolean(F("in"), signedIn());
   out.endObject();
   sendJson(out);
 }
@@ -154,7 +154,7 @@ static void handlePin() {
   clockSaveLater();
   sessions.endAll();
   gate.reset();
-  server->sendHeader(F("Set-Cookie"), WEB_SESSION_END_COOKIE);
+  server->sendHeader(F("Set-Cookie"), webSessionEndCookie());
   sendText(200, F("PIN changed. Sign in again with the new PIN."));
 }
 
@@ -386,7 +386,7 @@ static void handleSettingsChange() {
   FormField fields[FORM_FIELDS_MAX];
   int count = readSignedInForm(fields);
   if (count < 0) return;
-  const char* error = nullptr;
+  FlashText error = nullptr;
   if (!clockSettingsForm(fields, (uint8_t)count, &error)) {
     sendText(400, error);
     return;
@@ -407,7 +407,7 @@ static void handleHaChange() {
   FormField fields[FORM_FIELDS_MAX];
   int count = readSignedInForm(fields);
   if (count < 0) return;
-  const char* error = nullptr;
+  FlashText error = nullptr;
   if (!clockHaForm(fields, (uint8_t)count, &error)) {
     sendText(400, error);
     return;
@@ -435,7 +435,7 @@ static void handleAlarmsChange() {
   if (count < 0) return;
   AlarmSetting list[SETTINGS_MAX_ALARMS];
   uint8_t size = 0;
-  const char* error = nullptr;
+  FlashText error = nullptr;
   if (!applyAlarmsForm(fields, (uint8_t)count, list, &size, &error)) {
     sendText(400, error);
     return;
@@ -450,7 +450,7 @@ static void handleRemindersChange() {
   if (count < 0) return;
   Reminder list[MAX_REMINDERS];
   uint8_t size = 0;
-  const char* error = nullptr;
+  FlashText error = nullptr;
   if (!applyRemindersForm(fields, (uint8_t)count, list, &size, &error)) {
     sendText(400, error);
     return;
@@ -463,7 +463,7 @@ static void handleMessage() {
   if (!onHomeNetwork() || !requirePin()) return;
   char text[REMINDER_TEXT_SIZE];
   uint8_t minutes = 0;
-  const char* error = nullptr;
+  FlashText error = nullptr;
   if (!messageForm(server->arg(F("text")).c_str(), server->arg(F("minutes")).c_str(), text, &minutes, &error)) {
     sendText(400, error);
     return;
@@ -482,7 +482,7 @@ static void handleTime() {
   if (!onHomeNetwork() || !requirePin()) return;
   uint32_t utc = 0;
   uint16_t ms = 0;
-  const char* error = nullptr;
+  FlashText error = nullptr;
   if (!parsePhoneTime(server->arg(F("t")).c_str(), &utc, &ms, &error)) {
     sendText(400, error);
     return;
@@ -501,7 +501,7 @@ static void handleWifiChange() {
   if (!onHomeNetwork() || !requirePin()) return;
   char name[WIFI_NAME_SIZE];
   char pass[WIFI_PASSWORD_SIZE];
-  const char* error = nullptr;
+  FlashText error = nullptr;
   String ssid = server->arg(F("ssid"));
   String password = server->arg(F("pass"));
   bool typed = server->hasArg(F("pass"));
@@ -576,6 +576,10 @@ class BoardUpload : public UploadBoard {
   void abort() override { fwAbort(); }
   const char* error() override { return fwError(); }
   void answer(uint16_t status, const char* text, bool close) override {
+    sendText(status, text);
+    if (close) server->client().stop();
+  }
+  void answer(uint16_t status, FlashText text, bool close) override {
     sendText(status, text);
     if (close) server->client().stop();
   }

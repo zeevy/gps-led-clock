@@ -30,6 +30,13 @@ const char* formValue(const FormField* fields, uint8_t count, const char* name) 
   return nullptr;
 }
 
+const char* formValue(const FormField* fields, uint8_t count, FlashText name) {
+  for (uint8_t i = 0; i < count; i++) {
+    if (sameText(fields[i].name, name)) return fields[i].value;
+  }
+  return nullptr;
+}
+
 // ----------------------------------------------------------------------------
 // Settings
 // ----------------------------------------------------------------------------
@@ -88,7 +95,7 @@ static void note(uint16_t* changed, uint16_t bit, bool differs) {
 }
 
 bool applySettingsForm(const FormField* fields, uint8_t count, Settings* settings, bool* is24Hour,
-                       uint16_t* changed, const char** error) {
+                       uint16_t* changed, FlashText* error) {
   Settings next = *settings;
   bool format24 = *is24Hour;
   uint16_t bits = 0;
@@ -96,15 +103,15 @@ bool applySettingsForm(const FormField* fields, uint8_t count, Settings* setting
   uint32_t number;
   bool on;
 
-  const char* zone = formValue(fields, count, "zone");
-  const char* rule = formValue(fields, count, "rule");
+  const char* zone = formValue(fields, count, F("zone"));
+  const char* rule = formValue(fields, count, F("rule"));
   if (zone || rule) {
     if (!zone || !rule) {
-      *error = "Send the zone and its rule together.";
+      *error = F("Send the zone and its rule together.");
       return false;
     }
     if (!validZone(zone, rule)) {
-      *error = "Pick a time zone from the list.";
+      *error = F("Pick a time zone from the list.");
       return false;
     }
     note(&bits, CHANGED_ZONE, strcmp(zone, next.zoneName) != 0 || strcmp(rule, next.zoneRule) != 0);
@@ -114,21 +121,21 @@ bool applySettingsForm(const FormField* fields, uint8_t count, Settings* setting
     strcpy(next.zoneRule, rule);
   }
 
-  if ((value = formValue(fields, count, "h24"))) {
+  if ((value = formValue(fields, count, F("h24")))) {
     if (!readSwitch(value, &on)) {
-      *error = "The time format is 1 for 24 hour or 0 for 12 hour.";
+      *error = F("The time format is 1 for 24 hour or 0 for 12 hour.");
       return false;
     }
     note(&bits, CHANGED_FORMAT, on != format24);
     format24 = on;
   }
 
-  static const char* const BRIGHTNESS_FIELDS[] = { "dayBri", "nightBri" };
+  const FlashText BRIGHTNESS_FIELDS[] = { F("dayBri"), F("nightBri") };
   uint8_t* brightness[] = { &next.dayBrightness, &next.nightBrightness };
   for (uint8_t i = 0; i < 2; i++) {
     if ((value = formValue(fields, count, BRIGHTNESS_FIELDS[i]))) {
       if (!readNumber(value, BRIGHTNESS_MAX, &number)) {
-        *error = "The brightness is 0 to 15.";
+        *error = F("The brightness is 0 to 15.");
         return false;
       }
       note(&bits, CHANGED_BRIGHTNESS, number != *brightness[i]);
@@ -136,22 +143,22 @@ bool applySettingsForm(const FormField* fields, uint8_t count, Settings* setting
     }
   }
 
-  if ((value = formValue(fields, count, "briMode"))) {
+  if ((value = formValue(fields, count, F("briMode")))) {
     uint8_t mode = brightnessModeFromKey(value);
     if (mode == BRIGHTNESS_MODES) {
-      *error = "The brightness mode is sun, hours or ldr.";
+      *error = F("The brightness mode is sun, hours or ldr.");
       return false;
     }
     note(&bits, CHANGED_BRIGHTNESS, mode != next.brightnessMode);
     next.brightnessMode = mode;
   }
 
-  static const char* const HOUR_FIELDS[] = { "nightFrom", "nightTo" };
+  const FlashText HOUR_FIELDS[] = { F("nightFrom"), F("nightTo") };
   uint8_t* hours[] = { &next.nightStartHour, &next.nightEndHour };
   for (uint8_t i = 0; i < 2; i++) {
     if ((value = formValue(fields, count, HOUR_FIELDS[i]))) {
       if (!readNumber(value, LAST_HOUR, &number)) {
-        *error = "The night hours are 0 to 23.";
+        *error = F("The night hours are 0 to 23.");
         return false;
       }
       note(&bits, CHANGED_BRIGHTNESS | CHANGED_CHIME, number != *hours[i]);
@@ -159,28 +166,28 @@ bool applySettingsForm(const FormField* fields, uint8_t count, Settings* setting
     }
   }
 
-  if ((value = formValue(fields, count, "chime"))) {
+  if ((value = formValue(fields, count, F("chime")))) {
     if (!readSwitch(value, &on)) {
-      *error = "The chime is 1 for on or 0 for off.";
+      *error = F("The chime is 1 for on or 0 for off.");
       return false;
     }
     note(&bits, CHANGED_CHIME, on != (next.hourlyChime != 0));
     next.hourlyChime = on ? 1 : 0;
   }
 
-  if ((value = formValue(fields, count, "infoEvery"))) {
+  if ((value = formValue(fields, count, F("infoEvery")))) {
     if (!readNumber(value, INFO_EVERY_MAX_SECONDS, &number) || number < INFO_EVERY_MIN_SECONDS) {
-      *error = "The info scroll comes every 30 to 3600 seconds.";
+      *error = F("The info scroll comes every 30 to 3600 seconds.");
       return false;
     }
     note(&bits, CHANGED_INFO, number != next.infoEverySeconds);
     next.infoEverySeconds = (uint16_t)number;
   }
 
-  if ((value = formValue(fields, count, "welcome"))) {
+  if ((value = formValue(fields, count, F("welcome")))) {
     char text[WELCOME_TEXT_SIZE];
     if (fontSafeText(text, sizeof(text), value) > WELCOME_TEXT_SIZE - 1) {
-      *error = "The welcome text is at most 32 characters.";
+      *error = F("The welcome text is at most 32 characters.");
       return false;
     }
     note(&bits, CHANGED_WELCOME, strcmp(text, next.welcomeText) != 0);
@@ -188,31 +195,31 @@ bool applySettingsForm(const FormField* fields, uint8_t count, Settings* setting
     strcpy(next.welcomeText, text);
   }
 
-  if ((value = formValue(fields, count, "saving"))) {
+  if ((value = formValue(fields, count, F("saving")))) {
     if (!readSwitch(value, &on)) {
-      *error = "Power saving is 1 for on or 0 for off.";
+      *error = F("Power saving is 1 for on or 0 for off.");
       return false;
     }
     if (on && next.haOn) {
-      *error = "Power saving stays off while Home Assistant is on.";
+      *error = F("Power saving stays off while Home Assistant is on.");
       return false;
     }
     note(&bits, CHANGED_POWER, on != (next.powerSaving != 0));
     next.powerSaving = on ? 1 : 0;
   }
 
-  const char* lat = formValue(fields, count, "lat");
-  const char* lon = formValue(fields, count, "lon");
+  const char* lat = formValue(fields, count, F("lat"));
+  const char* lon = formValue(fields, count, F("lon"));
   if (lat || lon) {
     if (!lat || !lon) {
-      *error = "Send the latitude and the longitude together.";
+      *error = F("Send the latitude and the longitude together.");
       return false;
     }
     float latitude = NAN;
     float longitude = NAN;
     bool clear = lat[0] == '\0' && lon[0] == '\0';
     if (!clear && (!readFloat(lat, &latitude) || !readFloat(lon, &longitude) || !validPosition(latitude, longitude))) {
-      *error = "The latitude is -90 to 90 and the longitude -180 to 180.";
+      *error = F("The latitude is -90 to 90 and the longitude -180 to 180.");
       return false;
     }
     bool same = clear ? isnan(next.latitude) && isnan(next.longitude)
@@ -252,51 +259,51 @@ static bool validLogin(const char* text) {
   return true;
 }
 
-bool applyHaForm(const FormField* fields, uint8_t count, Settings* settings, uint16_t* changed, const char** error) {
+bool applyHaForm(const FormField* fields, uint8_t count, Settings* settings, uint16_t* changed, FlashText* error) {
   Settings next = *settings;
   const char* value;
   uint32_t number;
   bool on;
-  if ((value = formValue(fields, count, "host"))) {
+  if ((value = formValue(fields, count, F("host")))) {
     if (!validHost(value)) {
-      *error = "The broker is a name or an IP address of up to 63 letters, digits, dots, dashes and underscores, not starting with a dot or a dash.";
+      *error = F("The broker is a name or an IP address of up to 63 letters, digits, dots, dashes and underscores, not starting with a dot or a dash.");
       return false;
     }
     memset(next.haHost, 0, HA_HOST_SIZE);
     strcpy(next.haHost, value);
   }
-  if ((value = formValue(fields, count, "port"))) {
+  if ((value = formValue(fields, count, F("port")))) {
     if (!readNumber(value, 65535, &number) || number == 0) {
-      *error = "The port is 1 to 65535.";
+      *error = F("The port is 1 to 65535.");
       return false;
     }
     next.haPort = (uint16_t)number;
   }
-  if ((value = formValue(fields, count, "user"))) {
+  if ((value = formValue(fields, count, F("user")))) {
     if (!validLogin(value)) {
-      *error = "The user is up to 63 letters, digits and plain symbols.";
+      *error = F("The user is up to 63 letters, digits and plain symbols.");
       return false;
     }
     memset(next.haUser, 0, HA_LOGIN_SIZE);
     strcpy(next.haUser, value);
   }
-  if ((value = formValue(fields, count, "password"))) {
+  if ((value = formValue(fields, count, F("password")))) {
     if (!validLogin(value)) {
-      *error = "The password is up to 63 letters, digits and plain symbols.";
+      *error = F("The password is up to 63 letters, digits and plain symbols.");
       return false;
     }
     memset(next.haPassword, 0, HA_LOGIN_SIZE);
     strcpy(next.haPassword, value);
   }
-  if ((value = formValue(fields, count, "on"))) {
+  if ((value = formValue(fields, count, F("on")))) {
     if (!readSwitch(value, &on)) {
-      *error = "Home Assistant is 1 for on or 0 for off.";
+      *error = F("Home Assistant is 1 for on or 0 for off.");
       return false;
     }
     next.haOn = on ? 1 : 0;
   }
   if (next.haOn && next.haHost[0] == '\0') {
-    *error = "Set the broker first.";
+    *error = F("Set the broker first.");
     return false;
   }
 
@@ -314,11 +321,11 @@ bool applyHaForm(const FormField* fields, uint8_t count, Settings* settings, uin
 }
 
 bool wifiFormLogin(const char* ssid, const char* password, const Settings& saved, char* name, char* pass,
-                   const char** error) {
+                   FlashText* error) {
   if (!ssid) ssid = "";
   if (!password) password = strcmp(ssid, saved.wifiName) == 0 ? saved.wifiPassword : "";
   if (!validWifiLogin(ssid, password)) {
-    *error = WIFI_LOGIN_ERROR;
+    *error = F(WIFI_LOGIN_ERROR);
     return false;
   }
   memset(name, 0, WIFI_NAME_SIZE);
@@ -349,11 +356,11 @@ static uint8_t splitAtCommas(char* text, char** parts, uint8_t max) {
 }
 
 /** The list size from the field n, at most max. */
-static bool readListSize(const FormField* fields, uint8_t count, uint8_t max, uint8_t* size, const char** error,
-                         const char* tooMany) {
+static bool readListSize(const FormField* fields, uint8_t count, uint8_t max, uint8_t* size, FlashText* error,
+                         FlashText tooMany) {
   uint32_t number = 0;
-  if (!readNumber(formValue(fields, count, "n"), 255, &number)) {
-    *error = "Send the list size as n.";
+  if (!readNumber(formValue(fields, count, F("n")), 255, &number)) {
+    *error = F("Send the list size as n.");
     return false;
   }
   if (number > max) {
@@ -365,9 +372,9 @@ static bool readListSize(const FormField* fields, uint8_t count, uint8_t max, ui
 }
 
 bool applyAlarmsForm(const FormField* fields, uint8_t count, AlarmSetting* alarms, uint8_t* alarmCount,
-                     const char** error) {
+                     FlashText* error) {
   uint8_t size = 0;
-  if (!readListSize(fields, count, SETTINGS_MAX_ALARMS, &size, error, "Up to 8 alarms.")) return false;
+  if (!readListSize(fields, count, SETTINGS_MAX_ALARMS, &size, error, F("Up to 8 alarms."))) return false;
   AlarmSetting next[SETTINGS_MAX_ALARMS];
   for (uint8_t i = 0; i < size; i++) {
     char name[4] = { 'a', (char)('0' + i), '\0', '\0' };
@@ -376,21 +383,21 @@ bool applyAlarmsForm(const FormField* fields, uint8_t count, AlarmSetting* alarm
     char* parts[4];
     uint32_t hour, minute, days, on;
     if (!value || strlen(value) >= sizeof(copy)) {
-      *error = "Send each alarm as hour,minute,days,on.";
+      *error = F("Send each alarm as hour,minute,days,on.");
       return false;
     }
     strcpy(copy, value);
     if (splitAtCommas(copy, parts, 4) != 4 || !readNumber(parts[0], 255, &hour) ||
         !readNumber(parts[1], 255, &minute) || !readNumber(parts[2], 255, &days) || !readNumber(parts[3], 1, &on)) {
-      *error = "Send each alarm as hour,minute,days,on.";
+      *error = F("Send each alarm as hour,minute,days,on.");
       return false;
     }
     if (hour > LAST_HOUR || minute > LAST_MINUTE) {
-      *error = "An alarm time is 00:00 to 23:59.";
+      *error = F("An alarm time is 00:00 to 23:59.");
       return false;
     }
     if (days < 1 || days > EVERY_DAY) {
-      *error = "Pick at least one day for each alarm.";
+      *error = F("Pick at least one day for each alarm.");
       return false;
     }
     next[i].hour = (uint8_t)hour;
@@ -403,10 +410,10 @@ bool applyAlarmsForm(const FormField* fields, uint8_t count, AlarmSetting* alarm
 }
 
 bool applyRemindersForm(const FormField* fields, uint8_t count, Reminder* reminders, uint8_t* reminderCount,
-                        const char** error) {
+                        FlashText* error) {
   uint8_t size = 0;
-  if (!readListSize(fields, count, SETTINGS_MAX_REMINDERS, &size, error, "Up to 8 reminders.")) return false;
-  static const char* const FORM = "Send each reminder as repeat,days,year,day,month,hour,minute,countdown,text.";
+  if (!readListSize(fields, count, SETTINGS_MAX_REMINDERS, &size, error, F("Up to 8 reminders."))) return false;
+  const FlashText FORM = F("Send each reminder as repeat,days,year,day,month,hour,minute,countdown,text.");
   Reminder next[SETTINGS_MAX_REMINDERS];
   for (uint8_t i = 0; i < size; i++) {
     char name[4] = { 'r', (char)('0' + i), '\0', '\0' };
@@ -427,22 +434,22 @@ bool applyRemindersForm(const FormField* fields, uint8_t count, Reminder* remind
       return false;
     }
     if (numbers[4] > MAX[4] || numbers[5] > MAX[5]) {
-      *error = "A reminder time is 00:00 to 23:59.";
+      *error = F("A reminder time is 00:00 to 23:59.");
       return false;
     }
     if (numbers[6] > MAX[6]) {
-      *error = "The countdown is 0 to 255 days.";
+      *error = F("The countdown is 0 to 255 days.");
       return false;
     }
     Reminder& reminder = next[i];
     memset(&reminder, 0, sizeof(reminder));
     if (!reminderRepeatFromKey(parts[0], &reminder.repeat)) {
-      *error = "A reminder repeats once, days, monthly or yearly.";
+      *error = F("A reminder repeats once, days, monthly or yearly.");
       return false;
     }
     if (reminder.repeat == 0) {  // "days": the day set is the first number
       if (numbers[0] < 1 || numbers[0] > EVERY_DAY) {
-        *error = "Pick at least one day for each weekly reminder.";
+        *error = F("Pick at least one day for each weekly reminder.");
         return false;
       }
       reminder.repeat = (uint8_t)numbers[0];
@@ -458,11 +465,11 @@ bool applyRemindersForm(const FormField* fields, uint8_t count, Reminder* remind
     reminder.countdownDays = (uint8_t)numbers[6];
     size_t length = fontSafeText(reminder.text, REMINDER_TEXT_SIZE, parts[8]);
     if (length == 0 || length > REMINDER_TEXT_SIZE - 1) {
-      *error = "Each reminder needs a text of 1 to 32 characters.";
+      *error = F("Each reminder needs a text of 1 to 32 characters.");
       return false;
     }
     if (!validReminder(reminder)) {
-      *error = "That reminder date does not exist.";
+      *error = F("That reminder date does not exist.");
       return false;
     }
   }
@@ -471,16 +478,16 @@ bool applyRemindersForm(const FormField* fields, uint8_t count, Reminder* remind
   return true;
 }
 
-bool messageForm(const char* text, const char* minutes, char* out, uint8_t* minutesOut, const char** error) {
+bool messageForm(const char* text, const char* minutes, char* out, uint8_t* minutesOut, FlashText* error) {
   char clean[REMINDER_TEXT_SIZE];
   size_t length = text ? fontSafeText(clean, sizeof(clean), text) : 0;
   if (length == 0 || length > REMINDER_TEXT_SIZE - 1) {
-    *error = "Type a message of 1 to 32 characters.";
+    *error = F("Type a message of 1 to 32 characters.");
     return false;
   }
   uint32_t number = 0;
   if (minutes && *minutes && !readNumber(minutes, 60, &number)) {
-    *error = "Repeat it for 0 to 60 minutes.";
+    *error = F("Repeat it for 0 to 60 minutes.");
     return false;
   }
   memcpy(out, clean, REMINDER_TEXT_SIZE);
@@ -501,7 +508,7 @@ bool applyPinsForm(const FormField* fields, uint8_t count, PinChip chip, const i
     if (!text) continue;
     uint32_t pin;
     if (!readNumber(text, 63, &pin)) {
-      snprintf(error, errorSize, "The %s pin is a GPIO number.", pinRoleName((PinRole)role));
+      formatText(error, errorSize, "The %s pin is a GPIO number.", pinRoleName((PinRole)role));
       return false;
     }
     chosen[role] = (int8_t)pin;
@@ -509,10 +516,10 @@ bool applyPinsForm(const FormField* fields, uint8_t count, PinChip chip, const i
   PinRole role, other;
   switch (pinsCheck(chip, chosen, board, &role, &other)) {
     case PINS_NOT_ALLOWED:
-      snprintf(error, errorSize, "GPIO %d cannot be the %s pin on this board.", chosen[role], pinRoleName(role));
+      formatText(error, errorSize, "GPIO %d cannot be the %s pin on this board.", chosen[role], pinRoleName(role));
       return false;
     case PINS_TWICE:
-      snprintf(error, errorSize, "The %s and the %s are both on GPIO %d.", pinRoleName(role), pinRoleName(other),
+      formatText(error, errorSize, "The %s and the %s are both on GPIO %d.", pinRoleName(role), pinRoleName(other),
                chosen[role]);
       return false;
     case PINS_OK:
@@ -522,7 +529,7 @@ bool applyPinsForm(const FormField* fields, uint8_t count, PinChip chip, const i
   return true;
 }
 
-bool parsePhoneTime(const char* text, uint32_t* utc2000, uint16_t* millisPart, const char** error) {
+bool parsePhoneTime(const char* text, uint32_t* utc2000, uint16_t* millisPart, FlashText* error) {
   uint64_t ms = 0;
   bool ok = text && *text && strlen(text) <= 15;
   for (const char* p = text; ok && *p; p++) {
@@ -533,7 +540,7 @@ bool parsePhoneTime(const char* text, uint32_t* utc2000, uint16_t* millisPart, c
   uint64_t seconds = ms / 1000;
   uint64_t first = SECONDS_1970_TO_2000 + secondsSince2000(FIRST_YEAR, 1, 1, 0, 0, 0);
   if (!ok || seconds < first || seconds - SECONDS_1970_TO_2000 > 0xFFFFFFFFULL) {
-    *error = "That is not a time from the phone.";
+    *error = F("That is not a time from the phone.");
     return false;
   }
   *utc2000 = (uint32_t)(seconds - SECONDS_1970_TO_2000);

@@ -546,9 +546,14 @@ void netStayAwake(bool awake) {
 #endif
 }
 
-const char* netStateName() {
-  static const char* const NAMES[] = { "off", "joining", "online", "hotspot", "retrying" };
-  return NAMES[join.state()];
+FlashText netStateName() {
+  switch (join.state()) {
+    case WIFI_STATE_JOINING: return F("joining");
+    case WIFI_STATE_ONLINE: return F("online");
+    case WIFI_STATE_HOTSPOT: return F("hotspot");
+    case WIFI_STATE_RETRYING: return F("retrying");
+    default: return F("off");
+  }
 }
 
 // ----------------------------------------------------------------------------
