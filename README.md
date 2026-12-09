@@ -1,6 +1,6 @@
 # GPS clock with a 32x8 LED matrix
 
-An Arduino Nano clock that takes the time from a GPS module and shows it on a 32x8 MAX7219 LED matrix. It works indoors, needs no internet, and you never have to set it.
+A clock that takes the time from a GPS module and shows it on a 32x8 MAX7219 LED matrix. It runs on an Arduino Nano, a Wemos D1 mini or an ESP32 board, see [Boards](#boards). It works indoors, needs no internet, and you never have to set it.
 
 [![Build](https://github.com/zeevy/gps-led-clock/actions/workflows/build.yml/badge.svg)](https://github.com/zeevy/gps-led-clock/actions/workflows/build.yml) [![Release](https://img.shields.io/github/v/release/zeevy/gps-led-clock)](https://github.com/zeevy/gps-led-clock/releases) [![License: MIT](https://img.shields.io/github/license/zeevy/gps-led-clock)](LICENSE)
 
@@ -74,24 +74,57 @@ These are all the moon pictures the clock can draw. The phase is worked out from
 - Date, moon phase, sunrise and sunset, and satellite count every 2 minutes 30 seconds.
 - Clear screens when something is wrong: waiting for GPS time, or no GPS data at all.
 - The GPS uses its own pins, so you can upload new firmware with everything connected.
-- Builds for the Arduino Nano, the Wemos D1 mini and 6 ESP32 boards, see [Other boards](#other-boards).
+- Builds for the Arduino Nano, the Wemos D1 mini and 6 ESP32 boards, see [Boards](#boards).
 - Install on the ESP32 boards and the D1 mini from the browser, on the [install page](https://zeevy.github.io/gps-led-clock/). It also sets up the Wi-Fi over the same USB cable.
 - A 3D printed case in the [case](case/README.md) folder.
+
+## Boards
+
+| Board | Env | Chip | Notes |
+|---|---|---|---|
+| Arduino Nano | `nanoatmega328` | ATmega328P | No Wi-Fi. Alarms and reminders are set in `src/config.h`. The [case](#case) is made for it |
+| Wemos D1 mini | `d1_mini` | ESP8266 | No trial after a [firmware update](#firmware-update) |
+| ESP32 DevKit V1 | `esp32dev` | ESP32 | |
+| Lolin S2 mini | `lolin_s2_mini` | ESP32-S2 | After the install page, unplug it and plug it in again, then press Install once more to set up the Wi-Fi |
+| ESP32-S3 DevKitC-1 | `esp32s3` | ESP32-S3 | For an S3 board with a USB to UART chip. Use the USB port marked UART or COM |
+| ESP32-S3 super mini or zero | `esp32s3_usb` | ESP32-S3 | For an S3 with only the chip's own USB port. The serial monitor runs on it |
+| ESP32-C3 super mini | `esp32c3` | ESP32-C3 | The button is the on-board BOOT button. If it does not connect, hold BOOT while you plug it in |
+| ESP32-C6 DevKitC-1 | `esp32c6` | ESP32-C6 | The button is the on-board BOOT button. Use the USB port marked UART |
+
+The Nano has no Wi-Fi. All the other boards have the [Wi-Fi](#wi-fi-esp32-and-d1-mini), the [web page](#web-page), [Home Assistant](#home-assistant) and the [install page](https://zeevy.github.io/gps-led-clock/). To add a board, see [Add a board](#add-a-board).
+
+### Pins
+
+| Board | GPS TX to | Matrix DIN | Matrix CLK | Matrix CS | Button | Buzzer | Light sensor |
+|---|---|---|---|---|---|---|---|
+| Arduino Nano | D8 | D11 | D13 | D10 | D2 | D3 | A1 |
+| Wemos D1 mini | D2 | D7 | D5 | D8 | D3 | D1 | A0 |
+| ESP32 DevKit V1 | GPIO16 | GPIO23 | GPIO18 | GPIO5 | GPIO27 | GPIO25 | GPIO34 |
+| Lolin S2 mini | GPIO4 | GPIO11 | GPIO7 | GPIO12 | GPIO5 | GPIO9 | GPIO3 |
+| ESP32-S3 DevKitC-1 | GPIO6 | GPIO11 | GPIO12 | GPIO10 | GPIO4 | GPIO5 | GPIO1 |
+| ESP32-S3 super mini or zero | GPIO6 | GPIO11 | GPIO12 | GPIO10 | GPIO4 | GPIO5 | GPIO1 |
+| ESP32-C3 super mini | GPIO3 | GPIO6 | GPIO4 | GPIO7 | GPIO9 (BOOT button) | GPIO5 | GPIO1 |
+| ESP32-C6 DevKitC-1 | GPIO2 | GPIO19 | GPIO21 | GPIO18 | GPIO9 (BOOT button) | GPIO20 | GPIO1 |
+
+These are the board's own pins. The matrix DIN and CLK are the board's hardware SPI pins. On the Wi-Fi boards the Hardware screen of the [web page](#web-page) can move the pins, so the clock fits a board that is already wired another way. On the D1 mini DIN, CLK and the light sensor stay where they are.
 
 ## Parts
 
 | Part | Notes |
 |---|---|
-| Arduino Nano (ATmega328P) | A headerless one fits the case best. Other boards work too, see [Other boards](#other-boards) |
+| A board from the [Boards](#boards) table | A headerless Arduino Nano fits the case best |
 | GPS module, NEO-6M type (GY-GPS6MV2) | With its patch antenna. Must send at 9600 baud, see [GPS setup](#gps-setup) |
 | 32x8 LED matrix | 4 MAX7219 modules in one row (FC-16 type) |
-| 1k and 2k resistors | Only if you wire GPS RX, see the wiring below |
+| 74AHCT125 or 74HCT125 | Only on the D1 mini and the ESP32 boards, see [Wiring on the 3.3 V boards](#wiring-on-the-33-v-boards) |
+| 1k and 2k resistors | Only on the Nano, and only if you wire GPS RX, see the wiring below |
 | Push button | Optional. Snoozes and stops alarms, see [Button and buzzer](#button-and-buzzer) |
 | Passive buzzer, NPN transistor (S8050 or 2N2222), 1k resistor | Optional, for alarms and the chime. Add a 1N4148 diode for a magnetic buzzer |
 | Light sensor (LDR, GL5528 type) and a 10k resistor | Optional, to set the brightness from the room light, see [Light sensor](#light-sensor) |
-| Mini USB cable and a 5V USB charger, 1 A or more | Powers the whole clock |
+| USB cable for the board and a 5V USB charger, 1 A or more | Powers the whole clock |
 
 ## Wiring
+
+This is the Nano. For the other boards, see [Wiring on the 3.3 V boards](#wiring-on-the-33-v-boards).
 
 <img src="docs/images/wiring.svg" alt="Wiring diagram: Nano D11, D10 and D13 to the LED DIN, CS and CLK. 5V and GND to both the LED matrix and the GPS. GPS TX to D8. D9 to GPS RX through a 1k resistor, with a 2k resistor from GPS RX to GND, marked optional" width="800">
 
@@ -110,30 +143,24 @@ These are all the moon pictures the clock can draw. The phase is worked out from
 
 Do not wire the GPS to D0 or D1. The USB upload and the serial monitor use those pins. To use other pins, see `PIN_GPS_RX` and `PIN_GPS_TX` under [Settings](#settings).
 
-### Other boards
+### Wiring on the 3.3 V boards
 
-The same firmware builds for these boards. Pick the env with `pio run -e <env> -t upload`.
+The D1 mini and the ESP32 boards use 3.3 V logic. The MAX7219 runs from 5 V and needs at least 3.5 V for a logic high, so put a 74AHCT125 (or 74HCT125) between the board and the matrix. Power the matrix and the 74AHCT125 from 5 V, not from 3.3 V. Use the pins from the [Pins](#pins) table.
 
-| Board | Env | GPS TX to | Matrix DIN | Matrix CLK | Matrix CS | Button | Buzzer | Light sensor |
-|---|---|---|---|---|---|---|---|---|
-| Arduino Nano | `nanoatmega328` | D8 | D11 | D13 | D10 | D2 | D3 | A1 |
-| Wemos D1 mini | `d1_mini` | D2 | D7 | D5 | D8 | D3 | D1 | A0 |
-| ESP32 DevKit V1 | `esp32dev` | GPIO16 | GPIO23 | GPIO18 | GPIO5 | GPIO27 | GPIO25 | GPIO34 |
-| Lolin S2 mini | `lolin_s2_mini` | GPIO4 | GPIO11 | GPIO7 | GPIO12 | GPIO5 | GPIO9 | GPIO3 |
-| ESP32-S3 DevKitC-1 | `esp32s3` | GPIO6 | GPIO11 | GPIO12 | GPIO10 | GPIO4 | GPIO5 | GPIO1 |
-| ESP32-S3 super mini or zero | `esp32s3_usb` | GPIO6 | GPIO11 | GPIO12 | GPIO10 | GPIO4 | GPIO5 | GPIO1 |
-| ESP32-C3 super mini | `esp32c3` | GPIO3 | GPIO6 | GPIO4 | GPIO7 | GPIO9 (BOOT button) | GPIO5 | GPIO1 |
-| ESP32-C6 DevKitC-1 | `esp32c6` | GPIO2 | GPIO19 | GPIO21 | GPIO18 | GPIO9 (BOOT button) | GPIO20 | GPIO1 |
+| From | To | Notes |
+|---|---|---|
+| GPS TX | The board's GPS pin | Straight, no divider |
+| GPS RX | Nothing | The GPS is receive only on these boards |
+| GPS VCC, GND | 5V, GND | |
+| LED DIN, CLK, CS | The board's DIN, CLK and CS pins, each through one buffer of the 74AHCT125 | |
+| 74AHCT125 VCC, GND | 5V, GND | Tie the OE pin of each buffer you use to GND |
+| LED VCC, GND | 5V, GND | |
 
-`esp32s3` is for an S3 board with a USB to UART chip, like the DevKitC-1. `esp32s3_usb` is for an S3 with only the chip's own USB port, like the super mini and the zero.
-
-These are the board's own pins. On the Wi-Fi boards the Hardware screen of the [web page](#web-page) can move them, so the clock fits a board that is already wired another way. On the D1 mini DIN, CLK and the light sensor stay where they are.
-
-The D1 mini and ESP32 boards use 3.3 V logic, but the MAX7219 needs at least 3.5 V for a logic high at 5 V supply. Put a 74AHCT125 (or 74HCT125) powered from 5 V on DIN, CLK and CS, and power the matrix from 5 V. The GPS TX can go straight to the board. On these boards the GPS is receive only, so GPS RX stays unconnected.
+5V is the board's 5 V pin, the power from the USB cable. Join all the GNDs.
 
 ### Button and buzzer
 
-Both are optional. Without them the clock works as before. The pins are in the table above.
+Both are optional. Without them the clock works as before. The pins are in the [Pins](#pins) table.
 
 - Button: a push button from the button pin to GND. The pin uses its own pull-up, so it needs no resistor.
 - Buzzer: a passive buzzer (not an active one, which has its own fixed tone) from 5 V to the collector of an NPN transistor, S8050 or 2N2222. Emitter to GND. A 1k resistor from the buzzer pin to the base. For a magnetic buzzer, the kind with a coil inside, put a 1N4148 diode across the buzzer with its stripe to 5 V. The transistor carries the buzzer current, so the buzzer is as loud on the 3.3 V boards.
@@ -146,7 +173,7 @@ On the D1 mini (D3), the ESP32-C3 and the ESP32-C6 (GPIO9, the BOOT button) the 
 
 Optional. With a light sensor the brightness follows the room light, from `LED_BRIGHTNESS_LOW` in the dark to `LED_BRIGHTNESS_HIGH` in daylight.
 
-- Wiring: the LDR from the board's supply to the light sensor pin in the table above, and a 10k resistor from that pin to GND. The supply is 5V on the Nano and 3.3V on the other boards. More light gives a higher reading.
+- Wiring: the LDR from the board's supply to the light sensor pin in the [Pins](#pins) table, and a 10k resistor from that pin to GND. The supply is 5V on the Nano and 3.3V on the other boards. More light gives a higher reading.
 - Mount the LDR at the back of the case, facing away from the matrix. If it sees the matrix, the clock dims itself and then brightens again.
 - Set `BRIGHTNESS_MODE` to `BRIGHTNESS_LDR` in `src/config.h`.
 - With the debug on, the status line on the serial monitor ends with the reading, for example `ldr=412`. Note it in a dark room and in daylight, and put those values in `LDR_DARK` and `LDR_BRIGHT`.
@@ -157,15 +184,25 @@ On the ESP32 boards the pin must be an ADC1 pin, because ADC2 does not work whil
 
 ## Build and upload
 
+| Board | Ways to flash it |
+|---|---|
+| D1 mini and ESP32 boards | The install page, PlatformIO, or the release files with esptool. Over Wi-Fi from the [web page](#firmware-update) once the clock runs |
+| Arduino Nano | PlatformIO, or the release `.hex` file with avrdude |
+
 On the ESP32 boards and the D1 mini you can skip the build: open the [install page](https://zeevy.github.io/gps-led-clock/) in Chrome or Edge on a computer, plug in the board and press Install. It writes the latest release and keeps the saved settings. Then press Next and Connect to Wi-Fi: the page sends your Wi-Fi to the clock over the USB cable.
 
-To build it yourself, install [PlatformIO](https://platformio.org/install) (the VS Code extension or the command line). PlatformIO installs the libraries listed in `platformio.ini` by itself.
+Each [release](https://github.com/zeevy/gps-led-clock/releases) has the files for every board. Its notes have the avrdude and esptool commands.
+
+To build it yourself, install [PlatformIO](https://platformio.org/install) (the VS Code extension or the command line). PlatformIO installs the libraries listed in `platformio.ini` by itself. Pick the env of your board from the [Boards](#boards) table. The Nano is the default env.
 
 ```bash
 git clone https://github.com/zeevy/gps-led-clock.git
 cd gps-led-clock
-pio run -t upload
+pio run -t upload                 # Arduino Nano
+pio run -e esp32dev -t upload     # another board, by its env
 ```
+
+If an ESP32 board does not connect for the upload, hold BOOT, press and let go of RESET, then let go of BOOT. The S2 mini, S3, C3 and C6 often need this.
 
 Then open the serial monitor to see what the clock is doing.
 
@@ -182,7 +219,7 @@ GPS chars=12127 ok=444 bad=0 sats=0
 
 `ok` should keep going up and `bad` should stay near 0. `sats` is the number of satellites in a position fix, so it is often 0 indoors, and that is fine.
 
-To run the unit tests on your PC, no board needed: `pio test -e native`.
+To run the unit tests on your PC, no board needed: `pio test -e native`. [CONTRIBUTING.md](CONTRIBUTING.md) has the web page steps and the other checks.
 
 To try an alarm without waiting for it, type a test time in the serial monitor. Set the line end to newline (in the Arduino IDE: Newline, or Both NL & CR).
 
@@ -200,7 +237,7 @@ The firmware reads the GPS at 9600 baud. Most NEO-6M boards send at 9600 out of 
 
 To check, watch the serial monitor. If `chars` goes up but `ok` stays at 0 and `bad` goes up, the GPS sends at another speed.
 
-To change it, wire GPS RX to D9 through the divider, then send the GPS its "set 9600 and save" command:
+To change it, wire GPS RX to D9 of a Nano through the divider. The other boards only receive from the GPS. Then send the GPS its "set 9600 and save" command:
 
 - Real u-blox chips: use u-center, or the UBX `CFG-PRT` and `CFG-CFG` messages.
 - CASIC clones (they send `$GN` and `$BD` lines and times like `123519.000`): send `$PCAS01,1*1D` at the old speed, then `$PCAS00*01` at 9600 to save.
@@ -270,6 +307,8 @@ On the ESP32 boards the new firmware starts on trial. It is kept once it has bee
 
 The D1 mini has no trial. If a new firmware does not start, flash it again over USB.
 
+After a web update an ESP32 may run from its second app slot. `pio run -e <env> -t upload` and the install page set it back to the first slot by themselves. A bare esptool write of the app file at 0x10000 does not. Then clear the slot choice first with `esptool --port <port> erase-region 0xe000 0x2000`, which keeps the saved settings. Or flash the factory file of a release, which clears them.
+
 ### Home Assistant
 
 The clock talks to Home Assistant over MQTT, and Home Assistant finds it by itself (MQTT discovery). You need an MQTT broker, for example the Mosquitto broker add-on, and the MQTT integration in Home Assistant.
@@ -295,11 +334,9 @@ A brightness, dim or chime change from Home Assistant is saved 30 minutes after 
 
 If the broker is off, the clock keeps running as normal and tries again after 30 s, then less often, up to every 5 minutes. The Home Assistant group on the web page shows the state and why the last try failed. On the D1 mini, use the broker's IP address: it cannot look up `.local` names. Power saving stays off while Home Assistant is on, because the clock must stay on the Wi-Fi. The MQTT password is saved on the clock and never shown on the page. The [web API](docs/web-api.md#home-assistant-get-apiha-and-post-apiha) lists the topics.
 
-After a web update an ESP32 may run from its second app slot. `pio run -t upload` sets it back to the first slot by itself. A bare esptool write of the app file at 0x10000 does not, so then flash the factory file of a release, or clear the slot choice first with `esptool --port <port> erase-region 0xe000 0x2000`. The saved settings stay.
-
 ## Settings
 
-The settings are in [`src/config.h`](src/config.h). On the Wi-Fi boards, the time zone, brightness, night hours, chime, info scroll, welcome text, power saving, alarms and reminders are set on the [web page](#web-page), and `config.h` gives only their first values. The pins are in [`src/board.h`](src/board.h).
+The settings are in [`src/config.h`](src/config.h). On the Wi-Fi boards, the time zone, brightness, night hours, chime, info scroll, welcome text, power saving, alarms and reminders are set on the [web page](#web-page), and `config.h` gives only their first values. The pins are in [`src/board.h`](src/board.h), and for the ESP32 boards in [`platformio.ini`](platformio.ini), see [Pins](#pins).
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -410,10 +447,10 @@ https://github.com/user-attachments/assets/0466696c-467c-4d51-b680-a392c1aeb819
 
 | What you see | What to check |
 |---|---|
-| `NO GPS DATA - CHECK WIRING` | GPS TX goes to D8 on the Nano, the GPS has 5V and GND, and it sends at 9600 baud ([GPS setup](#gps-setup)) |
+| `NO GPS DATA - CHECK WIRING` | GPS TX goes to the board's GPS pin ([Pins](#pins), D8 on the Nano), the GPS has 5V and GND, and it sends at 9600 baud ([GPS setup](#gps-setup)) |
 | `WAITING FOR GPS TIME` for a long time | The GPS sees satellites but has no time yet. Put the antenna near a window. After the first time, the GPS backup cell keeps the time over short power cuts |
 | `0 SATS SEEN` | The antenna is not connected, or the clock is far from any window |
-| Upload fails | Nothing must be wired to D0 or D1 |
+| Upload fails | On the Nano, nothing must be wired to D0 or D1. On an ESP32 board, hold BOOT while you press RESET ([Build and upload](#build-and-upload)) |
 | Wrong hour | Set your time zone: `TIMEZONE_OFFSET_HOURS` in `src/config.h` on the Nano, the Settings screen of the [web page](#web-page) on the Wi-Fi boards |
 | The setup hotspot opens again and again | The clock cannot join the saved Wi-Fi. Check that the router is on and the password has not changed. Hold the button for 10 seconds to set it again |
 | No setup page on the phone | Open `http://192.168.4.1` while the phone is on the clock's hotspot. Turn off mobile data if the phone keeps leaving the hotspot |
@@ -424,9 +461,22 @@ https://github.com/user-attachments/assets/0466696c-467c-4d51-b680-a392c1aeb819
 | The matrix goes dim and bright again with the light sensor | The LDR sees the matrix. Mount it at the back, facing away ([Light sensor](#light-sensor)) |
 | The System screen says it last started from `watchdog` | The clock got stuck and restarted itself. If it happens again, keep the serial log and open an issue |
 
+## Add a board
+
+A board with a chip the firmware already knows needs no code change. These chips are the ATmega328P, the ESP8266, and the ESP32, S2, S3, C3 and C6.
+
+1. Add an env to `platformio.ini`. Copy the env of a board with the same chip, change `board`, and set the pins with `-D PIN_...` flags. An ESP32 env must set `PIN_GPS_RX`, `PIN_BUTTON`, `PIN_BUZZER` and `PIN_LDR`, or the build stops. DIN and CLK are the board's SPI MOSI and SCK pins. CS is its SS pin, unless you set `PIN_MATRIX_CS`.
+2. Add the env to `boards.json`: `name` for the web page and `install` for the install page. `tools/boards.py` says what each field means. CI fails when `boards.json` and `platformio.ini` list different envs.
+3. Run `python3 tools/web_mock.py` and commit what it writes.
+4. Add the board to the [Boards](#boards) and [Pins](#pins) tables, and to the release notes in `.github/workflows/release.yml`. A board that is not an ESP32 also needs its files in the "Collect firmware files" step of `.github/workflows/build.yml`.
+
+Another ESP32 chip type also needs its line in the chip list of `src/board.h`, and its pin lists in `lib/WifiLogic/PinRules.h` and `PinRules.cpp`. Until then the build stops with `PinRules.h has no pin list for this chip yet`.
+
+A new core, for example RP2040 or STM32, needs one `#elif` block in `src/board.h`, then an env as above. The block defines `HAS_WIFI`, `STORAGE_SIZE`, the pins, and every call in the list at the top of `board.h`: the GPS port (`gpsSerial()`, `gpsBegin()`), `spiBegin()`, the storage, the random seed, the buzzer, the light sensor and the button. It also defines `loopWatchdogBegin()` and `loopAlive()`, which that list leaves out. A core with no Wi-Fi sets `HAS_WIFI` to 0, and its env gets `lib_ignore = WifiLogic` like the Nano. A core with Wi-Fi is more work, because the network files and `tools/patch_webserver.py` have ESP8266 and ESP32 code only. See [docs/architecture.md](docs/architecture.md).
+
 ## Contributing
 
-Ideas, bug reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+Ideas, bug reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md), and [docs/architecture.md](docs/architecture.md) for how the code fits together.
 
 ## License
 
