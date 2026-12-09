@@ -40,6 +40,8 @@ test('the chip, its memory, its sensors and the GPS', async ({ page }) => {
   await expect(memory).toContainText('1.09 MB of 1.94 MB');
   await expect(memory).toContainText('Lowest free heap146 KB');
   await expect(memory).toContainText('Largest free block107 KB');
+  await expect(memory).toContainText('Failed settings savesNone');
+  await expect(memory).not.toContainText('The last settings save failed');
   const sensors = card(page, 'Sensors');
   await expect(sensors).toContainText('Chip temperature41.5 °C');
   await expect(sensors.getByRole('progressbar', { name: 'Light sensor' })).toHaveAttribute('aria-valuenow', '50');
@@ -86,6 +88,19 @@ test('a D1 mini: no temperature sensor, no PSRAM and no heap size', async ({ pag
   await expect(memory).toContainText('Free heap21 KB');
   await expect(memory).not.toContainText('Lowest free heap');
   await expect(card(page, 'Sensors')).toContainText('Chip temperatureNo sensor on this chip');
+});
+
+test('a settings save that failed: a note while it fails, and the count after', async ({ page }) => {
+  await stopClock(page);
+  let facts;
+  await open(page, { facts: (h) => (facts = Object.assign(h, { saveFailing: true, saveFailures: 1234 })) });
+  const memory = card(page, 'Memory');
+  await expect(memory).toContainText('The last settings save failed. The clock tries again every minute.');
+  await expect(memory).toContainText('Failed settings saves1,234');
+  facts.saveFailing = false;  // the next try worked
+  await page.clock.runFor(5000);
+  await expect(memory).not.toContainText('The last settings save failed');
+  await expect(memory).toContainText('Failed settings saves1,234');
 });
 
 test('no light sensor, and the temperature to 1 decimal', async ({ page }) => {

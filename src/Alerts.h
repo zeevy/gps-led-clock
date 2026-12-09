@@ -26,9 +26,6 @@ void updateAlerts(uint32_t nowMs);
 void loadEventDays();
 
 
-/** @brief An alarm rings now */
-bool alarmRinging();
-
 /** @brief How long a snoozed alarm still waits */
 uint32_t snoozeLeftMs(uint32_t nowMs);
 

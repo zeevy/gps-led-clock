@@ -195,6 +195,30 @@ test('on trial: a note, and no new file until it is kept', async ({ page }) => {
   await expect(fw.getByRole('button', { name: 'Choose file' })).toBeDisabled();
 });
 
+test('no new file while an alarm rings', async ({ page }) => {
+  await open(page, { change: (s) => (s.ring = 'ringing') });
+  const fw = card(page, 'Firmware');
+  await expect(fw).toContainText('An alarm is ringing. Stop it first.');
+  await expect(fw.getByRole('button', { name: 'Choose file' })).toBeDisabled();
+});
+
+test('an alarm that starts after the file is chosen holds the update', async ({ page }) => {
+  const live = await open(page);
+  const sent = await clockTakes(page);
+  await choose(page, firmware());
+  const form = dialog(page);
+  live.set((s) => (s.ring = 'ringing'));
+  await expect(card(page, 'Firmware')).toContainText('An alarm is ringing. Stop it first.');
+  await form.getByRole('button', { name: 'Update' }).click();
+  await expect(form).toContainText('An alarm is ringing. Stop it, then press Update again.');
+  expect(sent).toHaveLength(0);
+  live.set((s) => (s.ring = 'idle'));
+  await expect(card(page, 'Firmware')).toContainText('Send the .bin file of a release for this board.');
+  await form.getByRole('button', { name: 'Update' }).click();
+  await expect(page.getByRole('status').filter({ hasText: WRITTEN })).toBeVisible();
+  expect(sent).toHaveLength(1);
+});
+
 test('after a rollback the card says so', async ({ page }) => {
   await open(page, { facts: (h) => (h.rolledBack = true) });
   await expect(card(page, 'Firmware')).toContainText('The last update did not pass its trial, so the clock went back to this firmware.');

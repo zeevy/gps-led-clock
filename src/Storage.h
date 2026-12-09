@@ -49,6 +49,10 @@ void loadSettings();
 /** @brief Saves a waiting change once its delay has passed. Call it often. */
 void saveSettingsWhenDue(uint32_t nowMs);
 
+struct SystemView;
+/** @brief The settings writes for the System screen: the last one failed, and how many failed */
+void storageSaveView(SystemView* view);
+
 // The values the web UI changes
 uint8_t alarmCount();
 uint8_t reminderCount();

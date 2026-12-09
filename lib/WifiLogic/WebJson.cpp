@@ -225,6 +225,8 @@ void writeSystemJson(JsonOut& out, const SystemView& view) {
   else out.null("slot");
   out.boolean("trial", view.trial);
   out.boolean("rolledBack", view.rolledBack);
+  out.boolean("saveFailing", view.saveFailing);
+  out.number("saveFailures", view.saveFailures);
   out.unsignedNumber("updateMax", view.updateMax);
   out.text("sdk", view.sdk);
   out.text("core", view.core);

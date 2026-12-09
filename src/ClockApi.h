@@ -27,6 +27,9 @@ void waitMs(unsigned long ms);
 /** @brief True when the clock shows the 24 hour time */
 bool clockIs24Hour();
 
+/** @brief An alarm rings now. A firmware upload waits until it is stopped. */
+bool alarmRinging();
+
 #if HAS_WIFI
 /** @brief Starts the Wi-Fi, the web UI, the Wi-Fi setup over USB (Improv) and Home Assistant */
 void wifiBegin();
@@ -53,10 +56,15 @@ inline void wifiUpdate(uint32_t) {}
 // The settings belong to the clock. The Wi-Fi files read them through the pointer they
 // get at the start, and change them only with these calls.
 
-/** @brief The settings changed (CHANGED_ bits from Settings.h, 0 when only the time format may have): apply and save */
-void clockSettingsChanged(uint16_t changed, bool is24Hour);
+/**
+ * @brief The settings changed (CHANGED_ bits from Settings.h, 0 when only the time format may have): apply and save
+ * @param fromHa a change from Home Assistant, saved on the long timer (clockSaveFromHa())
+ */
+void clockSettingsChanged(uint16_t changed, bool is24Hour, bool fromHa = false);
 /** @brief Saves the settings a few seconds after the last change, so a burst of changes writes the flash once */
 void clockSaveLater();
+/** @brief Saves a change from Home Assistant 30 minutes after the first one that waits (lib/WifiLogic/SaveTimer.h) */
+void clockSaveFromHa();
 /** @brief Saves a waiting settings change now, before a restart */
 void clockSaveSettingsNow();
 /** @brief A new web PIN. clockSaveLater() keeps it. */
@@ -65,8 +73,11 @@ void clockSetWebPin(uint32_t pin);
 void clockSetWifiLogin(const char* name, const char* password);
 /** @brief New pins, PIN_ROLES values, -1 for the board pin. clockSaveLater() keeps them. */
 void clockSetPins(const int8_t* pins);
-/** @brief The settings form of the web UI: checked, applied and saved. False with the reason in error. */
-bool clockSettingsForm(const FormField* fields, uint8_t count, const char** error);
+/**
+ * @brief The settings form of the web UI: checked, applied and saved. False with the reason in error.
+ * @param fromHa a setting from Home Assistant, saved on the long timer
+ */
+bool clockSettingsForm(const FormField* fields, uint8_t count, const char** error, bool fromHa = false);
 /** @brief The Home Assistant form: checked, applied and saved, and a changed broker is tried at once */
 bool clockHaForm(const FormField* fields, uint8_t count, const char** error);
 
@@ -91,6 +102,8 @@ void clockStopMessage();
  * restart. -1: the upload failed, and the clock shows again.
  */
 void clockFirmwareProgress(int8_t percent);
+/** @brief Stops a chime or beep and turns the buzzer off, before a firmware upload holds the loop */
+void clockStopSound();
 
 /** @brief Fills the states Home Assistant shows */
 void clockHaStates(HaStates* states);

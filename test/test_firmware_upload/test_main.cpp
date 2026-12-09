@@ -24,6 +24,8 @@ class FakeBoard : public UploadBoard {
   int8_t percents[110];
   uint8_t percentCount = 0;
   bool awake = false;
+  bool ringing = false;
+  uint8_t quiets = 0;
 
   uint16_t start(long length) override {
     starts++;
@@ -51,6 +53,8 @@ class FakeBoard : public UploadBoard {
   }
   void stayAwake(bool on) override { awake = on; }
   void restartSoon() override { restarts++; }
+  bool alarmRings() override { return ringing; }
+  void quiet() override { quiets++; }
   int8_t lastPercent() const { return percentCount ? percents[percentCount - 1] : 99; }
 };
 
@@ -70,6 +74,7 @@ static void test_good_upload_restarts_into_the_new_firmware() {
   TEST_ASSERT_EQUAL_UINT8(1, board.starts);
   TEST_ASSERT_EQUAL(1000, board.startLength);
   TEST_ASSERT_TRUE(board.awake);
+  TEST_ASSERT_EQUAL_UINT8(1, board.quiets);
   for (uint32_t done = 100; done <= 1000; done += 100) flow.piece(PIECE, 100, done, done);
   TEST_ASSERT_EQUAL_UINT8(10, board.writes);
   flow.end();
@@ -101,11 +106,22 @@ static void test_refusals_at_the_first_piece_in_order() {
   }
   {
     FakeBoard board;
+    board.ringing = true;
+    UploadFlow flow(board, MAX_MS);
+    flow.begin(1000, true, true, 0);
+    assertAnswer(board, 409, "An alarm is ringing. Stop it, then send the file again.", true);
+    TEST_ASSERT_EQUAL_UINT8(0, board.starts);
+    TEST_ASSERT_EQUAL_UINT8(0, board.quiets);  // the alarm sound goes on
+    TEST_ASSERT_FALSE(board.awake);
+  }
+  {
+    FakeBoard board;
     board.startStatus = 413;
     UploadFlow flow(board, MAX_MS);
     flow.begin(9000000, true, true, 0);
     assertAnswer(board, 413, "The file is for another board.", true);
     TEST_ASSERT_FALSE(board.awake);
+    TEST_ASSERT_EQUAL_UINT8(0, board.quiets);
   }
 }
 

@@ -30,10 +30,13 @@ void UploadFlow::begin(long length, bool onHome, bool signedIn, uint32_t nowMs) 
   if (!signedIn) return refuse(403, "Enter the PIN first.");
   // A second file in one form: the first is written already
   if (again) return refuse(400, "Send one firmware file at a time.");
+  // The loop waits for the whole file, so the alarm could not be stopped until the restart
+  if (board_.alarmRings()) return refuse(409, "An alarm is ringing. Stop it, then send the file again.");
   length_ = length > 0 ? (uint32_t)length : 0;
   uint16_t status = board_.start(length);
   if (status != 0) return refuse(status, board_.error());
   startMs_ = nowMs;
+  board_.quiet();  // a chime or reminder beep would hold its tone until the end
   board_.stayAwake(true);
 }
 

@@ -55,10 +55,11 @@ void wifiUpdate(uint32_t now) {
 }
 
 /**
- * Applies what the setup page or the web UI changed, and saves it a few seconds later.
+ * Applies what the setup page, the web UI or Home Assistant changed, and saves it later.
  * @param changed CHANGED_ bits from Settings.h, 0 when only the time format may have changed (the setup page)
+ * @param fromHa saved on the long Home Assistant timer, not a few seconds later
  */
-void clockSettingsChanged(uint16_t changed, bool format24) {
+void clockSettingsChanged(uint16_t changed, bool format24, bool fromHa) {
   const Settings& settings = *storageSettings();
   if (format24 != clockIs24Hour()) {
     useTimeFormat(format24);
@@ -86,14 +87,15 @@ void clockSettingsChanged(uint16_t changed, bool format24) {
     netPowerSaving(settings.powerSaving, millis());
     cpuSpeed(settings.powerSaving);
   }
-  clockSaveLater();
+  if (fromHa) clockSaveFromHa();
+  else clockSaveLater();
 }
 
-bool clockSettingsForm(const FormField* fields, uint8_t count, const char** error) {
+bool clockSettingsForm(const FormField* fields, uint8_t count, const char** error, bool fromHa) {
   bool format24 = clockIs24Hour();
   uint16_t changed = 0;
   if (!applySettingsForm(fields, count, storageSettings(), &format24, &changed, error)) return false;
-  clockSettingsChanged(changed, format24);
+  clockSettingsChanged(changed, format24, fromHa);
   return true;
 }
 
@@ -130,7 +132,7 @@ void clockHaCommand(const HaCommand& command) {
     }
     case HA_COMMAND_SETTING: {
       FormField field = { command.field, command.text };
-      clockSettingsForm(&field, 1, &error);
+      clockSettingsForm(&field, 1, &error, true);
       break;
     }
     case HA_COMMAND_STOP:
@@ -161,6 +163,7 @@ void clockSystemView(SystemView* view) {
   view->gpsBad = gpsBadSentences();
   view->light = ldrRead();  // read now, in any brightness mode: one read per request
   view->lightMax = 1023;  // ldrRead() reads 10 bits on every board (board.h)
+  storageSaveView(view);
 }
 
 /** The clock part of GET /api/pins. */

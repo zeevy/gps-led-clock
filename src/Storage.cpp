@@ -14,6 +14,7 @@
 
 #if HAS_WIFI
 #include <Message.h>
+#include <SaveTimer.h>
 #endif
 
 // EEPROM layout (board.h STORAGE_SIZE must cover it)
@@ -23,7 +24,6 @@ const int EEPROM_TIME_FORMAT_ADDR = 0;    // 1 byte: 1 = 24 hour, anything else 
 // They have no start counter: the setup page switches 12/24 hour.
 const int EEPROM_SETTINGS_ADDR = 16;
 static_assert(EEPROM_SETTINGS_ADDR + sizeof(Settings) <= STORAGE_SIZE, "board.h: STORAGE_SIZE is too small");
-const unsigned long SETTINGS_SAVE_DELAY_MS = 3000;  // a change is saved this long after the last one, so a burst of changes writes the flash once
 #else
 const int EEPROM_POWER_CYCLE_ADDR = 1;    // 4 bytes: starts in a row that were cut short
 const uint32_t POWER_CYCLE_THRESHOLD = 5; // After this many cut short starts, the next start switches 12/24 hour
@@ -35,8 +35,7 @@ static_assert(EEPROM_POSITION_ADDR + 8 <= STORAGE_SIZE, "board.h: STORAGE_SIZE i
 
 #if HAS_WIFI
 static Settings settings;                 // everything the Wi-Fi boards save, except the time format
-static bool settingsDirty = false;        // a change waits for SETTINGS_SAVE_DELAY_MS
-static uint32_t settingsChangedMs = 0;
+static SaveTimer saves;                   // when a change is written, and the writes that failed
 
 static void saveSettings();
 #endif
@@ -139,24 +138,32 @@ void loadSettings() {
  * every byte as changed.)
  */
 static void saveSettings() {
-  settingsDirty = false;
   settingsStamp(&settings);
   const uint8_t* bytes = reinterpret_cast<const uint8_t*>(&settings);
   for (size_t i = 0; i < sizeof(Settings); i++) EEPROM.write(EEPROM_SETTINGS_ADDR + i, bytes[i]);
-  storageCommit();
+  // A failed commit keeps the bytes marked as changed, so the next try writes them again
+  saves.saved(storageCommit(), millis());
 }
 
 void clockSaveLater() {
-  settingsDirty = true;
-  settingsChangedMs = millis();
+  saves.changed(millis());
+}
+
+void clockSaveFromHa() {
+  saves.changedByHa(millis());
 }
 
 void saveSettingsWhenDue(uint32_t nowMs) {
-  if (settingsDirty && nowMs - settingsChangedMs >= SETTINGS_SAVE_DELAY_MS) saveSettings();
+  if (saves.due(nowMs)) saveSettings();
 }
 
 void clockSaveSettingsNow() {
-  if (settingsDirty) saveSettings();
+  if (saves.waiting()) saveSettings();
+}
+
+void storageSaveView(SystemView* view) {
+  view->saveFailing = saves.failing();
+  view->saveFailures = saves.failures();
 }
 
 void clockSetWebPin(uint32_t pin) {
