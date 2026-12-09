@@ -7,6 +7,7 @@ import { act, say } from '../data/act.js';
 import { checkFirmware } from '../data/firmware.js';
 import { system } from '../data/reads.js';
 import { BOARDS, count, duration, kb, size } from '../data/format.js';
+import LIMITS from '../data/limits.json';
 import { Ask, Banner, Bar, Button, Card, Chip, FactRows, INPUT, Loading, Modal, SettingRow, StatusHead, Unread } from '../ui/kit.jsx';
 
 const EVERY_MS = 5000;
@@ -171,7 +172,7 @@ export function System() {
         </Card>
       )}
       <Card title="Access" icon="lock" class="md:col-span-2">
-        <SettingRow icon="lock-open" title="Sign in" note={signedIn.value ? 'This browser can change the clock.' : 'Changes need the 6 digit PIN.'}>
+        <SettingRow icon="lock-open" title="Sign in" note={signedIn.value ? 'This browser can change the clock.' : `Changes need the ${LIMITS.pinDigits} digit PIN.`}>
           {signedIn.value ? (
             <span>
               <Chip tone="good" icon="lock-open">
@@ -271,10 +272,10 @@ function PinForm({ onClose }) {
   const [again, setAgain] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const digits = (v) => v.replace(/\D/g, '').slice(0, 6);
+  const digits = (v) => v.replace(/\D/g, '').slice(0, LIMITS.pinDigits);
   async function submit(e) {
     e.preventDefault();
-    if (pin.length !== 6) return setError('A PIN is 6 digits.');
+    if (pin.length !== LIMITS.pinDigits) return setError(`A PIN is ${LIMITS.pinDigits} digits.`);
     if (pin !== again) return setError('The two PINs are not the same.');
     setError('');
     setBusy(true);
@@ -290,7 +291,7 @@ function PinForm({ onClose }) {
   const box = (label, value, set) => (
     <label class="grid gap-1">
       <span class="label">{label}</span>
-      <input aria-label={label} class={`${INPUT} num`} inputmode="numeric" type="password" maxLength={6} value={value} onInput={(e) => set(digits(e.currentTarget.value))} autocomplete="new-password" />
+      <input aria-label={label} class={`${INPUT} num`} inputmode="numeric" type="password" maxLength={LIMITS.pinDigits} value={value} onInput={(e) => set(digits(e.currentTarget.value))} autocomplete="new-password" />
     </label>
   );
   return (

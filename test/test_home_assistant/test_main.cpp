@@ -12,7 +12,7 @@
 void setUp() {}
 void tearDown() {}
 
-static const HaDevice DEVICE = { "1a2b", "v2.1.0", "esp32s3", "192.168.1.20" };
+static const HaDevice DEVICE = { "1a2b", "v2.1.0", "esp32s3", "192.168.1.20", "gps-led-clock" };
 
 static HaCommand command(const char* topic, const char* payload) {
   return haCommand(topic, reinterpret_cast<const uint8_t*>(payload), strlen(payload), "1a2b");
@@ -87,7 +87,8 @@ static void test_other_messages_name_the_device_by_its_id() {
 
 static void test_every_message_fits_the_buffer_with_the_longest_values() {
   // The MQTT packet holds a 5 byte header at most, the 2 byte topic length, the topic and the payload
-  const HaDevice longest = { "ffff", "v20.10.10-rc10-120-g0123456-dirty", "lolin_s2_mini", "255.255.255.255" };
+  const char name[HA_NAME_SIZE] = "abcdefghijklmnopqrstuvwxyz-12345";
+  const HaDevice longest = { "ffff", "v20.10.10-rc10-120-g0123456-dirty", "lolin_s2_mini", "255.255.255.255", name };
   for (uint8_t e = 0; e < HA_ENTITIES; e++) {
     char topic[HA_TOPIC_SIZE];
     char payload[HA_BUFFER_SIZE];
@@ -96,7 +97,7 @@ static void test_every_message_fits_the_buffer_with_the_longest_values() {
     TEST_ASSERT_LESS_OR_EQUAL_UINT32(HA_BUFFER_SIZE, 7 + strlen(topic) + strlen(payload));
   }
   // With no address there is no link to the web page
-  const HaDevice noAddress = { "1a2b", "v2.1.0", "esp32s3", nullptr };
+  const HaDevice noAddress = { "1a2b", "v2.1.0", "esp32s3", nullptr, "gps-led-clock" };
   char payload[HA_BUFFER_SIZE];
   TEST_ASSERT_TRUE(haDiscoveryPayload(HA_TEXT, noAddress, payload, sizeof(payload)));
   TEST_ASSERT_NULL(strstr(payload, "\"cu\""));

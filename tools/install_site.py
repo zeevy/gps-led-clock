@@ -45,23 +45,21 @@ import struct
 import sys
 import tempfile
 
+from boards import firmware_name, load as load_boards  # tools/boards.py
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 TEMPLATE = ROOT / "site" / "index.html"
-# The firmware reports this name over Improv. ESP Web Tools compares the two
-# to tell an update from a new install, so they must stay the same.
-NAME = "gps-led-clock"
+# The firmware reports the same name over Improv. ESP Web Tools compares the
+# two to tell an update from a new install.
+NAME = firmware_name()
 
-# env: (chip family, serial type, bootloader offset). The two ESP32-S3 builds
-# differ by the USB port: a USB to UART chip, or the chip's own USB (CDC).
-# No bootloader offset means one image at 0x0.
+# The boards this page installs, from boards.json (tools/boards.py says what
+# each fact means).
+INSTALL = {env: board["install"] for env, board in load_boards().items() if "install" in board}
+# env: (chip family, serial type, bootloader offset). No bootloader offset means one image at 0x0.
 BOARDS = {
-    "esp32dev": ("ESP32", None, 0x1000),
-    "lolin_s2_mini": ("ESP32-S2", None, 0x1000),
-    "esp32s3": ("ESP32-S3", "uart", 0x0),
-    "esp32s3_usb": ("ESP32-S3", "cdc", 0x0),
-    "esp32c3": ("ESP32-C3", None, 0x0),
-    "esp32c6": ("ESP32-C6", None, 0x0),
-    "d1_mini": ("ESP8266", None, None),
+    env: (i["chip"], i.get("serial"), int(i["bootloader"], 16) if "bootloader" in i else None)
+    for env, i in INSTALL.items()
 }
 TABLE, NVS, OTADATA, APP = 0x8000, 0x9000, 0xE000, 0x10000
 IMAGE_MAGIC = b"\xE9"
@@ -153,9 +151,19 @@ def write_site(boards: dict[str, tuple[bytes, bytes | None]], tag: str, out: pat
         print(f"{env:<14} {chip:<9} {sizes}")
     manifest = {"name": NAME, "version": tag, "new_install_prompt_erase": True, "builds": builds}
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
-    (out / "index.html").write_text(TEMPLATE.read_text().replace("@VERSION@", html.escape(tag)))
+    page = TEMPLATE.read_text().replace("@VERSION@", html.escape(tag)).replace("@BOARDS@", board_rows())
+    (out / "index.html").write_text(page)
     print(f"done: {len(builds)} builds of {tag} in {out}")
     return manifest
+
+
+def board_rows() -> str:
+    """The rows of the page's Boards table: the board, and its note or a dash."""
+    rows = []
+    for i in INSTALL.values():
+        note = f"<td>{html.escape(i['note'])}</td>" if i["note"] else '<td class="none">-</td>'
+        rows.append(f"<tr><td>{html.escape(i['name'])}</td>{note}</tr>")
+    return "\n            ".join(rows)
 
 
 def release_paths(folder: pathlib.Path, tag: str, env: str) -> tuple[pathlib.Path, pathlib.Path]:
@@ -228,6 +236,7 @@ def selftest() -> int:
                 expect(flash == want, f"{env}: the parts do not give back the factory image outside the NVS")
             page = (out / "index.html").read_text()
             expect(tag in page and "@VERSION@" not in page, "the page does not show the version")
+            expect("@BOARDS@" not in page and all(html.escape(i["name"]) in page for i in INSTALL.values()), "the page does not list every board")
 
             # Each broken file must be refused.
             refused = 0

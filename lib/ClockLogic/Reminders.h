@@ -28,6 +28,9 @@ const uint8_t REMINDER_TEXT_SIZE = 33;
 /** @brief Most reminders: one bit each in Reminders::showing() */
 const uint8_t MAX_REMINDERS = 8;
 
+/** @brief The longest countdown: Reminder::countdownDays is one byte */
+const uint8_t COUNTDOWN_MAX_DAYS = 255;
+
 /** @brief Room for the longest text of formatReminder(): "255 DAYS TO " and 32 characters */
 const uint8_t REMINDER_MESSAGE_SIZE = REMINDER_TEXT_SIZE + 12;
 

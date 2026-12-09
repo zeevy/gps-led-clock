@@ -7,6 +7,7 @@ import { putReminders, reminders, withItem } from '../data/lists.js';
 import { hm, localDate, MONTHS, nth, whenText } from '../data/format.js';
 import { Button, Card, Chip, Icon, INPUT, Loading, Modal, Segmented, Select, Unread } from '../ui/kit.jsx';
 import { DayPick, ScrollText } from '../ui/fields.jsx';
+import LIMITS from '../data/limits.json';
 
 // A new reminder: once, today, at 09:00. The fields it does not use are
 // filled from today when the dialog opens.
@@ -69,14 +70,16 @@ const two = (n) => String(n).padStart(2, '0');
 // A date as the date box takes it: 2027-03-15.
 const isoDate = (y, m, d) => `${y}-${two(m)}-${two(d)}`;
 
+const { firstYear, lastYear, countdownMax } = LIMITS;
+
 // What is wrong with the form, or '' when nothing is.
 function check(f) {
   if (!f.text.trim()) return 'Type the text to scroll.';
-  if (f.repeat === 'once' && !(f.date >= '2024-01-01' && f.date <= '2135-12-31')) return 'Pick a date from 2024 to 2135.';
+  if (f.repeat === 'once' && !(f.date >= `${firstYear}-01-01` && f.date <= `${lastYear}-12-31`)) return `Pick a date from ${firstYear} to ${lastYear}.`;
   if (f.repeat === 'days' && !f.days) return 'Pick at least one day.';
   if (f.repeat === 'yearly' && f.day > MONTH_DAYS[f.month - 1]) return `${MONTHS[f.month - 1]} has ${MONTH_DAYS[f.month - 1]} days.`;
   if (!f.time) return 'Set the time.';
-  if (f.countdown === '' || +f.countdown > 255) return 'The countdown is 0 to 255 days.';
+  if (f.countdown === '' || +f.countdown > countdownMax) return `The countdown is 0 to ${countdownMax} days.`;
   return '';
 }
 
@@ -198,7 +201,7 @@ function ReminderDialog({ reminder: r, isNew, today, save, onClose }) {
             class={`${INPUT} num`}
             inputmode="numeric"
             autocomplete="off"
-            maxLength={3}
+            maxLength={String(countdownMax).length}
             value={f.countdown}
             onInput={(e) => {
               const digits = e.currentTarget.value.replace(/\D/g, '');

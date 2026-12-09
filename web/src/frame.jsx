@@ -4,6 +4,7 @@ import { computed } from '@preact/signals';
 import { useState } from 'preact/hooks';
 import { link, pinAsked, signedIn, signIn, state } from './data/clock.js';
 import { notes } from './data/act.js';
+import LIMITS from './data/limits.json';
 import { Banner, Button, Card, Dialog, Icon, IconButton, Modal, Toast } from './ui/kit.jsx';
 import { dark, flipTheme } from './ui/theme.js';
 
@@ -179,20 +180,20 @@ function PinDialog() {
       cancel="Not now"
       actions={
         !signedIn.value && (
-          <Button type="submit" busy={busy} disabled={pin.length !== 6}>
+          <Button type="submit" busy={busy} disabled={pin.length !== LIMITS.pinDigits}>
             Sign in
           </Button>
         )
       }
     >
-      <p class="text-sm text-muted">{signedIn.value ? 'This browser can change the clock.' : "Changes need the clock's 6 digit PIN."}</p>
+      <p class="text-sm text-muted">{signedIn.value ? 'This browser can change the clock.' : `Changes need the clock's ${LIMITS.pinDigits} digit PIN.`}</p>
       {!signedIn.value && (
         <input
           type="password"
           aria-label="PIN"
           inputmode="numeric"
           autocomplete="current-password"
-          maxLength={6}
+          maxLength={LIMITS.pinDigits}
           value={pin}
           onInput={(e) => setPin(e.currentTarget.value.replace(/\D/g, ''))}
           class="num h-14 w-full min-w-0 rounded-ctl border border-line bg-bg text-center text-2xl tracking-[0.5em] outline-none focus:border-accent"

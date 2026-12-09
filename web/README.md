@@ -29,7 +29,7 @@ npm --prefix web run build
 python3 tools/web_page.py      # web/dist/index.html, gzipped, into src/web_page.h (64 KB at most)
 ```
 
-The sample answers in `mock/` come from the firmware's own JSON code. After a change to `lib/WifiLogic/WebJson.cpp`, run `python3 tools/web_mock.py` and commit `mock/`. CI fails when either file is out of date.
+The sample answers in `mock/` come from the firmware's own JSON code, and `src/data/limits.json` and `src/data/board-names.json` from the firmware's limits and `boards.json`. After a change to one of them, run `python3 tools/web_mock.py` and commit what it writes. CI fails when a file is out of date.
 
 ## Tests
 
@@ -48,6 +48,7 @@ The tests need their browser once: `npx playwright install chromium`. They also 
 | `src/data/lists.js` | The alarms and the reminders, read when their screen opens. A change sends the whole list, which the clock takes in place of its own |
 | `src/data/format.js` | How the page writes times, spans, days, dates and the clock's words |
 | `src/data/zones.json` | The 461 time zones and their rules, from posix_tz_db |
+| `src/data/limits.json`, `board-names.json` | The clock's limits, such as the text length and the PIN digits, and the boards in words. Written by `tools/web_mock.py`, never by hand |
 | `mock/` | Sample answers of the clock, one file a GET route, listed in `mock/index.json` |
 | `tests/` | The browser tests, one file a screen |
 

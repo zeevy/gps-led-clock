@@ -1,4 +1,5 @@
 // How the page writes the clock's numbers and words.
+import LIMITS from './limits.json';
 
 const two = (n) => String(n).padStart(2, '0');
 
@@ -131,16 +132,8 @@ export function pinText(gpio, board) {
   return name ? `GPIO ${gpio} (${name})` : `GPIO ${gpio}`;
 }
 
-// The PlatformIO board names, in words.
-export const BOARDS = {
-  esp32dev: 'ESP32 dev board',
-  lolin_s2_mini: 'LOLIN S2 mini',
-  esp32s3: 'ESP32-S3',
-  esp32s3_usb: 'ESP32-S3 super mini or zero',
-  esp32c3: 'ESP32-C3',
-  esp32c6: 'ESP32-C6',
-  d1_mini: 'D1 mini (ESP8266)',
-};
+// The PlatformIO board names, in words, from boards.json (tools/web_mock.py writes the file).
+export { default as BOARDS } from './board-names.json';
 
 // What the Wi-Fi is doing, in words.
 export const WIFI = {
@@ -156,9 +149,9 @@ export const bars = (rssi) => 1 + [-80, -70, -60].filter((dbm) => rssi > dbm).le
 
 // The welcome text as the clock keeps it: printable ASCII only. Curly
 // quotes, primes, dashes, the minus sign, the no-break space and the ellipsis
-// become their ASCII forms, and any other character is dropped. At most 32
-// characters. The firmware keeps the same list in Message.cpp.
-export const WELCOME_MAX = 32;
+// become their ASCII forms, and any other character is dropped. At most as
+// many characters as limits.json says. The firmware keeps the same list in Message.cpp.
+export const WELCOME_MAX = LIMITS.textMax;
 const ASCII = [
   [/\u00A0/g, ' '],
   [/[\u2018\u2019\u201A\u201B\u2032]/g, "'"],
