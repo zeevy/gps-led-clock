@@ -16,13 +16,13 @@ Most of the day. Digits slide when they change, the colon blinks, and in 12 hour
 
 ### Date, moon, sun and satellites
 
-Every 2 minutes 30 seconds the date scrolls by, then today's reminders. Then one of these, in turn: the moon phase with an 8x8 picture of the moon, today's [sunrise and sunset](#sunrise-and-sunset), the number of satellites the GPS can see, or the [countdowns](#reminders-and-countdowns). The moon scroll pauses for 2 seconds with only the percent and the moon on screen.
+Every 2 minutes 30 seconds the date scrolls by, then today's reminders. Then one of these, in turn: the moon phase with an 8x8 picture of the moon, today's [sunrise and sunset](#sunrise-and-sunset), the number of satellites the GPS can see, or the [countdowns](#reminders-and-countdowns). The moon scroll pauses for 2 seconds with only the percent and the moon on screen, centred together.
 
 <img src="docs/images/scroll-date.svg" alt="Date scroll: SUN 6th DEC 2026" width="784">
 
 <img src="docs/images/scroll-moon.svg" alt="Moon scroll: WAXING GIBBOUS 85% followed by a picture of the moon" width="800">
 
-<img src="docs/images/screen-moon-pause.svg" alt="Moon pause: 85% and the moon picture fill the display" width="408">
+<img src="docs/images/screen-moon-pause.svg" alt="Moon pause: 85% and the moon picture in the middle of the display" width="408">
 
 <img src="docs/images/scroll-sun.svg" alt="Sun scroll: SUNRISE 06:31 SUNSET 17:52" width="800">
 

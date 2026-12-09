@@ -27,9 +27,9 @@ struct ScrollLayout {
 
 /**
  * @brief The layout of a scroll. A text without a picture has a blank letter after it
- * and does not pause. With a picture after the text, like the moon phase, the scroll
- * pauses when the picture is at the right edge and the last word is centred in the
- * space left of it.
+ * and does not pause. With a picture after the text, like the moon phase, the picture
+ * comes one blank column after the last letter, and the scroll pauses when the last
+ * word and the picture are centred on the screen together.
  *
  * At the pause the word before the last one is off screen. The space before the last
  * word is LETTER_WIDTH wide, and for a last word of 2 or more letters it starts at most
@@ -44,12 +44,10 @@ inline ScrollLayout scrollLayout(const char* text, int textChars, bool withIcon,
     const char* lastSpace = strrchr(text, ' ');
     int lastWordChars = (int)strlen(lastSpace ? lastSpace + 1 : text);
     int lastWordOffset = textWidth - lastWordChars * LETTER_WIDTH;  // where the last word starts in the text
-    int spaceLeftOfIcon = screenWidth - iconSize;
-    int lastWordPixels = lastWordChars * LETTER_WIDTH - 1;           // without the blank column of its last letter
-    int lastWordScreenX = (spaceLeftOfIcon - lastWordPixels) / 2;  // centred in the space left of the picture
-    layout.holdX = lastWordScreenX - lastWordOffset;
-    layout.iconOffset = spaceLeftOfIcon - layout.holdX;
-    layout.width = layout.iconOffset + iconSize;
+    int shownWidth = lastWordChars * LETTER_WIDTH + iconSize;       // the last word, its blank column, the picture
+    layout.holdX = (screenWidth - shownWidth) / 2 - lastWordOffset;
+    layout.iconOffset = textWidth;  // right after the blank column of the last letter
+    layout.width = textWidth + iconSize;
   }
   return layout;
 }
