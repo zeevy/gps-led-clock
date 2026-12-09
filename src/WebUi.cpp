@@ -13,8 +13,10 @@
 #if HAS_WIFI
 
 #include <AccessPin.h>
+#include <FirmwareUpload.h>
 #include <WebForm.h>
 #include <WebJson.h>
+#include <WebSession.h>
 #include <WebSocketText.h>
 #include <WifiJoin.h>
 
@@ -34,8 +36,6 @@
 #include <mbedtls/sha1.h>
 #endif
 
-static const uint32_t SESSION_MS = 30 * 60 * 1000UL;  // a sign in lasts 30 minutes
-static const char SESSION_COOKIE[] = "gcsid=";
 static const uint32_t RESTART_DELAY_MS = 1000;        // the reply gets out first
 static const uint8_t FORM_FIELDS_MAX = 16;
 
@@ -43,14 +43,7 @@ static PageServer* server = nullptr;
 static const Settings* settings = nullptr;
 
 static AccessPinGate gate;
-
-// Up to 4 browsers stay signed in. A fifth sign in ends the oldest one.
-static const uint8_t SESSIONS = 4;
-struct WebSession {
-  char token[33];  // 128 random bits as 32 hex digits, empty when the slot is free
-  uint32_t startMs;
-};
-static WebSession sessions[SESSIONS];
+static WebSessions sessions;
 
 static bool restartDue = false;
 static uint32_t restartAtMs = 0;
@@ -90,39 +83,11 @@ static bool onHomeNetwork() {
 // PIN and session
 // ----------------------------------------------------------------------------
 
-static void endSessions() {
-  for (WebSession& session : sessions) session.token[0] = '\0';
-}
-
-static bool sameText(const char* a, const char* b, size_t length) {
-  uint8_t differ = 0;  // every byte is compared, so the time does not tell how much was right
-  for (size_t i = 0; i < length; i++) differ |= (uint8_t)(a[i] ^ b[i]);
-  return differ == 0;
-}
-
 static bool signedIn() {
   uint32_t now = millis();
-  bool any = false;
-  for (WebSession& session : sessions) {
-    if (session.token[0] != '\0' && now - session.startMs >= SESSION_MS) session.token[0] = '\0';
-    any = any || session.token[0] != '\0';
-  }
-  if (!any || !server->hasHeader("Cookie")) return false;
+  if (!sessions.anyOpen(now) || !server->hasHeader("Cookie")) return false;
   String cookie = server->header("Cookie");
-  // The name at the start or after a "; ", so a cookie named xgcsid is not taken for ours
-  int at = cookie.startsWith(SESSION_COOKIE) ? 0 : cookie.indexOf(String("; ") + SESSION_COOKIE);
-  if (at < 0) return false;
-  if (at > 0) at += 2;
-  String token = cookie.substring(at + sizeof(SESSION_COOKIE) - 1);
-  int end = token.indexOf(';');
-  if (end >= 0) token = token.substring(0, end);
-  if (token.length() != 32) return false;
-  bool match = false;
-  for (const WebSession& session : sessions) {
-    // Every slot is compared, so the time does not tell which one matched
-    match = (session.token[0] != '\0' && sameText(token.c_str(), session.token, 32)) || match;
-  }
-  return match;
+  return sessions.isIn(cookie.c_str(), now);
 }
 
 static bool requirePin() {
@@ -132,21 +97,9 @@ static bool requirePin() {
 }
 
 static void sendSignedIn() {
-  uint32_t now = millis();
-  WebSession* slot = &sessions[0];  // a free slot, else the oldest
-  for (WebSession& session : sessions) {
-    if (session.token[0] == '\0') {
-      slot = &session;
-      break;
-    }
-    if (now - session.startMs > now - slot->startMs) slot = &session;
-  }
-  snprintf_P(slot->token, sizeof(slot->token), PSTR("%08lx%08lx%08lx%08lx"), (unsigned long)hardwareRandom(),
-             (unsigned long)hardwareRandom(), (unsigned long)hardwareRandom(), (unsigned long)hardwareRandom());
-  slot->startMs = now;
-  char cookie[96];
-  snprintf_P(cookie, sizeof(cookie), PSTR("%s%s; Path=/; Max-Age=%lu; HttpOnly; SameSite=Strict"), SESSION_COOKIE,
-             slot->token, (unsigned long)(SESSION_MS / 1000));
+  const uint32_t random[4] = { hardwareRandom(), hardwareRandom(), hardwareRandom(), hardwareRandom() };
+  char cookie[WEB_SESSION_COOKIE_SIZE];
+  sessions.open(random, millis(), cookie, sizeof(cookie));
   server->sendHeader("Set-Cookie", cookie);
   sendText(200, "Signed in.");
 }
@@ -192,9 +145,9 @@ static void handlePin() {
   }
   clockSetWebPin(pin);
   clockSaveLater();
-  endSessions();
+  sessions.endAll();
   gate.reset();
-  server->sendHeader("Set-Cookie", "gcsid=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict");
+  server->sendHeader("Set-Cookie", WEB_SESSION_END_COOKIE);
   sendText(200, "PIN changed. Sign in again with the new PIN.");
 }
 
@@ -506,96 +459,53 @@ static void handlePinsChange() {
 // as the plain body: the server hands it over in pieces of 1436 bytes, and refuses
 // multipart (tools/patch_webserver.py). The D1 mini server has no such way, so its
 // page sends a form, and the server hands over the file part in pieces of 2048 bytes.
-// The piece handler checks the PIN at the first piece, so a stranger's file is not
-// read. The done handler runs after the last piece and answers.
+// The steps of the request are in lib/WifiLogic/FirmwareUpload.h.
 // ----------------------------------------------------------------------------
 
-static bool uploadStarted = false;   // a file began in this request
-static bool uploadAnswered = false;  // refused during the body: answered, and the connection closed
-static bool uploadWritten = false;   // the whole file is written and checked
-static uint16_t uploadStatus = 0;    // why it failed at the end, with the text in fwError()
-static uint32_t uploadStartMs = 0;
-static uint32_t uploadLength = 0;    // the whole body, for the progress, 0 when not known
-static int8_t uploadPercent = -1;
+/** The board side of an upload: the firmware writer and this request */
+class BoardUpload : public UploadBoard {
+ public:
+  uint16_t start(long length) override {
+#if defined(ARDUINO_ARCH_ESP8266)
+    webRequestAllowUpload();
+#endif
+    return fwStart(length);
+  }
+  uint16_t write(const uint8_t* data, size_t size) override { return fwWrite(data, size); }
+  uint16_t finish() override { return fwFinish(); }
+  void abort() override { fwAbort(); }
+  const char* error() override { return fwError(); }
+  void answer(uint16_t status, const char* text, bool close) override {
+    sendText(status, text);
+    if (close) server->client().stop();
+  }
+  void progress(int8_t percent) override { clockFirmwareProgress(percent); }
+  void stayAwake(bool on) override { netStayAwake(on); }
+  void restartSoon() override {
+    restartDue = true;
+    restartAtMs = millis();
+  }
+};
 
-/** An upload that does not end in a restart: drop what is written, and show the time again */
-static void uploadStopped() {
-  fwAbort();
-  clockFirmwareProgress(-1);
-  netStayAwake(false);
-}
-
-/** Refuses during the body: the answer, then the connection closes, so the server reads no more. */
-static void refuseUpload(uint16_t status, const char* text) {
-  uploadAnswered = true;
-  uploadStopped();
-  sendText(status, text);
-  server->client().stop();
-}
+static BoardUpload uploadBoard;
+static UploadFlow upload(uploadBoard, WEB_MAX_UPLOAD_MS);
 
 static void uploadBegin(long length) {
-  bool again = uploadWritten;
-  uploadStarted = true;
-  uploadAnswered = false;
-  uploadStatus = 0;
-  uploadPercent = -1;
-  if (netHotspotOpen()) return refuseUpload(404, "Not found");
-  if (!signedIn()) return refuseUpload(403, "Enter the PIN first.");
-  // A second file in one form: the first is written already
-  if (again) return refuseUpload(400, "Send one firmware file at a time.");
-#if defined(ARDUINO_ARCH_ESP8266)
-  webRequestAllowUpload();
-#endif
-  uploadLength = length > 0 ? (uint32_t)length : 0;
-  uint16_t status = fwStart(length);
-  if (status != 0) return refuseUpload(status, fwError());
-  uploadStartMs = millis();
-  netStayAwake(true);
-}
-
-static void uploadPiece(const uint8_t* data, size_t size, uint32_t doneBytes) {
-  if (!uploadStarted || uploadAnswered) return;
-  if (millis() - uploadStartMs >= WEB_MAX_UPLOAD_MS) return refuseUpload(408, "The upload took too long.");
-  uint16_t status = fwWrite(data, size);
-  if (status != 0) return refuseUpload(status, fwError());
-  int8_t percent = uploadLength > 0 ? (int8_t)((uint64_t)doneBytes * 100 / uploadLength) : 0;
-  if (percent > 100) percent = 100;
-  if (percent != uploadPercent) {
-    uploadPercent = percent;
-    clockFirmwareProgress(percent);
-  }
-}
-
-static void uploadEnd() {
-  if (!uploadStarted || uploadAnswered) return;
-  uploadStatus = fwFinish();
-  uploadWritten = uploadStatus == 0;
-  if (!uploadWritten) {
-    uploadStopped();
-    return;
-  }
-  // The new firmware is set to start. The clock restarts into it even when the
-  // request then fails and the done handler never runs.
-  restartDue = true;
-  restartAtMs = millis();
-}
-
-static void uploadBrokeOff() {
-  if (uploadStarted && !uploadAnswered) uploadStopped();
-  uploadStarted = false;
-  uploadAnswered = false;
-  uploadWritten = false;
+  upload.begin(length, !netHotspotOpen(), signedIn(), millis());
 }
 
 #if defined(ARDUINO_ARCH_ESP8266)
 
 static void handleFirmwarePiece() {
-  HTTPUpload& upload = server->upload();
-  switch (upload.status) {
-    case UPLOAD_FILE_START: uploadBegin(0); uploadLength = upload.contentLength; break;
-    case UPLOAD_FILE_WRITE: uploadPiece(upload.buf, upload.currentSize, upload.totalSize + upload.currentSize); break;
-    case UPLOAD_FILE_END: uploadEnd(); break;
-    default: uploadBrokeOff(); break;
+  HTTPUpload& file = server->upload();
+  switch (file.status) {
+    case UPLOAD_FILE_START:
+      uploadBegin(0);
+      upload.setLength(file.contentLength);
+      break;
+    case UPLOAD_FILE_WRITE: upload.piece(file.buf, file.currentSize, file.totalSize + file.currentSize, millis()); break;
+    case UPLOAD_FILE_END: upload.end(); break;
+    default: upload.brokeOff(); break;
   }
 }
 
@@ -606,37 +516,18 @@ static void handleFirmwarePiece() {
   switch (raw.status) {
     case RAW_START: uploadBegin(server->clientContentLength()); break;
     case RAW_WRITE:
-      uploadPiece(raw.buf, raw.currentSize, raw.totalSize);
+      upload.piece(raw.buf, raw.currentSize, raw.totalSize, millis());
       delay(1);  // the idle task runs too, on the boards with one core
       break;
-    case RAW_END: uploadEnd(); break;
-    default: uploadBrokeOff(); break;
+    case RAW_END: upload.end(); break;
+    default: upload.brokeOff(); break;
   }
 }
 
 #endif
 
 static void handleFirmwareDone() {
-  bool started = uploadStarted;
-  bool answered = uploadAnswered;
-  bool written = uploadWritten;
-  uploadStarted = false;
-  uploadAnswered = false;
-  uploadWritten = false;
-  if (answered) return;
-  // The PIN was checked at the first piece. A sign in that ran out during the
-  // upload does not undo a file that is written and set to start.
-  if (written) {
-    sendText(200, "Written. The clock restarts into the new firmware.");
-    return;
-  }
-  uploadStopped();
-  if (!onHomeNetwork() || !requirePin()) return;
-  if (!started) {
-    sendText(400, "No firmware file came.");  // a form without a file
-    return;
-  }
-  sendText(uploadStatus != 0 ? uploadStatus : 500, fwError());
+  upload.done(!netHotspotOpen(), signedIn());
 }
 
 // ----------------------------------------------------------------------------
