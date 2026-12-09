@@ -230,10 +230,7 @@ void updateAlerts(uint32_t now) {
 /** Gives the alarm and reminder lists of the settings to the event code. */
 void useEventLists() {
   const Settings& settings = *storageSettings();
-  for (uint8_t i = 0; i < MAX_ALARMS; i++) {
-    activeAlarms[i] = settings.alarms[i];
-    if (activeAlarms[i].days & ALARM_OFF) activeAlarms[i].days = 0;  // switched off: never due
-  }
+  settingsActiveAlarms(settings, activeAlarms);
   events.setCount(settings.alarmCount);
   reminders.setTable(settings.reminders, settings.reminderCount);
 }
@@ -243,34 +240,13 @@ void chimeFromSettings() {
 }
 
 void clockSetAlarms(const AlarmSetting* list, uint8_t count) {
-  Settings& settings = *storageSettings();
-  // The live states and the saved days are carried apart: a stop under a test time is not saved
-  AlarmState live[MAX_ALARMS], saved[MAX_ALARMS], savedNew[MAX_ALARMS];
-  for (uint8_t i = 0; i < MAX_ALARMS; i++) saved[i].doneDay = settings.alarmDoneDays[i];
-  carryAlarmStates(settings.alarms, alarmStates, settings.alarmCount, list, live, count);
-  carryAlarmStates(settings.alarms, saved, settings.alarmCount, list, savedNew, count);
-  for (uint8_t i = 0; i < MAX_ALARMS; i++) {
-    alarmStates[i] = i < count ? live[i] : AlarmState();
-    settings.alarmDoneDays[i] = i < count ? savedNew[i].doneDay : NO_DAY;
-    settings.alarms[i] = i < count ? list[i] : AlarmSetting();
-  }
-  settings.alarmCount = count;
+  settingsSetAlarms(storageSettings(), alarmStates, list, count);
   useEventLists();
   clockSaveLater();
 }
 
 void clockSetReminders(const Reminder* list, uint8_t count) {
-  Settings& settings = *storageSettings();
-  // As clockSetAlarms(): a clear under a test time is not saved
-  uint16_t live[MAX_REMINDERS], saved[MAX_REMINDERS];
-  carryClearedDays(settings.reminders, reminderClearedDays, settings.reminderCount, list, live, count);
-  carryClearedDays(settings.reminders, settings.reminderClearedDays, settings.reminderCount, list, saved, count);
-  for (uint8_t i = 0; i < MAX_REMINDERS; i++) {
-    reminderClearedDays[i] = i < count ? live[i] : NO_DAY;
-    settings.reminderClearedDays[i] = i < count ? saved[i] : NO_DAY;
-    settings.reminders[i] = i < count ? list[i] : Reminder();
-  }
-  settings.reminderCount = count;
+  settingsSetReminders(storageSettings(), reminderClearedDays, list, count);
   useEventLists();
   clockSaveLater();
 }

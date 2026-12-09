@@ -135,8 +135,7 @@ static long utcOffsetSeconds(uint32_t utc) {
 /** UTC from a local time, for the test commands and the sun times. */
 uint32_t utcFromLocal(uint32_t local) {
   #if HAS_WIFI
-  // The offset at about that moment, then again at the moment it gives
-  return local - zoneOffsetSeconds(local - zoneOffsetSeconds(local));
+  return utcFromLocalSeconds(local);
   #else
   return local - UTC_OFFSET_SECONDS;
   #endif
@@ -257,13 +256,8 @@ static bool runClockCommand(const char* line) {
   }
 
   // Start from the clock's local time, or from 1 January of FIRST_YEAR without one
-  uint32_t local = timeValid ? localSecondsNow() : secondsSince2000(FIRST_YEAR, 1, 1, 0, 0, 0);
-  uint32_t secondOfDay = local % 86400UL;
-  if (command.type == 't') {
-    local = local - secondOfDay + command.hour * 3600UL + command.minute * 60UL + command.second;
-  } else {
-    local = secondsSince2000(command.year, command.month, command.day, 0, 0, 0) + secondOfDay;
-  }
+  uint32_t start = timeValid ? localSecondsNow() : secondsSince2000(FIRST_YEAR, 1, 1, 0, 0, 0);
+  uint32_t local = clockCommandLocalSeconds(start, command);
   testTime = true;
   setOwnClock(utcFromLocal(local), millis(), 0, TIME_FROM_TEST);  // no time limit
   alarmsTimeJumped();  // alarms passed by the jump do not ring, as after a start

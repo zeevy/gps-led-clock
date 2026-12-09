@@ -23,14 +23,14 @@ Each folder tests one file of a library and is named after it. `test_web_form` a
 | `test_access_pin` | `WifiLogic/AccessPin` | the web UI PIN and the lock after wrong tries |
 | `test_firmware_file` | `WifiLogic/FirmwareFile` | the firmware file check, the trial of a new firmware |
 | `test_firmware_upload` | `WifiLogic/FirmwareUpload` | the steps of an upload request: refusals, time limit, percent, the answer |
-| `test_home_assistant` | `WifiLogic/HomeAssistant` | discovery messages, commands, the wait between tries |
+| `test_home_assistant` | `WifiLogic/HomeAssistant` | discovery messages, commands, the wait between tries, which states go out and when |
 | `test_improv` | `WifiLogic/Improv` | the Improv Wi-Fi frames |
 | `test_json_out` | `WifiLogic/JsonOut` | the JSON writer |
 | `test_log_mask` | `WifiLogic/LogMask` | the PIN and hotspot password as stars in the serial log |
 | `test_message` | `WifiLogic/Message` | the message from the web UI, the text the font can show |
 | `test_pin_rules` | `WifiLogic/PinRules` | the pins each chip offers, the checks on a new set |
-| `test_settings` | `WifiLogic/Settings` | the saved settings layout, older and newer copies, bad values |
-| `test_time_zone` | `WifiLogic/TimeZone` | the time zone rules |
+| `test_settings` | `WifiLogic/Settings` | the saved settings layout, older and newer copies, bad values, new alarm and reminder lists |
+| `test_time_zone` | `WifiLogic/TimeZone` | the time zone rules, UTC from a local time |
 | `test_web_form` | `WifiLogic/WebForm`, `include/core/web_limits.h` | the web UI forms, the POST size limit |
 | `test_web_json` | `WifiLogic/WebJson` | the web UI JSON replies |
 | `test_web_session` | `WifiLogic/WebSession` | who is signed in: the 30 minutes, the 4 slots, the cookie |

@@ -458,6 +458,111 @@ static void test_settings_lists_load_and_bad_ones_take_the_defaults() {
   TEST_ASSERT_EQUAL_UINT32(32, strlen(s.reminders[5].text));
 }
 
+static void assertAlarm(const AlarmSetting& expected, const AlarmSetting& actual) {
+  TEST_ASSERT_EQUAL_UINT8(expected.hour, actual.hour);
+  TEST_ASSERT_EQUAL_UINT8(expected.minute, actual.minute);
+  TEST_ASSERT_EQUAL_UINT8(expected.days, actual.days);
+}
+
+static void test_new_alarm_list_keeps_live_and_saved_states_apart() {
+  const AlarmSetting a = { 6, 30, MONDAY_TO_FRIDAY }, b = { 7, 0, EVERY_DAY }, c = { 8, 0, WEEKEND };
+  const AlarmSetting d = { 9, 0, EVERY_DAY }, changedA = { 6, 31, MONDAY_TO_FRIDAY };
+  Settings s = configDefaults();
+  s.alarmCount = 3;
+  s.alarms[0] = a;
+  s.alarms[1] = b;
+  s.alarms[2] = c;
+  s.alarmDoneDays[0] = 4000;
+  s.alarmDoneDays[1] = 4001;
+  s.alarmDoneDays[5] = 4002;  // an old value past the list: the tail must be cleared
+  AlarmState live[SETTINGS_MAX_ALARMS];
+  live[0].doneDay = 5000;  // stopped under a test time: live only
+  live[1].mode = ALARM_RINGING;
+  live[1].sinceMs = 1234;
+  live[6].doneDay = 4003;
+  s.alarms[5] = { 9, 9, EVERY_DAY };
+
+  const AlarmSetting next[] = { c, a, d, changedA };
+  settingsSetAlarms(&s, live, next, 4);
+  TEST_ASSERT_EQUAL_UINT8(4, s.alarmCount);
+  for (uint8_t i = 0; i < 4; i++) assertAlarm(next[i], s.alarms[i]);
+  TEST_ASSERT_EQUAL_UINT16(NO_DAY, live[0].doneDay);  // c had no stop
+  TEST_ASSERT_EQUAL_UINT16(5000, live[1].doneDay);    // a keeps its live day
+  TEST_ASSERT_EQUAL_UINT16(4000, s.alarmDoneDays[1]);  // and its saved day
+  TEST_ASSERT_EQUAL_UINT16(NO_DAY, s.alarmDoneDays[0]);
+  TEST_ASSERT_EQUAL_UINT16(NO_DAY, live[2].doneDay);  // d is new
+  TEST_ASSERT_EQUAL_UINT16(NO_DAY, live[3].doneDay);  // a changed alarm starts fresh
+  TEST_ASSERT_EQUAL_UINT16(NO_DAY, s.alarmDoneDays[3]);
+  for (uint8_t i = 0; i < 4; i++) TEST_ASSERT_EQUAL_UINT8(ALARM_IDLE, live[i].mode);  // b rang and is gone
+  for (uint8_t i = 4; i < SETTINGS_MAX_ALARMS; i++) {
+    assertAlarm(AlarmSetting(), s.alarms[i]);
+    TEST_ASSERT_EQUAL_UINT16(NO_DAY, s.alarmDoneDays[i]);
+    TEST_ASSERT_EQUAL_UINT16(NO_DAY, live[i].doneDay);
+  }
+}
+
+static void test_alarm_that_stays_keeps_its_state() {
+  Settings s = configDefaults();  // one alarm, 06:30 Monday to Friday
+  AlarmState live[SETTINGS_MAX_ALARMS];
+  live[0].mode = ALARM_SNOOZED;
+  live[0].sinceMs = 777;
+  const AlarmSetting next[] = { { 5, 0, EVERY_DAY }, s.alarms[0] };
+  settingsSetAlarms(&s, live, next, 2);
+  TEST_ASSERT_EQUAL_UINT8(ALARM_IDLE, live[0].mode);
+  TEST_ASSERT_EQUAL_UINT8(ALARM_SNOOZED, live[1].mode);
+  TEST_ASSERT_EQUAL_UINT32(777, live[1].sinceMs);
+
+  settingsSetAlarms(&s, live, nullptr, 0);  // the list emptied
+  TEST_ASSERT_EQUAL_UINT8(0, s.alarmCount);
+  TEST_ASSERT_EQUAL_UINT8(ALARM_IDLE, live[1].mode);
+  assertAlarm(AlarmSetting(), s.alarms[0]);
+}
+
+static void test_switched_off_alarm_gets_no_days_for_the_event_code() {
+  Settings s = configDefaults();
+  s.alarms[1] = { 7, 0, EVERY_DAY | ALARM_OFF };
+  s.alarms[2] = { 8, 0, WEEKEND };
+  AlarmSetting active[SETTINGS_MAX_ALARMS];
+  settingsActiveAlarms(s, active);
+  assertAlarm(s.alarms[0], active[0]);
+  assertAlarm({ 7, 0, 0 }, active[1]);
+  assertAlarm(s.alarms[2], active[2]);
+  TEST_ASSERT_EQUAL_UINT8(EVERY_DAY | ALARM_OFF, s.alarms[1].days);  // the settings keep the days
+}
+
+static void test_new_reminder_list_keeps_live_and_saved_days_apart() {
+  Settings s = configDefaults();  // one reminder, CHRISTMAS
+  const Reminder rent = { MONTHLY, 0, 31, 0, 8, 0, 0, "RENT" };
+  s.reminderCount = 2;
+  s.reminders[1] = rent;
+  s.reminderClearedDays[0] = 4000;
+  s.reminderClearedDays[1] = 4001;
+  uint16_t live[SETTINGS_MAX_REMINDERS];
+  for (uint16_t& day : live) day = NO_DAY;
+  live[0] = 5000;  // cleared under a test time: live only
+  live[1] = 4001;
+  live[2] = 4002;  // old values past the new list: the tail must be cleared
+  s.reminderClearedDays[2] = 4002;
+  strcpy(s.reminders[2].text, "OLD");
+
+  Reminder renamed = rent;
+  strcpy(renamed.text, "RENT DUE");  // an edited text counts as a new reminder
+  const Reminder next[] = { renamed, s.reminders[0] };
+  settingsSetReminders(&s, live, next, 2);
+  TEST_ASSERT_EQUAL_UINT8(2, s.reminderCount);
+  TEST_ASSERT_EQUAL_STRING("RENT DUE", s.reminders[0].text);
+  TEST_ASSERT_EQUAL_STRING("CHRISTMAS", s.reminders[1].text);
+  TEST_ASSERT_EQUAL_UINT16(NO_DAY, live[0]);
+  TEST_ASSERT_EQUAL_UINT16(NO_DAY, s.reminderClearedDays[0]);
+  TEST_ASSERT_EQUAL_UINT16(5000, live[1]);
+  TEST_ASSERT_EQUAL_UINT16(4000, s.reminderClearedDays[1]);
+  for (uint8_t i = 2; i < SETTINGS_MAX_REMINDERS; i++) {
+    TEST_ASSERT_EQUAL_STRING("", s.reminders[i].text);
+    TEST_ASSERT_EQUAL_UINT16(NO_DAY, live[i]);
+    TEST_ASSERT_EQUAL_UINT16(NO_DAY, s.reminderClearedDays[i]);
+  }
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_settings_layout_never_moves);
@@ -475,5 +580,9 @@ int main() {
   RUN_TEST(test_settings_home_assistant_loads_and_bad_values_are_fixed);
   RUN_TEST(test_keys_of_the_brightness_modes_and_reminder_repeats);
   RUN_TEST(test_valid_wifi_login);
+  RUN_TEST(test_new_alarm_list_keeps_live_and_saved_states_apart);
+  RUN_TEST(test_alarm_that_stays_keeps_its_state);
+  RUN_TEST(test_switched_off_alarm_gets_no_days_for_the_event_code);
+  RUN_TEST(test_new_reminder_list_keeps_live_and_saved_days_apart);
   return UNITY_END();
 }

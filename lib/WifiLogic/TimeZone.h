@@ -25,4 +25,14 @@ void setZoneRule(const char* rule);
  */
 int32_t zoneOffsetSeconds(uint32_t utcSeconds);
 
+/**
+ * @brief UTC from a local time, for the serial test commands and the sun times
+ *
+ * Every local time that exists comes back from the UTC it gives. In the hour a
+ * daylight saving switch skips, the answer is an hour off, either way. In the hour
+ * that comes twice, it is one of the two.
+ * @param localSeconds local seconds from 2000-01-01
+ */
+uint32_t utcFromLocalSeconds(uint32_t localSeconds);
+
 #endif // TIME_ZONE_H

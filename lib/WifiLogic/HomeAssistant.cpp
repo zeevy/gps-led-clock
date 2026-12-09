@@ -223,3 +223,39 @@ uint32_t HaRetry::secondsLeft(uint32_t nowMs) const {
   if (due(nowMs)) return 0;
   return (waitMs_ - (nowMs - sinceMs_) + 999) / 1000;
 }
+
+uint8_t HaStateSender::take(const HaStates& now, uint32_t nowMs, HaEntity* out) {
+  lastMs_ = nowMs;
+  uint8_t count = 0;
+  if (all_ || now.day != sent_.day) out[count++] = HA_DAY;
+  if (all_ || now.night != sent_.night) out[count++] = HA_NIGHT;
+  if (all_ || now.mode != sent_.mode) out[count++] = HA_MODE;
+  if (all_ || now.chime != sent_.chime) out[count++] = HA_CHIME;
+  if (all_ || now.ringing != sent_.ringing) out[count++] = HA_RINGING;
+  if (all_ || now.source != sent_.source) out[count++] = HA_SOURCE;
+  if (all_ || strcmp(now.text, sent_.text) != 0) out[count++] = HA_TEXT;
+  uint8_t sats = sent_.sats;  // a change held back stays not sent
+  if (all_ || (now.sats != sent_.sats && nowMs - satsMs_ >= HA_SATS_EVERY_MS)) {
+    out[count++] = HA_SATS;
+    satsMs_ = nowMs;
+    sats = now.sats;
+  }
+  sent_ = now;
+  sent_.sats = sats;
+  all_ = false;
+  return count;
+}
+
+const char* haStateValue(HaEntity entity, const HaStates& states, char number[4]) {
+  switch (entity) {
+    case HA_DAY: snprintf(number, 4, "%u", (unsigned)states.day); return number;
+    case HA_NIGHT: snprintf(number, 4, "%u", (unsigned)states.night); return number;
+    case HA_SATS: snprintf(number, 4, "%u", (unsigned)states.sats); return number;
+    case HA_MODE: return haModeName(states.mode);
+    case HA_CHIME: return states.chime ? "ON" : "OFF";
+    case HA_RINGING: return states.ringing ? "ON" : "OFF";
+    case HA_SOURCE: return haSourceName(states.source);
+    case HA_TEXT: return states.text;
+    default: return "";
+  }
+}
