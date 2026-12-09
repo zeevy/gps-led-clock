@@ -17,6 +17,7 @@ Each folder tests one file of a library and is named after it. `test_web_form` a
 | `test_light_sensor` | `ClockLogic/LightSensor` | the brightness steps from the light sensor |
 | `test_reminders` | `ClockLogic/Reminders` | reminders and countdowns |
 | `test_rules` | `ClockLogic/Rules` | which sound and screen wins, what each button press does |
+| `test_scroll_plan` | `ClockLogic/ScrollPlan` | where the moon picture goes and where its scroll pauses, the order of the info turns |
 | `test_sound` | `ClockLogic/Sound` | the beep, chime and alarm patterns |
 | `test_sun` | `ClockLogic/Sun` | sunrise and sunset, the saved position |
 | `test_text_writer` | `ClockLogic/TextWriter` | the text writer |
