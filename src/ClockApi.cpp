@@ -35,7 +35,7 @@ void wifiBegin() {
   Settings* settings = storageSettings();
   // The web UI runs on the server WifiNet owns. WifiNet answers "/" with the setup page
   // while the hotspot is open, and with the web UI page on the home network.
-  netBegin(settings, webSendPage, webCloseLive);
+  netBegin(settings, webSendPage, webCloseKept);
   webBegin(netServer(), settings);
   improvBegin(settings);
   haBegin(settings, netHostName());

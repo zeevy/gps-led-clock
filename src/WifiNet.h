@@ -46,10 +46,10 @@ void netIpText(const IPAddress& address, char* text);
  * here. Changes go through the clock calls in ClockApi.h and netSetLogin().
  * @param sendPage the web UI page: answers GET / on the home network. Without it "/"
  * answers 404 there.
- * @param closeLive closes the web UI's live pages before the server stops, when the radio
- * switches. Can be nullptr.
+ * @param closeKept closes the connections the web UI keeps open (pages that go out, live
+ * views) before the server stops, when the radio switches. Can be nullptr.
  */
-void netBegin(const Settings* settings, void (*sendPage)(), void (*closeLive)());
+void netBegin(const Settings* settings, void (*sendPage)(), void (*closeKept)());
 
 /**
  * @brief Runs the Wi-Fi rules, the web server and NTP. Call it often, at least every 100 ms.

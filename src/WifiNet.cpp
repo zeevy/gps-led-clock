@@ -52,7 +52,7 @@ static DNSServer dns;
 static PageServer server(80);
 static bool serverOn = false;
 static void (*homePage)() = nullptr;   // the web UI page on "/", from netBegin()
-static void (*closeLive)() = nullptr;  // closes its live pages before the server stops
+static void (*closeKept)() = nullptr;  // closes its kept connections before the server stops
 
 static char hotspotName[24];      // "gps-clock-setup-1A2B"
 static char hostName[16];         // "gps-clock-1a2b"
@@ -276,7 +276,7 @@ static void startServer() {
 
 static void stopServer() {
   if (!serverOn) return;
-  if (closeLive) closeLive();
+  if (closeKept) closeKept();
   server.stop();
   serverOn = false;
 }
@@ -412,10 +412,10 @@ static void step(uint32_t nowMs, bool gpsTime) {
   }
 }
 
-void netBegin(const Settings* saved, void (*sendPage)(), void (*closeLivePages)()) {
+void netBegin(const Settings* saved, void (*sendPage)(), void (*closeKeptPages)()) {
   settings = saved;
   homePage = sendPage;
-  closeLive = closeLivePages;
+  closeKept = closeKeptPages;
   saver.setOn(settings->powerSaving != 0);
 
   uint8_t mac[6];
