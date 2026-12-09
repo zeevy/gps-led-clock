@@ -15,13 +15,13 @@ static const uint8_t IMAGE_MAGIC = 0xE9;
 static const uint8_t APP_DESC_AT = 32;
 static const uint8_t APP_DESC_MAGIC[] = { 0x32, 0x54, 0xCD, 0xAB };
 
-const char* firmwareProblemText(FirmwareProblem problem) {
+FlashText firmwareProblemText(FirmwareProblem problem) {
   switch (problem) {
-    case FIRMWARE_NOT_FIRMWARE: return "This is not a firmware file.";
-    case FIRMWARE_FACTORY: return "This is the factory file. Pick the file without .factory in its name.";
-    case FIRMWARE_OTHER_BOARD: return "This file is not firmware for this clock's board.";
-    case FIRMWARE_TOO_SHORT: return "The file ended too soon.";
-    default: return "";
+    case FIRMWARE_NOT_FIRMWARE: return F("This is not a firmware file.");
+    case FIRMWARE_FACTORY: return F("This is the factory file. Pick the file without .factory in its name.");
+    case FIRMWARE_OTHER_BOARD: return F("This file is not firmware for this clock's board.");
+    case FIRMWARE_TOO_SHORT: return F("The file ended too soon.");
+    default: return F("");
   }
 }
 

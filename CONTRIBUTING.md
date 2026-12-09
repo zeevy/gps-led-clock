@@ -35,7 +35,7 @@ For a security problem, do not open a public issue. See [SECURITY.md](SECURITY.m
 - Use clear names, for example `satsInView`, not `n` or `tmp`.
 - Write short comments in plain English. Explain why, not only what.
 - The Nano has only 2 KB of RAM. Keep text in flash with `F("...")` or `PROGMEM`, and check the RAM and Flash lines at the end of `pio run`.
-- The D1 mini also keeps every constant in RAM unless it is in flash. There a flash text can only be read with the `_P` calls or the helpers in `lib/ClockLogic/FlashTables.h`. A plain string call on it crashes the board.
+- The D1 mini also keeps every constant in RAM unless it is in flash. There a flash text can only be read with the `_P` calls or the helpers in `lib/ClockLogic/FlashTables.h`. A plain string call on it crashes the board. In `lib/WifiLogic` a fixed text is a `FlashText` from `F("...")` (`FlashText.h`), so the compiler refuses such a call. JSON names are `F("name")` too.
 - Never call `delay()` in the firmware. Use `waitMs()`, which keeps reading the GPS.
 
 ## Case changes

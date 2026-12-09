@@ -117,7 +117,7 @@ void clockSettingsChanged(uint16_t changed, bool format24, bool fromHa) {
   else clockSaveLater();
 }
 
-bool clockSettingsForm(const FormField* fields, uint8_t count, const char** error, bool fromHa) {
+bool clockSettingsForm(const FormField* fields, uint8_t count, FlashText* error, bool fromHa) {
   bool format24 = clockIs24Hour();
   uint16_t changed = 0;
   if (!applySettingsForm(fields, count, storageSettings(), &format24, &changed, error)) return false;
@@ -125,7 +125,7 @@ bool clockSettingsForm(const FormField* fields, uint8_t count, const char** erro
   return true;
 }
 
-bool clockHaForm(const FormField* fields, uint8_t count, const char** error) {
+bool clockHaForm(const FormField* fields, uint8_t count, FlashText* error) {
   uint16_t changed = 0;
   if (!applyHaForm(fields, count, storageSettings(), &changed, error)) return false;
   clockSettingsChanged(changed & CHANGED_POWER, clockIs24Hour());  // saves, and turns power saving off
@@ -148,7 +148,7 @@ void clockHaStates(HaStates* states) {
 
 /** A command from Home Assistant, checked by the web UI's form readers. Home Assistant gets no error text. */
 void clockHaCommand(const HaCommand& command) {
-  const char* error = nullptr;
+  FlashText error = nullptr;
   switch (command.kind) {
     case HA_COMMAND_TEXT: {
       char text[REMINDER_TEXT_SIZE];

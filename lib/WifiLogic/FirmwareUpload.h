@@ -19,6 +19,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "FlashText.h"
+
 class UploadBoard {
  public:
   /** @brief Gets ready for a file. 0, or the HTTP status of the refusal with the text in error(). */
@@ -31,8 +33,10 @@ class UploadBoard {
   virtual void abort() = 0;
   /** @brief The text for the last refusal */
   virtual const char* error() = 0;
-  /** @brief Answers the request. close: the connection closes after the answer. */
+  /** @brief Answers the request with error(). close: the connection closes after the answer. */
   virtual void answer(uint16_t status, const char* text, bool close) = 0;
+  /** @brief Answers the request with a fixed text */
+  virtual void answer(uint16_t status, FlashText text, bool close) = 0;
   /** @brief The percent on the matrix, -1 shows the time again */
   virtual void progress(int8_t percent) = 0;
   /** @brief Keeps the radio on during the upload */
@@ -78,6 +82,7 @@ class UploadFlow {
  private:
   void stopped();
   void refuse(uint16_t status, const char* text);
+  void refuse(uint16_t status, FlashText text);
 
   UploadBoard& board_;
   uint32_t maxMs_;

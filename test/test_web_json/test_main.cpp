@@ -48,7 +48,7 @@ static StateView sampleState() {
   v.alarmMinute = 30;
   v.alarmDays = 1;
   v.ring = RING_IDLE;
-  v.wifi = "online";
+  v.wifi = F("online");
   v.rssi = -61;
   v.ip = "192.168.1.23";
   v.host = "gps-clock-1a2b";
@@ -139,7 +139,7 @@ static void test_wifi_json() {
   FakeScan scan = { { "Home", "Cafe \"2\"", "", "", "", "" }, { -58, -80 }, { true, false } };
   uint8_t order[] = { 0, 1 };
   NetsContext nets = { &scan, order };
-  WifiView view = { "Home", "online", "192.168.1.23", "gps-clock-1a2b", -61, SCAN_DONE, 2, netAt, &nets };
+  WifiView view = { "Home", F("online"), "192.168.1.23", "gps-clock-1a2b", -61, SCAN_DONE, 2, netAt, &nets };
   char buffer[2048];  // as the clock's reply
   JsonOut out(buffer, sizeof(buffer));
   writeWifiJson(out, view);
@@ -161,7 +161,7 @@ static void test_wifi_json_lists_only_the_networks_that_fit() {
   char name[33];
   memset(name, 0x01, 32);  // each one is written as \u0001, 6 bytes
   name[32] = '\0';
-  WifiView view = { "Home", "online", "192.168.1.23", "gps-clock-1a2b", -61, SCAN_DONE, WIFI_NETS_MAX, oddNetAt, name };
+  WifiView view = { "Home", F("online"), "192.168.1.23", "gps-clock-1a2b", -61, SCAN_DONE, WIFI_NETS_MAX, oddNetAt, name };
   static char buffer[2048];
   JsonOut out(buffer, sizeof(buffer));
   writeWifiJson(out, view);
@@ -439,7 +439,7 @@ static void test_ha_json_never_has_the_password() {
   strcpy(s.haHost, "192.168.1.20");
   strcpy(s.haUser, "clock");
   strcpy(s.haPassword, "mqtt-secret");
-  HaView view = { &s, HA_STATE_ONLINE, 45, "", "1a2b" };
+  HaView view = { &s, HA_STATE_ONLINE, 45, nullptr, "1a2b" };
   char buffer[300];
   JsonOut out(buffer, sizeof(buffer));
   writeHaJson(out, view);
@@ -452,7 +452,7 @@ static void test_ha_json_never_has_the_password() {
   // Waiting after a failure: the seconds to the next try, and why it failed
   s.haPassword[0] = '\0';
   view.state = HA_STATE_WAITING;
-  view.error = "The broker did not answer.";
+  view.error = F("The broker did not answer.");
   JsonOut again(buffer, sizeof(buffer));
   writeHaJson(again, view);
   TEST_ASSERT_NOT_NULL(strstr(buffer, "\"password\":false,\"state\":\"waiting\",\"retry\":45,\"error\":\"The broker did not answer.\""));
@@ -461,7 +461,7 @@ static void test_ha_json_never_has_the_password() {
   memset(s.haHost, 'h', HA_HOST_SIZE - 1);
   memset(s.haUser, '"', HA_LOGIN_SIZE - 1);  // each one escaped: 2 bytes
   s.haPort = 65535;
-  view.error = "The broker refused the connection (code 5).";
+  view.error = F("The broker refused the connection (code 5).");
   char reply[512];
   JsonOut longest(reply, sizeof(reply));
   writeHaJson(longest, view);

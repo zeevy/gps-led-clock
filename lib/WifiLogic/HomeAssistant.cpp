@@ -9,32 +9,40 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "FlashTables.h"
 #include "JsonOut.h"
 #include "Settings.h"
 
 namespace {
 
+// The texts of one entity, in fixed sizes so the table can stay in flash on the D1 mini
 struct EntityInfo {
-  const char* platform;
-  const char* key;   // in the topics and the unique id
-  const char* name;  // Home Assistant puts the device name in front
-  const char* icon;
-  const char* category;  // nullptr, "config" or "diagnostic"
+  char platform[14];
+  char key[6];    // in the topics and the unique id
+  char name[17];  // Home Assistant puts the device name in front
+  char icon[25];
+  char category[11];  // "", "config" or "diagnostic"
   bool command;
   bool state;
 };
 
-const EntityInfo ENTITIES[HA_ENTITIES] = {
-  { "text", "txt", "Scroll text", "mdi:message-text-outline", nullptr, true, true },
-  { "number", "day", "Day brightness", "mdi:brightness-7", "config", true, true },
-  { "number", "night", "Night brightness", "mdi:brightness-4", "config", true, true },
-  { "select", "mode", "Dim by", "mdi:theme-light-dark", "config", true, true },
-  { "switch", "chime", "Hourly chime", "mdi:bell-ring-outline", "config", true, true },
-  { "button", "stop", "Stop alarm", "mdi:alarm-off", nullptr, true, false },
-  { "binary_sensor", "ring", "Alarm ringing", "mdi:alarm-bell", nullptr, false, true },
-  { "sensor", "src", "Time source", "mdi:clock-check-outline", "diagnostic", false, true },
-  { "sensor", "sats", "Satellites", "mdi:satellite-variant", "diagnostic", false, true },
-};
+// The table is read only here: the D1 mini can read it only as a copy
+EntityInfo entityInfo(uint8_t entity) {
+  static const EntityInfo ENTITIES[HA_ENTITIES] IN_FLASH = {
+    { "text", "txt", "Scroll text", "mdi:message-text-outline", "", true, true },
+    { "number", "day", "Day brightness", "mdi:brightness-7", "config", true, true },
+    { "number", "night", "Night brightness", "mdi:brightness-4", "config", true, true },
+    { "select", "mode", "Dim by", "mdi:theme-light-dark", "config", true, true },
+    { "switch", "chime", "Hourly chime", "mdi:bell-ring-outline", "config", true, true },
+    { "button", "stop", "Stop alarm", "mdi:alarm-off", "", true, false },
+    { "binary_sensor", "ring", "Alarm ringing", "mdi:alarm-bell", "", false, true },
+    { "sensor", "src", "Time source", "mdi:clock-check-outline", "diagnostic", false, true },
+    { "sensor", "sats", "Satellites", "mdi:satellite-variant", "diagnostic", false, true },
+  };
+  EntityInfo info;
+  copyFromFlash(&info, &ENTITIES[entity], sizeof(info));
+  return info;
+}
 
 // The web page's order and names. The value is the brightness mode (config.h).
 const char* const MODE_NAMES[BRIGHTNESS_MODES] = { "Hours", "Sun", "Light sensor" };  // _HOURS, _SUN, _LDR
@@ -44,7 +52,7 @@ bool fits(int written, size_t size) { return written > 0 && static_cast<size_t>(
 
 // "gps_clock/1a2b/<key><end>"
 bool baseTopic(const char* id, const char* key, const char* end, char* topic, size_t size) {
-  return fits(snprintf(topic, size, "gps_clock/%s/%s%s", id, key, end), size);
+  return fits(formatText(topic, size, "gps_clock/%s/%s%s", id, key, end), size);
 }
 
 // "7.0" or "7." as some tools send a whole number becomes "7". Any other text stays as it is.
@@ -68,9 +76,9 @@ uint8_t commandEntity(const char* topic, const char* id) {
   size_t keyLength = end - key;
 
   uint8_t entity = 0;
-  while (entity < HA_ENTITIES && !(ENTITIES[entity].command && strlen(ENTITIES[entity].key) == keyLength &&
-                                   strncmp(ENTITIES[entity].key, key, keyLength) == 0)) {
-    entity++;
+  for (; entity < HA_ENTITIES; entity++) {
+    EntityInfo e = entityInfo(entity);
+    if (e.command && strlen(e.key) == keyLength && strncmp(e.key, key, keyLength) == 0) break;
   }
   return entity;
 }
@@ -85,13 +93,14 @@ void setting(HaCommand* command, const char* field) {
 
 bool haDiscoveryTopic(HaEntity entity, const char* id, char* topic, size_t size) {
   if (entity >= HA_ENTITIES) return false;
-  const EntityInfo& e = ENTITIES[entity];
-  return fits(snprintf(topic, size, "homeassistant/%s/gps_clock_%s/%s/config", e.platform, id, e.key), size);
+  EntityInfo e = entityInfo(entity);
+  return fits(formatText(topic, size, "homeassistant/%s/gps_clock_%s/%s/config", e.platform, id, e.key), size);
 }
 
 bool haStateTopic(HaEntity entity, const char* id, char* topic, size_t size) {
-  if (entity >= HA_ENTITIES || !ENTITIES[entity].state) return false;
-  return baseTopic(id, ENTITIES[entity].key, "", topic, size);
+  if (entity >= HA_ENTITIES) return false;
+  EntityInfo e = entityInfo(entity);
+  return e.state && baseTopic(id, e.key, "", topic, size);
 }
 
 void haStatusTopic(const char* id, char* topic, size_t size) { baseTopic(id, "status", "", topic, size); }
@@ -100,60 +109,60 @@ void haCommandFilter(const char* id, char* topic, size_t size) { baseTopic(id, "
 
 bool haDiscoveryPayload(HaEntity entity, const HaDevice& device, char* payload, size_t size) {
   if (entity >= HA_ENTITIES) return false;
-  const EntityInfo& e = ENTITIES[entity];
+  EntityInfo e = entityInfo(entity);
   char topic[HA_TOPIC_SIZE];
   char text[HA_TOPIC_SIZE];
   JsonOut out(payload, size);
   out.beginObject();
-  out.text("name", e.name);
-  snprintf(text, sizeof(text), "gps_clock_%s_%s", device.id, e.key);
-  out.text("uniq_id", text);
-  out.text("ic", e.icon);
-  if (e.category) out.text("ent_cat", e.category);
-  if (e.state && baseTopic(device.id, e.key, "", topic, sizeof(topic))) out.text("stat_t", topic);
-  if (e.command && baseTopic(device.id, e.key, "/set", topic, sizeof(topic))) out.text("cmd_t", topic);
+  out.text(F("name"), e.name);
+  formatText(text, sizeof(text), "gps_clock_%s_%s", device.id, e.key);
+  out.text(F("uniq_id"), text);
+  out.text(F("ic"), e.icon);
+  if (e.category[0]) out.text(F("ent_cat"), e.category);
+  if (e.state && baseTopic(device.id, e.key, "", topic, sizeof(topic))) out.text(F("stat_t"), topic);
+  if (e.command && baseTopic(device.id, e.key, "/set", topic, sizeof(topic))) out.text(F("cmd_t"), topic);
   haStatusTopic(device.id, topic, sizeof(topic));
-  out.text("avty_t", topic);
+  out.text(F("avty_t"), topic);
 
   switch (entity) {
     case HA_TEXT:
-      out.number("max", REMINDER_TEXT_SIZE - 1);
+      out.number(F("max"), REMINDER_TEXT_SIZE - 1);
       break;
     case HA_DAY:
     case HA_NIGHT:
-      out.number("min", 0);
-      out.number("max", BRIGHTNESS_MAX);
-      out.text("mode", "slider");
+      out.number(F("min"), 0);
+      out.number(F("max"), BRIGHTNESS_MAX);
+      out.text(F("mode"), F("slider"));
       break;
     case HA_MODE:
-      out.beginArray("ops");
+      out.beginArray(F("ops"));
       for (uint8_t mode : MODE_ORDER) out.text(nullptr, MODE_NAMES[mode]);
       out.endArray();
       break;
     case HA_SATS:
-      out.text("stat_cla", "measurement");
+      out.text(F("stat_cla"), F("measurement"));
       break;
     default:
       break;
   }
 
-  out.beginObject("dev");
-  snprintf(text, sizeof(text), "gps_clock_%s", device.id);
-  out.text("ids", text);
-  out.text("name", "GPS Clock");
+  out.beginObject(F("dev"));
+  formatText(text, sizeof(text), "gps_clock_%s", device.id);
+  out.text(F("ids"), text);
+  out.text(F("name"), F("GPS Clock"));
   if (entity == HA_TEXT) {
     // The whole device block once. The other messages name the device by its id.
-    out.text("mf", device.name);
-    out.text("mdl", "32x8 LED GPS clock");
-    if (device.board) out.text("hw", device.board);
-    if (device.version) out.text("sw", device.version);
-    if (device.address && fits(snprintf(text, sizeof(text), "http://%s/", device.address), sizeof(text))) {
-      out.text("cu", text);
+    out.text(F("mf"), device.name);
+    out.text(F("mdl"), F("32x8 LED GPS clock"));
+    if (device.board) out.text(F("hw"), device.board);
+    if (device.version) out.text(F("sw"), device.version);
+    if (device.address && fits(formatText(text, sizeof(text), "http://%s/", device.address), sizeof(text))) {
+      out.text(F("cu"), text);
     }
   }
   out.endObject();
-  out.beginObject("o");
-  out.text("name", device.name);
+  out.beginObject(F("o"));
+  out.text(F("name"), device.name);
   out.endObject();
   out.endObject();
   return out.ok();

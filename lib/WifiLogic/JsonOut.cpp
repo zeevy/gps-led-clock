@@ -10,6 +10,8 @@
 #include <math.h>
 #include <stdio.h>
 
+#include "FlashTables.h"
+
 JsonOut::JsonOut(char* buffer, size_t size) : buffer_(buffer), size_(size) {
   if (size_ > 0) buffer_[0] = '\0';
   else overflow_ = true;
@@ -25,12 +27,17 @@ void JsonOut::put(char c) {
 }
 
 char hexDigit(uint8_t value) {
-  static const char HEX_DIGITS[] = "0123456789abcdef";
-  return HEX_DIGITS[value & 0x0F];
+  static const char HEX_DIGITS[] IN_FLASH = "0123456789abcdef";
+  return (char)readFlashByte(&HEX_DIGITS[value & 0x0F]);
 }
 
 void JsonOut::put(const char* text) {
   while (*text) put(*text++);
+}
+
+void JsonOut::put(FlashText text) {
+  const char* at = flashAddress(text);
+  for (char c = (char)readFlashByte(at); c != '\0'; c = (char)readFlashByte(++at)) put(c);
 }
 
 void JsonOut::putEscaped(const char* text) {
@@ -40,7 +47,7 @@ void JsonOut::putEscaped(const char* text) {
       put('\\');
       put((char)c);
     } else if (c < 0x20) {
-      put("\\u00");
+      put(F("\\u00"));
       put(hexDigit(c >> 4));
       put(hexDigit(c));
     } else {
@@ -49,18 +56,19 @@ void JsonOut::putEscaped(const char* text) {
   }
 }
 
-void JsonOut::item(const char* name) {
+void JsonOut::item(FlashText name) {
   uint16_t bit = (uint16_t)(1u << depth_);
   if (!(empty_ & bit)) put(',');
   empty_ &= (uint16_t)~bit;
   if (name) {
     put('"');
-    putEscaped(name);
-    put("\":");
+    put(name);
+    put('"');
+    put(':');
   }
 }
 
-void JsonOut::beginObject(const char* name) {
+void JsonOut::beginObject(FlashText name) {
   item(name);
   put('{');
   depth_++;
@@ -72,7 +80,7 @@ void JsonOut::endObject() {
   put('}');
 }
 
-void JsonOut::beginArray(const char* name) {
+void JsonOut::beginArray(FlashText name) {
   item(name);
   put('[');
   depth_++;
@@ -84,38 +92,45 @@ void JsonOut::endArray() {
   put(']');
 }
 
-void JsonOut::text(const char* name, const char* value) {
+void JsonOut::text(FlashText name, const char* value) {
   item(name);
   put('"');
-  putEscaped(value ? value : "");
+  if (value) putEscaped(value);
   put('"');
 }
 
-void JsonOut::number(const char* name, long value) {
+void JsonOut::text(FlashText name, FlashText value) {
+  item(name);
+  put('"');
+  if (value) put(value);
+  put('"');
+}
+
+void JsonOut::number(FlashText name, long value) {
   item(name);
   char digits[24];
-  snprintf(digits, sizeof(digits), "%ld", value);
+  formatText(digits, sizeof(digits), "%ld", value);
   put(digits);
 }
 
-void JsonOut::unsignedNumber(const char* name, unsigned long value) {
+void JsonOut::unsignedNumber(FlashText name, unsigned long value) {
   item(name);
   char digits[24];
-  snprintf(digits, sizeof(digits), "%lu", value);
+  formatText(digits, sizeof(digits), "%lu", value);
   put(digits);
 }
 
-void JsonOut::boolean(const char* name, bool value) {
+void JsonOut::boolean(FlashText name, bool value) {
   item(name);
-  put(value ? "true" : "false");
+  put(value ? F("true") : F("false"));
 }
 
-void JsonOut::null(const char* name) {
+void JsonOut::null(FlashText name) {
   item(name);
-  put("null");
+  put(F("null"));
 }
 
-void JsonOut::decimal(const char* name, float value) {
+void JsonOut::decimal(FlashText name, float value) {
   if (isnan(value)) {
     null(name);
     return;
@@ -124,7 +139,7 @@ void JsonOut::decimal(const char* name, float value) {
   long scaled = lroundf(value * 10000.0f);
   char digits[16];
   unsigned long whole = (unsigned long)(scaled < 0 ? -scaled : scaled);
-  int length = snprintf(digits, sizeof(digits), "%s%lu.%04lu", scaled < 0 ? "-" : "", whole / 10000, whole % 10000);
+  int length = formatText(digits, sizeof(digits), "%s%lu.%04lu", scaled < 0 ? "-" : "", whole / 10000, whole % 10000);
   while (length > 0 && digits[length - 1] == '0') digits[--length] = '\0';  // 17.3850 is 17.385
   if (length > 0 && digits[length - 1] == '.') digits[--length] = '\0';      // 78.0000 is 78
   put(digits);

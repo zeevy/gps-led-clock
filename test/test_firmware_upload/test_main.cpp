@@ -7,6 +7,9 @@
 
 #include "FirmwareUpload.h"
 
+// The board's own refusal text. The flow's texts are fixed texts.
+static const char BOARD_ERROR[] = "The file is for another board.";
+
 void setUp() {}
 void tearDown() {}
 
@@ -21,6 +24,7 @@ class FakeBoard : public UploadBoard {
   uint16_t answerStatus = 0;
   char answerText[64] = "";
   bool answerClosed = false;
+  bool answerFixed = false;  // the text came as a fixed text, not from error()
   int8_t percents[110];
   uint8_t percentCount = 0;
   bool awake = false;
@@ -41,12 +45,17 @@ class FakeBoard : public UploadBoard {
     return finishStatus;
   }
   void abort() override { aborts++; }
-  const char* error() override { return "The file is for another board."; }
+  const char* error() override { return BOARD_ERROR; }
+  void answer(uint16_t status, FlashText text, bool close) override {
+    answer(status, flashAddress(text), close);
+    answerFixed = true;
+  }
   void answer(uint16_t status, const char* text, bool close) override {
     answers++;
     answerStatus = status;
     strncpy(answerText, text, sizeof(answerText) - 1);
     answerClosed = close;
+    answerFixed = false;
   }
   void progress(int8_t percent) override {
     if (percentCount < sizeof(percents)) percents[percentCount++] = percent;
@@ -64,6 +73,7 @@ static void assertAnswer(const FakeBoard& board, uint16_t status, const char* te
   TEST_ASSERT_EQUAL_UINT8(1, board.answers);
   TEST_ASSERT_EQUAL_UINT16(status, board.answerStatus);
   TEST_ASSERT_EQUAL_STRING(text, board.answerText);
+  TEST_ASSERT_EQUAL_MESSAGE(strcmp(text, BOARD_ERROR) != 0, board.answerFixed, "only error() is not a fixed text");
   TEST_ASSERT_EQUAL(closed, board.answerClosed);
 }
 

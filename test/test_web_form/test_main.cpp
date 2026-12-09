@@ -24,7 +24,7 @@ static Settings configDefaults() {
 }
 
 static bool applyForm(const FormField* fields, uint8_t count, Settings* s, bool* h24, uint16_t* changed,
-                      const char** error) {
+                      FlashText* error) {
   return applySettingsForm(fields, count, s, h24, changed, error);
 }
 
@@ -32,7 +32,7 @@ static void test_settings_form_applies_every_field() {
   Settings s = configDefaults();
   bool h24 = false;
   uint16_t changed = 0;
-  const char* error = nullptr;
+  FlashText error = nullptr;
   FormField fields[] = {
     { "zone", "Australia/Sydney" }, { "rule", "AEST-10AEDT,M10.1.0,M4.1.0/3" }, { "h24", "1" },
     { "dayBri", "15" }, { "nightBri", "0" }, { "briMode", "ldr" }, { "nightFrom", "22" }, { "nightTo", "6" },
@@ -80,7 +80,7 @@ static void assertRefused(const FormField* fields, uint8_t count, const char* wh
   Settings before = s;
   bool h24 = false;
   uint16_t changed = 0xBEEF;
-  const char* error = nullptr;
+  FlashText error = nullptr;
   TEST_ASSERT_FALSE_MESSAGE(applyForm(fields, count, &s, &h24, &changed, &error), why);
   TEST_ASSERT_NOT_NULL(error);
   TEST_ASSERT_EQUAL_MEMORY_MESSAGE(&before, &s, sizeof(Settings), why);  // nothing changed
@@ -131,7 +131,7 @@ static void test_settings_form_with_unknown_fields_only_changes_nothing() {
   Settings s = configDefaults();
   bool h24 = true;
   uint16_t changed = 1;
-  const char* error = nullptr;
+  FlashText error = nullptr;
   FormField fields[] = { { "pass", "x" }, { "webPin", "123456" } };
   TEST_ASSERT_TRUE(applyForm(fields, 2, &s, &h24, &changed, &error));
   TEST_ASSERT_EQUAL_HEX16(0, changed);
@@ -144,7 +144,7 @@ static void test_wifi_form_keeps_or_replaces_the_password() {
   strcpy(saved.wifiPassword, "secret123");
   char name[WIFI_NAME_SIZE];
   char pass[WIFI_PASSWORD_SIZE];
-  const char* error = nullptr;
+  FlashText error = nullptr;
 
   TEST_ASSERT_TRUE(wifiFormLogin("Home", nullptr, saved, name, pass, &error));  // the same network, no password typed
   TEST_ASSERT_EQUAL_STRING("Home", name);
@@ -158,7 +158,7 @@ static void test_wifi_form_keeps_or_replaces_the_password() {
   TEST_ASSERT_EQUAL_STRING("", pass);
 
   TEST_ASSERT_FALSE(wifiFormLogin("Cafe", "short", saved, name, pass, &error));
-  TEST_ASSERT_EQUAL_STRING(WIFI_LOGIN_ERROR, error);  // the same text as the setup page
+  TEST_ASSERT_EQUAL_STRING(WIFI_LOGIN_ERROR, flashAddress(error));  // the same text as the setup page
   TEST_ASSERT_FALSE(wifiFormLogin("", nullptr, saved, name, pass, &error));
   TEST_ASSERT_FALSE(wifiFormLogin(nullptr, nullptr, saved, name, pass, &error));
   TEST_ASSERT_FALSE(wifiFormLogin("123456789012345678901234567890123", "password1", saved, name, pass, &error));
@@ -167,7 +167,7 @@ static void test_wifi_form_keeps_or_replaces_the_password() {
 static void test_phone_time() {
   uint32_t utc = 0;
   uint16_t ms = 0;
-  const char* error = nullptr;
+  FlashText error = nullptr;
   // 2025-12-07 10:00:00.250 UTC
   TEST_ASSERT_TRUE(parsePhoneTime("1765101600250", &utc, &ms, &error));
   TEST_ASSERT_EQUAL_UINT32(1765101600UL - 946684800UL, utc);
@@ -236,7 +236,7 @@ static void test_alarms_form_reads_the_whole_list() {
   FormField fields[] = { { "n", "2" }, { "a1", "23,59,65,0" }, { "a0", "6,30,62,1" } };
   AlarmSetting alarms[SETTINGS_MAX_ALARMS];
   uint8_t count = 99;
-  const char* error = nullptr;
+  FlashText error = nullptr;
   TEST_ASSERT_TRUE(applyAlarmsForm(fields, 3, alarms, &count, &error));
   TEST_ASSERT_EQUAL_UINT8(2, count);
   TEST_ASSERT_EQUAL_UINT8(6, alarms[0].hour);
@@ -255,9 +255,9 @@ static void assertAlarmsRefused(const FormField* fields, uint8_t count, const ch
   AlarmSetting alarms[SETTINGS_MAX_ALARMS];
   memset(alarms, 0xEE, sizeof(alarms));
   uint8_t size = 99;
-  const char* error = nullptr;
+  FlashText error = nullptr;
   TEST_ASSERT_FALSE_MESSAGE(applyAlarmsForm(fields, count, alarms, &size, &error), expected);
-  TEST_ASSERT_EQUAL_STRING(expected, error);
+  TEST_ASSERT_EQUAL_STRING(expected, flashAddress(error));
   TEST_ASSERT_EQUAL_UINT8(99, size);
   for (size_t i = 0; i < sizeof(alarms); i++) TEST_ASSERT_EQUAL_HEX8(0xEE, reinterpret_cast<uint8_t*>(alarms)[i]);
 }
@@ -298,7 +298,7 @@ static void test_reminders_form_reads_each_kind() {
   };
   Reminder reminders[SETTINGS_MAX_REMINDERS];
   uint8_t count = 99;
-  const char* error = nullptr;
+  FlashText error = nullptr;
   TEST_ASSERT_TRUE(applyRemindersForm(fields, 5, reminders, &count, &error));
   TEST_ASSERT_EQUAL_UINT8(4, count);
   // Each kind keeps only its own fields, the others are 0
@@ -325,7 +325,7 @@ static void assertRemindersRefused(const char* value, const char* expected) {
   Reminder reminders[SETTINGS_MAX_REMINDERS];
   memset(reminders, 0xEE, sizeof(reminders));
   uint8_t size = 99;
-  const char* error = nullptr;
+  FlashText error = nullptr;
   TEST_ASSERT_FALSE_MESSAGE(applyRemindersForm(fields, 2, reminders, &size, &error), value);
   TEST_ASSERT_EQUAL_STRING_MESSAGE(expected, error, value);
   TEST_ASSERT_EQUAL_UINT8(99, size);
@@ -360,15 +360,15 @@ static void test_reminders_form_refuses_bad_reminders_and_changes_nothing() {
   FormField nine[] = { { "n", "9" } };
   Reminder reminders[SETTINGS_MAX_REMINDERS];
   uint8_t size = 0;
-  const char* error = nullptr;
+  FlashText error = nullptr;
   TEST_ASSERT_FALSE(applyRemindersForm(nine, 1, reminders, &size, &error));
-  TEST_ASSERT_EQUAL_STRING("Up to 8 reminders.", error);
+  TEST_ASSERT_EQUAL_STRING("Up to 8 reminders.", flashAddress(error));
 }
 
 static void test_message_form() {
   char text[REMINDER_TEXT_SIZE];
   uint8_t minutes = 99;
-  const char* error = nullptr;
+  FlashText error = nullptr;
   TEST_ASSERT_TRUE(messageForm("Tea is ready", "", text, &minutes, &error));
   TEST_ASSERT_EQUAL_STRING("Tea is ready", text);
   TEST_ASSERT_EQUAL_UINT8(0, minutes);
@@ -385,13 +385,13 @@ static void test_message_form() {
   for (auto& form : bad) {
     error = nullptr;
     TEST_ASSERT_FALSE_MESSAGE(messageForm(form[0], form[1], text, &minutes, &error), form[1]);
-    TEST_ASSERT_EQUAL_STRING("Repeat it for 0 to 60 minutes.", error);
+    TEST_ASSERT_EQUAL_STRING("Repeat it for 0 to 60 minutes.", flashAddress(error));
   }
   const char* badText[] = { nullptr, "", "\xF0\x9F\x98\x80", "123456789012345678901234567890123" };
   for (const char* t : badText) {
     error = nullptr;
     TEST_ASSERT_FALSE(messageForm(t, "1", text, &minutes, &error));
-    TEST_ASSERT_EQUAL_STRING("Type a message of 1 to 32 characters.", error);
+    TEST_ASSERT_EQUAL_STRING("Type a message of 1 to 32 characters.", flashAddress(error));
   }
 }
 
@@ -401,7 +401,7 @@ static void test_ha_form_saves_only_what_was_sent() {
   s.powerSaving = 1;
   FormField fields[] = { { "on", "1" }, { "host", "homeassistant.lan" }, { "port", "8883" }, { "user", "clock" } };
   uint16_t changed = 0;
-  const char* error = nullptr;
+  FlashText error = nullptr;
   TEST_ASSERT_TRUE(applyHaForm(fields, 4, &s, &changed, &error));
   TEST_ASSERT_EQUAL_HEX16(CHANGED_HA | CHANGED_POWER, changed);
   TEST_ASSERT_EQUAL_UINT8(1, s.haOn);
@@ -450,7 +450,7 @@ static void test_ha_form_refuses_bad_values() {
     Settings before = s;
     FormField field[] = { { c.name, c.value } };
     uint16_t changed = 0xFFFF;
-    const char* error = nullptr;
+    FlashText error = nullptr;
     TEST_ASSERT_FALSE_MESSAGE(applyHaForm(field, 1, &s, &changed, &error), c.value);
     TEST_ASSERT_NOT_NULL(error);
     TEST_ASSERT_EQUAL_MEMORY(&before, &s, sizeof(Settings));
@@ -459,9 +459,9 @@ static void test_ha_form_refuses_bad_values() {
   Settings s = configDefaults();
   FormField onWithoutBroker[] = { { "on", "1" } };
   uint16_t changed = 0;
-  const char* error = nullptr;
+  FlashText error = nullptr;
   TEST_ASSERT_FALSE(applyHaForm(onWithoutBroker, 1, &s, &changed, &error));
-  TEST_ASSERT_EQUAL_STRING("Set the broker first.", error);
+  TEST_ASSERT_EQUAL_STRING("Set the broker first.", flashAddress(error));
 
   FormField good[] = { { "host", longHost }, { "user", "a b!~" }, { "password", "p@ss w0rd" } };
   TEST_ASSERT_TRUE(applyHaForm(good, 3, &s, &changed, &error));
@@ -476,9 +476,9 @@ static void test_power_saving_stays_off_with_home_assistant() {
   bool h24 = true;
   FormField fields[] = { { "saving", "1" } };
   uint16_t changed = 0;
-  const char* error = nullptr;
+  FlashText error = nullptr;
   TEST_ASSERT_FALSE(applySettingsForm(fields, 1, &s, &h24, &changed, &error));
-  TEST_ASSERT_EQUAL_STRING("Power saving stays off while Home Assistant is on.", error);
+  TEST_ASSERT_EQUAL_STRING("Power saving stays off while Home Assistant is on.", flashAddress(error));
   TEST_ASSERT_EQUAL_UINT8(0, s.powerSaving);
 
   FormField offAgain[] = { { "saving", "0" } };  // off is always fine

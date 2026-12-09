@@ -92,9 +92,9 @@ void clockSetPins(const int8_t* pins);
  * @brief The settings form of the web UI: checked, applied and saved. False with the reason in error.
  * @param fromHa a setting from Home Assistant, saved on the long timer
  */
-bool clockSettingsForm(const FormField* fields, uint8_t count, const char** error, bool fromHa = false);
+bool clockSettingsForm(const FormField* fields, uint8_t count, FlashText* error, bool fromHa = false);
 /** @brief The Home Assistant form: checked, applied and saved, and a changed broker is tried at once */
-bool clockHaForm(const FormField* fields, uint8_t count, const char** error);
+bool clockHaForm(const FormField* fields, uint8_t count, FlashText* error);
 
 /** @brief The clock part of the state: the time, the GPS, the alarm, the brightness and the matrix */
 void clockStateView(StateView* view);

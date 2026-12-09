@@ -24,6 +24,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "FlashText.h"
+
 #define FIRMWARE_TAG_START "GPSCLK-FW:"
 
 const uint8_t FIRMWARE_TAG_MAX = 48;  // the longest "GPSCLK-FW:<board>:" this checks for
@@ -37,7 +39,7 @@ enum FirmwareProblem : uint8_t {
 };
 
 /** @brief What the page and the reply say for each problem */
-const char* firmwareProblemText(FirmwareProblem problem);
+FlashText firmwareProblemText(FirmwareProblem problem);
 
 /**
  * @brief The board's part of a tag: "GPSCLK-FW:esp32s3:" from "GPSCLK-FW:esp32s3:v1.2.0"

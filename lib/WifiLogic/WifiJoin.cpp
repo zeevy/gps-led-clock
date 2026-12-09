@@ -12,6 +12,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "FlashText.h"
+
 WifiAction WifiJoin::enter(WifiState state, uint32_t nowMs) {
   state_ = state;
   sinceMs_ = nowMs;
@@ -108,15 +110,15 @@ bool PowerSaver::radioWanted(uint32_t nowMs, bool hasLogin, bool gpsTime, bool n
 }
 
 void formatHotspotName(char* buf, size_t size, const uint8_t mac[6]) {
-  snprintf(buf, size, "gps-clock-setup-%02X%02X", mac[4], mac[5]);
+  formatText(buf, size, "gps-clock-setup-%02X%02X", mac[4], mac[5]);
 }
 
 void formatHostName(char* buf, size_t size, const uint8_t mac[6]) {
-  snprintf(buf, size, "gps-clock-%02x%02x", mac[4], mac[5]);
+  formatText(buf, size, "gps-clock-%02x%02x", mac[4], mac[5]);
 }
 
 void formatHotspotPassword(char* buf, size_t size, uint32_t random) {
-  snprintf(buf, size, "%08lu", (unsigned long)(random % 100000000UL));
+  formatText(buf, size, "%08lu", (unsigned long)(random % 100000000UL));
 }
 
 size_t htmlEscape(char* out, size_t size, const char* text) {
