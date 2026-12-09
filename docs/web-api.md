@@ -14,7 +14,7 @@ Limits that keep one slow or large request from holding the clock (`include/core
 
 | Route | Answer |
 |---|---|
-| `GET /` | the page, gzipped, with an ETag (`304` when the browser has it) |
+| `GET /` | the page, gzipped, with an ETag (`304` when the browser has it). It goes out a piece at a time while the clock runs on. At most 2 at once, a third gets `503`. A browser that takes nothing for 10 s, or is not done after 60 s, is dropped |
 | `GET /api/state` | the state, below |
 | `GET /api/live` | WebSocket, ESP32 boards only (`"live": true` in the state). Sends the state as a text frame every 500 ms. At most 2 pages at once, a third gets `503`. The D1 mini answers `404`; there the page polls `/api/state` once a second |
 | `GET /api/settings` | the settings, below |

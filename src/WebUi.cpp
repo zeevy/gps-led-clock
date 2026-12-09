@@ -14,6 +14,7 @@
 
 #include <AccessPin.h>
 #include <FirmwareUpload.h>
+#include <PageSend.h>
 #include <WebForm.h>
 #include <WebJson.h>
 #include <WebSession.h>
@@ -152,19 +153,112 @@ static void handlePin() {
 }
 
 // ----------------------------------------------------------------------------
-// Reads
+// The page, sent a piece at a time from webLoop() (PageSend.h)
 // ----------------------------------------------------------------------------
 
+#if defined(ARDUINO_ARCH_ESP32)
+typedef NetworkClient PageClient;
+#else
+typedef WiFiClient PageClient;
+#endif
+
+static const uint8_t PAGE_SENDS_MAX = 2;  // a phone and a laptop loading it at the same time
+
+struct PageReply {
+  PageClient client;  // the server lets go of its copy when the handler returns; this one keeps the connection
+  PageSend send;
+};
+
+static PageReply pageReplies[PAGE_SENDS_MAX];
+
+// Cache-Control: asked again each time, as a new firmware brings a new page. Connection: close,
+// as the connection ends with the page.
+static size_t pageHead(char* out, size_t size) {
+  int length = snprintf_P(out, size,
+                          PSTR("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nCache-Control: no-cache\r\n"
+                               "ETag: %s\r\nContent-Encoding: gzip\r\nContent-Length: %u\r\nConnection: close\r\n\r\n"),
+                          kWebPageEtag, (unsigned)kWebPageGzLen);
+  return length > 0 && (size_t)length < size ? (size_t)length : 0;
+}
+
+static const size_t PAGE_HEAD_SIZE = 192;
+
+/** Offers bytes to the phone without waiting. Returns how many it took, or -1 when it has gone. */
+static int offer(PageClient& client, const uint8_t* data, size_t length, bool inFlash) {
+#if defined(ARDUINO_ARCH_ESP32)
+  (void)inFlash;  // the ESP32 reads its flash like RAM
+  int taken = send(client.fd(), data, length, MSG_DONTWAIT);
+  if (taken >= 0) return taken;
+  return errno == EWOULDBLOCK || errno == EAGAIN ? 0 : -1;
+#else
+  if (!client.connected()) return -1;
+  size_t room = client.availableForWrite();  // a write that fits does not wait
+  if (length > room) length = room;
+  if (length == 0) return 0;
+  return inFlash ? client.write_P(reinterpret_cast<PGM_P>(data), length) : client.write(data, length);
+#endif
+}
+
+/** The last copy of the connection goes, so it closes after what the phone has not taken yet */
+static void endPage(PageReply& reply) {
+  reply.send.end();
+  reply.client = PageClient();
+}
+
+static void sendPagePiece(PageReply& reply, uint32_t nowMs) {
+  PagePiece piece = reply.send.next();
+  if (piece.length > 0) {
+    char head[PAGE_HEAD_SIZE];
+    const uint8_t* data = kWebPageGz + piece.from;
+    if (piece.head) {
+      pageHead(head, sizeof(head));
+      data = reinterpret_cast<const uint8_t*>(head) + piece.from;
+    }
+    int taken = offer(reply.client, data, piece.length, !piece.head);
+    if (taken < 0) {
+      endPage(reply);
+      return;
+    }
+    reply.send.took((size_t)taken, nowMs);
+  }
+  if (reply.send.done() || reply.send.givesUp(nowMs)) endPage(reply);
+}
+
+static void pageLoop(uint32_t nowMs) {
+  for (PageReply& reply : pageReplies) {
+    if (reply.send.busy()) sendPagePiece(reply, nowMs);
+  }
+}
+
 void webSendPage() {
-  server->sendHeader("Cache-Control", "no-cache");  // asked again each time: a new firmware brings a new page
-  server->sendHeader("ETag", kWebPageEtag);
   if (server->header("If-None-Match") == kWebPageEtag) {
+    server->sendHeader("Cache-Control", "no-cache");
+    server->sendHeader("ETag", kWebPageEtag);
     server->send(304, "text/plain", "");
     return;
   }
-  server->sendHeader("Content-Encoding", "gzip");
-  server->send_P(200, "text/html", (PGM_P)kWebPageGz, kWebPageGzLen);
+  PageReply* place = nullptr;
+  for (PageReply& reply : pageReplies) {
+    if (!reply.send.busy() && place == nullptr) place = &reply;
+  }
+  char head[PAGE_HEAD_SIZE];
+  size_t headLength = pageHead(head, sizeof(head));
+  if (place == nullptr || headLength == 0) {
+    sendText(503, "The clock is sending its page to two others. Load it again in a moment.");
+    return;
+  }
+  uint32_t now = millis();
+  place->client = server->client();
+#if defined(ARDUINO_ARCH_ESP8266)
+  place->client.setTimeout(0);  // the server's copy waits up to 5 s when a write finds no memory
+#endif
+  place->send.begin(headLength, kWebPageGzLen, now);
+  sendPagePiece(*place, now);  // the first piece at once
 }
+
+// ----------------------------------------------------------------------------
+// Reads
+// ----------------------------------------------------------------------------
 
 static void writeState(JsonOut& out) {
   StateView view = {};
@@ -633,7 +727,7 @@ static void liveLoop(uint32_t nowMs) {
   }
 }
 
-void webCloseLive() {
+static void closeLive() {
   for (NetworkClient& page : pages) drop(page);
 }
 
@@ -641,16 +735,22 @@ void webCloseLive() {
 
 static void liveLoop(uint32_t) {}
 
-void webCloseLive() {}
+static void closeLive() {}
 
 #endif
 
 void webLoop(uint32_t nowMs) {
+  pageLoop(nowMs);
   liveLoop(nowMs);
   if (restartDue && nowMs - restartAtMs >= RESTART_DELAY_MS) {
     clockSaveSettingsNow();
     ESP.restart();
   }
+}
+
+void webCloseKept() {
+  for (PageReply& reply : pageReplies) endPage(reply);
+  closeLive();
 }
 
 void webBegin(PageServer& pageServer, const Settings* savedSettings) {

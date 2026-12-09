@@ -29,11 +29,14 @@ void webBegin(PageServer& server, const Settings* settings);
 /** @brief GET / on the home network: the page, gzipped, with its ETag. For netBegin(). */
 void webSendPage();
 
-/** @brief Sends the live view to the open WebSockets (ESP32), and restarts when asked */
+/**
+ * @brief Sends the next piece of each page that goes out, the live view to the open
+ * WebSockets (ESP32), and restarts when asked
+ */
 void webLoop(uint32_t nowMs);
 
-/** @brief Closes the live WebSockets, before the server stops. For netBegin(). */
-void webCloseLive();
+/** @brief Closes the pages that go out and the live WebSockets, before the server stops. For netBegin(). */
+void webCloseKept();
 
 #endif
 

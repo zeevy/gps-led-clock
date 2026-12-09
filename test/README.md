@@ -29,6 +29,7 @@ Each folder tests one file of a library and is named after it. `test_web_form` a
 | `test_json_out` | `WifiLogic/JsonOut` | the JSON writer |
 | `test_log_mask` | `WifiLogic/LogMask` | the PIN and hotspot password as stars in the serial log |
 | `test_message` | `WifiLogic/Message` | the message from the web UI, the text the font can show |
+| `test_page_send` | `WifiLogic/PageSend` | the web page sent a piece at a time, a phone that stops taking it |
 | `test_pin_rules` | `WifiLogic/PinRules` | the pins each chip offers, the checks on a new set |
 | `test_save_timer` | `WifiLogic/SaveTimer` | when a page change, a Home Assistant change and a failed write are saved |
 | `test_settings` | `WifiLogic/Settings` | the saved settings layout, older and newer copies, bad values, new alarm and reminder lists |
