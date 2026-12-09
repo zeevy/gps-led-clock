@@ -1,4 +1,5 @@
-// Unit tests for lib/ClockLogic. They run on the PC: pio test -e native
+// Unit tests for lib/ClockLogic/ClockLogic: dates, digits, status texts, the moon,
+// the own clock and the serial commands. They run on the PC: pio test -e native
 // Expected dates and weekdays were checked with Python's datetime module.
 
 #include <math.h>
@@ -7,7 +8,6 @@
 #include <unity.h>
 
 #include "ClockLogic.h"
-#include "FlashTables.h"
 #include "TextWriter.h"
 
 void setUp() {}
@@ -26,51 +26,6 @@ static void test_date_ordinal_suffix() {
     snprintf(want, sizeof(want), "MON %u%s MAR 2026", day, expected[day]);
     TEST_ASSERT_EQUAL_STRING(want, buf);
   }
-}
-
-static void test_text_writer() {
-  char buf[8];
-  TextWriter text(buf, sizeof(buf));
-  TEST_ASSERT_EQUAL_STRING("", buf);  // empty from the start
-  text.addFlash(FLASH_TEXT("AB"));
-  text.addChar('-');
-  text.addNumber(7, 2);
-  TEST_ASSERT_EQUAL_STRING("AB-07", buf);
-  text.addNumber(12345);  // only 2 more fit
-  TEST_ASSERT_EQUAL_STRING("AB-0712", buf);
-  text.addChar('X');
-  TEST_ASSERT_EQUAL_STRING("AB-0712", buf);
-}
-
-static void test_text_writer_numbers() {
-  char buf[16];
-  TextWriter zero(buf, sizeof(buf));
-  zero.addNumber(0);
-  TEST_ASSERT_EQUAL_STRING("0", buf);
-
-  TextWriter biggest(buf, sizeof(buf));
-  biggest.addNumber(4294967295UL);
-  TEST_ASSERT_EQUAL_STRING("4294967295", buf);
-
-  TextWriter padded(buf, sizeof(buf));
-  padded.addNumber(2026, 4);
-  padded.addNumber(5, 3);
-  padded.addNumber(123, 2);  // longer than minDigits: all digits
-  TEST_ASSERT_EQUAL_STRING("2026005123", buf);
-}
-
-static void test_text_writer_tiny_buffers() {
-  char buf[2] = { 'Q', 'Q' };
-  TextWriter one(buf, 1);
-  one.addFlash(FLASH_TEXT("ABC"));
-  TEST_ASSERT_EQUAL_CHAR('\0', buf[0]);  // room only for the end mark
-  TEST_ASSERT_EQUAL_CHAR('Q', buf[1]);
-
-  buf[0] = 'Q';
-  TextWriter none(buf, 0);
-  none.addFlash(FLASH_TEXT("ABC"));
-  none.addNumber(42);
-  TEST_ASSERT_EQUAL_CHAR('Q', buf[0]);  // size 0 writes nothing
 }
 
 static void test_add_hour_minute() {
@@ -206,6 +161,7 @@ static void test_is_night_hour() {
 }
 
 static const uint32_t NEW_MOON = 497640UL;  // 2000-01-06 18:14 UTC
+
 static const uint32_t MOON_CYCLE = 2551443UL;
 
 static void test_moon_phase_text() {
@@ -470,9 +426,6 @@ int main() {
   RUN_TEST(test_parse_clock_command);
   RUN_TEST(test_parse_clock_command_rejects_bad_lines);
   RUN_TEST(test_date_ordinal_suffix);
-  RUN_TEST(test_text_writer);
-  RUN_TEST(test_text_writer_numbers);
-  RUN_TEST(test_text_writer_tiny_buffers);
   RUN_TEST(test_add_hour_minute);
   RUN_TEST(test_status_texts);
   RUN_TEST(test_format_timestamp);

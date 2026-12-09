@@ -1,0 +1,37 @@
+# Unit tests
+
+These tests run on the PC, no board needed. They cover the two libraries, `lib/ClockLogic` (every board) and `lib/WifiLogic` (Wi-Fi boards only).
+
+```
+pio test -e native                  # all folders
+pio test -e native -f test_sun      # one folder
+```
+
+Each folder tests one file of a library and is named after it. `test_web_form` also tests the POST size limit in `include/core/web_limits.h`. Each folder builds as its own program, so a helper that two folders need is copied into both.
+
+| Folder | Library file | What it covers |
+|---|---|---|
+| `test_button` | `ClockLogic/Button` | debounce, press length, the held events |
+| `test_clock_logic` | `ClockLogic/ClockLogic` | dates, digits, status texts, the moon, the own clock, the serial commands |
+| `test_events` | `ClockLogic/Events` | alarms, snooze, missed alarms, the chime, the next alarm, one whole day with the rule table |
+| `test_light_sensor` | `ClockLogic/LightSensor` | the brightness steps from the light sensor |
+| `test_reminders` | `ClockLogic/Reminders` | reminders and countdowns |
+| `test_rules` | `ClockLogic/Rules` | which sound and screen wins, what each button press does |
+| `test_sound` | `ClockLogic/Sound` | the beep, chime and alarm patterns |
+| `test_sun` | `ClockLogic/Sun` | sunrise and sunset, the saved position |
+| `test_text_writer` | `ClockLogic/TextWriter` | the text writer |
+| `test_access_pin` | `WifiLogic/AccessPin` | the web UI PIN and the lock after wrong tries |
+| `test_firmware_file` | `WifiLogic/FirmwareFile` | the firmware file check, the trial of a new firmware |
+| `test_home_assistant` | `WifiLogic/HomeAssistant` | discovery messages, commands, the wait between tries |
+| `test_improv` | `WifiLogic/Improv` | the Improv Wi-Fi frames |
+| `test_json_out` | `WifiLogic/JsonOut` | the JSON writer |
+| `test_message` | `WifiLogic/Message` | the message from the web UI, the text the font can show |
+| `test_pin_rules` | `WifiLogic/PinRules` | the pins each chip offers, the checks on a new set |
+| `test_settings` | `WifiLogic/Settings` | the saved settings layout, older and newer copies, bad values |
+| `test_time_zone` | `WifiLogic/TimeZone` | the time zone rules |
+| `test_web_form` | `WifiLogic/WebForm`, `include/core/web_limits.h` | the web UI forms, the POST size limit |
+| `test_web_json` | `WifiLogic/WebJson` | the web UI JSON replies |
+| `test_web_socket_text` | `WifiLogic/WebSocketText` | the WebSocket key and frames |
+| `test_wifi_join` | `WifiLogic/WifiJoin` | joining Wi-Fi, the setup hotspot, power saving, names, the network list |
+
+A new library file gets its own folder, `test_` plus the file name in lower case with `_` between the words, and a row here.

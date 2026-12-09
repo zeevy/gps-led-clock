@@ -1,5 +1,5 @@
-// Unit tests for the alarms, the chime, the button, the sounds and the rule table
-// in lib/ClockLogic. They run on the PC: pio test -e native
+// Unit tests for the alarms and the chime in lib/ClockLogic/Events, and one whole
+// day with the rule table. They run on the PC: pio test -e native
 // 2026-12-05 is a Saturday, 2026-12-06 a Sunday and 2026-12-07 a Monday.
 
 #include <unity.h>
@@ -7,14 +7,13 @@
 #include "Button.h"
 #include "ClockLogic.h"
 #include "Events.h"
-#include "Message.h"
 #include "Rules.h"
-#include "Sound.h"
 
 void setUp() {}
 void tearDown() {}
 
 static const uint32_t MINUTE_MS = 60000UL;
+
 static const EventTimes TIMES = { 9 * MINUTE_MS, 2 * MINUTE_MS, 15 * 60UL };
 
 // Local time in seconds from 2000-01-01
@@ -231,6 +230,36 @@ static void test_daylight_saving_jump_back_rings_once() {
   TEST_ASSERT_EQUAL_UINT8(0, events.update(true, at(2026, 10, 25, 1, 30, 0), 5000));
 }
 
+static void test_next_alarm() {
+  // Sunday 2026-12-06 at 07:00
+  uint32_t sunday7 = secondsSince2000(2026, 12, 6, 7, 0, 0);
+  uint16_t today = sunday7 / 86400;
+  const AlarmSetting alarms[] = { { 6, 30, MONDAY_TO_FRIDAY }, { 8, 0, WEEKEND }, { 5, 0, 0 } };
+  AlarmState states[3];
+  NextAlarm next;
+
+  TEST_ASSERT_TRUE(nextAlarm(alarms, states, 3, sunday7, &next));
+  TEST_ASSERT_EQUAL_UINT8(8, next.hour);  // today at 08:00
+  TEST_ASSERT_EQUAL_UINT8(0, next.minute);
+  TEST_ASSERT_EQUAL_UINT8(0, next.daysAhead);
+
+  states[1].doneDay = today;  // stopped for today: Monday 06:30 comes first
+  TEST_ASSERT_TRUE(nextAlarm(alarms, states, 3, sunday7, &next));
+  TEST_ASSERT_EQUAL_UINT8(6, next.hour);
+  TEST_ASSERT_EQUAL_UINT8(30, next.minute);
+  TEST_ASSERT_EQUAL_UINT8(1, next.daysAhead);
+
+  // Only a Sunday alarm, at 07:00 exactly: it is ringing now, so the next is in a week
+  const AlarmSetting weekly[] = { { 7, 0, SUNDAY } };
+  AlarmState one[1];
+  TEST_ASSERT_TRUE(nextAlarm(weekly, one, 1, sunday7, &next));
+  TEST_ASSERT_EQUAL_UINT8(7, next.daysAhead);
+
+  // An alarm with no days never rings
+  TEST_ASSERT_FALSE(nextAlarm(alarms + 2, states + 2, 1, sunday7, &next));
+  TEST_ASSERT_FALSE(nextAlarm(alarms, states, 0, sunday7, &next));
+}
+
 // ---------------------------------------------------------------------------
 // Alarm lists from the web UI
 // ---------------------------------------------------------------------------
@@ -298,103 +327,6 @@ static void test_new_alarm_list_gives_each_old_state_once() {
 }
 
 // ---------------------------------------------------------------------------
-// Message
-// ---------------------------------------------------------------------------
-
-// One whole scroll that starts at startMs and ends at endMs
-static void scroll(Message& message, uint32_t startMs, uint32_t endMs, bool* beep) {
-  TEST_ASSERT_TRUE(message.due(startMs));
-  uint8_t id = message.started(beep);
-  message.ended(id, false, endMs);
-}
-
-static void test_message_scrolls_once_with_one_beep() {
-  Message message;
-  TEST_ASSERT_FALSE(message.showing());
-  TEST_ASSERT_FALSE(message.due(0));
-  message.show("TEA IS READY", 0, 1000);
-  TEST_ASSERT_TRUE(message.showing());
-  TEST_ASSERT_EQUAL_STRING("TEA IS READY", message.text());
-  TEST_ASSERT_EQUAL_UINT16(0, message.secondsLeft(1000));
-  bool beep = false;
-  scroll(message, 1000, 4000, &beep);
-  TEST_ASSERT_TRUE(beep);
-  TEST_ASSERT_FALSE(message.showing());  // once is done
-}
-
-static void test_message_repeats_with_the_gap_until_its_minutes_pass() {
-  Message message;
-  message.show("TEA", 1, 0);
-  TEST_ASSERT_EQUAL_UINT16(60, message.secondsLeft(0));
-  TEST_ASSERT_EQUAL_UINT16(59, message.secondsLeft(1500));  // 58.5 s, rounded up
-  bool beep = false;
-  scroll(message, 0, 3000, &beep);
-  TEST_ASSERT_TRUE(beep);
-  TEST_ASSERT_TRUE(message.showing());
-  TEST_ASSERT_FALSE(message.due(3000 + MESSAGE_GAP_MS - 1));  // the time shows in between
-  scroll(message, 3000 + MESSAGE_GAP_MS, 11000, &beep);
-  TEST_ASSERT_FALSE(beep);  // one beep only
-  // The last scroll is the one that ends after the minute
-  scroll(message, 57000, 59999, &beep);
-  TEST_ASSERT_TRUE(message.showing());
-  scroll(message, 65000, 68000, &beep);
-  TEST_ASSERT_FALSE(message.showing());
-  TEST_ASSERT_EQUAL_UINT16(0, message.secondsLeft(68000));
-}
-
-static void test_message_cut_by_an_alarm_scrolls_again() {
-  Message message;
-  message.show("TEA", 0, 0);
-  bool beep = false;
-  uint8_t id = message.started(&beep);
-  message.ended(id, true, 2000);  // an alarm started during the scroll
-  TEST_ASSERT_TRUE(message.showing());
-  TEST_ASSERT_TRUE(message.due(2001));  // at once, when the alarm lets it
-  message.started(&beep);
-  TEST_ASSERT_FALSE(beep);  // no second beep
-  message.ended(id, false, 5000);
-  TEST_ASSERT_FALSE(message.showing());
-}
-
-static void test_message_replaced_or_stopped_during_its_scroll() {
-  Message message;
-  message.show("OLD", 5, 0);
-  bool beep = false;
-  uint8_t id = message.started(&beep);
-  message.show("NEW", 0, 1000);  // from the web UI while OLD scrolls
-  message.ended(id, true, 1500);  // the end of OLD's scroll changes nothing for NEW
-  TEST_ASSERT_EQUAL_STRING("NEW", message.text());
-  TEST_ASSERT_TRUE(message.due(1500));
-  scroll(message, 1500, 3000, &beep);
-  TEST_ASSERT_TRUE(beep);  // a new message beeps again
-  TEST_ASSERT_FALSE(message.showing());
-
-  message.show("STOP ME", 10, 0);
-  id = message.started(&beep);
-  message.stop();
-  message.ended(id, true, 1000);
-  TEST_ASSERT_FALSE(message.showing());
-  TEST_ASSERT_FALSE(message.due(10000));
-}
-
-static void test_message_keeps_32_characters() {
-  Message message;
-  message.show("123456789012345678901234567890123", 0, 0);
-  TEST_ASSERT_EQUAL_STRING("12345678901234567890123456789012", message.text());
-}
-
-static void test_message_across_the_millis_wrap() {
-  Message message;
-  uint32_t start = 0xFFFFF000UL;
-  message.show("TEA", 1, start);
-  bool beep = false;
-  scroll(message, start, start + 3000, &beep);
-  TEST_ASSERT_FALSE(message.due(start + 3000 + MESSAGE_GAP_MS - 1));
-  TEST_ASSERT_TRUE(message.due(start + 3000 + MESSAGE_GAP_MS));
-  TEST_ASSERT_EQUAL_UINT16(57, message.secondsLeft(start + 3000));
-}
-
-// ---------------------------------------------------------------------------
 // Chime
 // ---------------------------------------------------------------------------
 
@@ -421,200 +353,6 @@ static void test_no_chime_at_night_after_a_start_or_when_off() {
   TimedEvents off(nullptr, nullptr, 0, TIMES, false, 21, 7);
   off.update(true, at(2026, 12, 7, 7, 59, 59), 0);
   TEST_ASSERT_EQUAL_UINT8(0, off.update(true, at(2026, 12, 7, 8, 0, 0), 1000));
-}
-
-// ---------------------------------------------------------------------------
-// Button
-// ---------------------------------------------------------------------------
-
-// Holds the button for holdMs from downMs, in steps of 10 ms, and returns the
-// event when it is let go. Checks the HELD events on the way.
-static ButtonEvent pressFor(Button& button, uint32_t downMs, uint32_t holdMs, uint8_t expectedHeld) {
-  uint8_t held = 0;
-  uint32_t elapsed = 0;
-  for (; elapsed < holdMs; elapsed += 10) {
-    ButtonEvent event = button.update(true, downMs + elapsed);
-    if (event == BUTTON_HELD_2S || event == BUTTON_HELD_5S || event == BUTTON_HELD_10S) held++;
-  }
-  TEST_ASSERT_EQUAL_UINT8(expectedHeld, held);
-  for (;; elapsed += 10) {
-    ButtonEvent event = button.update(false, downMs + elapsed);
-    if (event != BUTTON_NONE || !button.isDown()) return event;
-  }
-}
-
-static void test_button_debounce() {
-  Button button;
-  // Bounces for 20 ms: no press yet
-  TEST_ASSERT_EQUAL_UINT8(BUTTON_NONE, button.update(true, 0));
-  TEST_ASSERT_EQUAL_UINT8(BUTTON_NONE, button.update(false, 5));
-  TEST_ASSERT_EQUAL_UINT8(BUTTON_NONE, button.update(true, 10));
-  TEST_ASSERT_EQUAL_UINT8(BUTTON_NONE, button.update(false, 15));
-  TEST_ASSERT_EQUAL_UINT8(BUTTON_NONE, button.update(true, 20));
-  TEST_ASSERT_EQUAL_UINT8(BUTTON_NONE, button.update(true, 49));
-  TEST_ASSERT_EQUAL_UINT8(BUTTON_DOWN, button.update(true, 50));   // steady for 30 ms
-  TEST_ASSERT_TRUE(button.isDown());
-  TEST_ASSERT_EQUAL_UINT8(BUTTON_NONE, button.update(true, 60));
-}
-
-static void test_button_presses_by_length() {
-  Button button;
-  TEST_ASSERT_EQUAL_UINT8(BUTTON_SHORT_PRESS, pressFor(button, 0, 500, 0));
-  TEST_ASSERT_EQUAL_UINT8(BUTTON_NONE, pressFor(button, 10000, 1500, 0));   // 1 to 2 s does nothing
-  TEST_ASSERT_FALSE(button.isDown());
-  TEST_ASSERT_EQUAL_UINT8(BUTTON_HOLD_2S, pressFor(button, 20000, 3000, 1));
-  TEST_ASSERT_EQUAL_UINT8(BUTTON_HOLD_5S, pressFor(button, 30000, 6000, 2));
-  TEST_ASSERT_EQUAL_UINT8(BUTTON_HOLD_10S, pressFor(button, 40000, 12000, 3));
-}
-
-static void test_button_held_events_come_at_2_5_and_10_s() {
-  Button button;
-  button.update(true, 0);
-  TEST_ASSERT_EQUAL_UINT8(BUTTON_DOWN, button.update(true, 30));
-  TEST_ASSERT_EQUAL_UINT8(BUTTON_NONE, button.update(true, 2029));
-  TEST_ASSERT_EQUAL_UINT8(BUTTON_HELD_2S, button.update(true, 2030));
-  TEST_ASSERT_EQUAL_UINT8(BUTTON_NONE, button.update(true, 2040));
-  TEST_ASSERT_EQUAL_UINT8(BUTTON_HELD_5S, button.update(true, 5030));
-  TEST_ASSERT_EQUAL_UINT8(BUTTON_HELD_10S, button.update(true, 10030));
-  TEST_ASSERT_EQUAL_UINT8(BUTTON_NONE, button.update(true, 20000));
-}
-
-static void test_button_across_the_millis_wrap() {
-  Button button;
-  TEST_ASSERT_EQUAL_UINT8(BUTTON_SHORT_PRESS, pressFor(button, 0xFFFFFF00UL, 500, 0));   // let go after the wrap
-}
-
-// ---------------------------------------------------------------------------
-// Sounds
-// ---------------------------------------------------------------------------
-
-// Runs the player in 1 ms steps from fromMs to toMs and checks the tone at the end
-static void runSound(SoundPlayer& player, uint32_t fromMs, uint32_t toMs) {
-  for (uint32_t ms = fromMs; ms <= toMs; ms++) player.update(ms);
-}
-
-static void test_sound_beep_plays_once() {
-  SoundPlayer player;
-  TEST_ASSERT_FALSE(player.update(0));
-  player.play(SOUND_BEEP, 0);
-  TEST_ASSERT_TRUE(player.update(0));
-  TEST_ASSERT_EQUAL_UINT16(3000, player.frequency());
-  TEST_ASSERT_FALSE(player.update(59));
-  TEST_ASSERT_TRUE(player.update(60));
-  TEST_ASSERT_EQUAL_UINT16(0, player.frequency());
-  TEST_ASSERT_EQUAL_UINT8(SOUND_NONE, player.sound());
-}
-
-static void test_sound_chime_and_double_beep() {
-  SoundPlayer player;
-  player.play(SOUND_CHIME, 0);
-  runSound(player, 0, 299);
-  TEST_ASSERT_EQUAL_UINT16(1568, player.frequency());
-  runSound(player, 300, 799);
-  TEST_ASSERT_EQUAL_UINT16(1319, player.frequency());
-  runSound(player, 800, 800);
-  TEST_ASSERT_EQUAL_UINT16(0, player.frequency());
-
-  player.play(SOUND_DOUBLE_BEEP, 1000);
-  runSound(player, 1000, 1059);
-  TEST_ASSERT_EQUAL_UINT16(3000, player.frequency());
-  runSound(player, 1060, 1139);
-  TEST_ASSERT_EQUAL_UINT16(0, player.frequency());
-  runSound(player, 1140, 1199);
-  TEST_ASSERT_EQUAL_UINT16(3000, player.frequency());
-  runSound(player, 1200, 1200);
-  TEST_ASSERT_EQUAL_UINT8(SOUND_NONE, player.sound());
-}
-
-static void test_sound_alarm_repeats_until_stopped() {
-  SoundPlayer player;
-  player.play(SOUND_ALARM, 0);
-  runSound(player, 0, 1299);   // 4 beeps and the pause take 1300 ms
-  TEST_ASSERT_EQUAL_UINT16(0, player.frequency());
-  runSound(player, 1300, 1300);
-  TEST_ASSERT_EQUAL_UINT16(2700, player.frequency());   // again from the start
-  TEST_ASSERT_EQUAL_UINT8(SOUND_ALARM, player.sound());
-  player.stop();
-  TEST_ASSERT_TRUE(player.update(1301));
-  TEST_ASSERT_EQUAL_UINT16(0, player.frequency());
-  TEST_ASSERT_EQUAL_UINT8(SOUND_NONE, player.sound());
-}
-
-// ---------------------------------------------------------------------------
-// Rule table
-// ---------------------------------------------------------------------------
-
-static void test_rules_who_wins() {
-  EventState s;
-  TEST_ASSERT_EQUAL_UINT8(SHOW_CLOCK, rulesFor(s, BUTTON_NONE).show);
-  s.infoDue = true;
-  TEST_ASSERT_EQUAL_UINT8(SHOW_INFO, rulesFor(s, BUTTON_NONE).show);
-  s.messageShowing = true;
-  TEST_ASSERT_EQUAL_UINT8(SHOW_MESSAGE, rulesFor(s, BUTTON_NONE).show);
-  s.reminderDue = true;
-  TEST_ASSERT_EQUAL_UINT8(SHOW_REMINDER, rulesFor(s, BUTTON_NONE).show);
-  s.alarmRinging = true;
-  TEST_ASSERT_EQUAL_UINT8(SHOW_ALARM, rulesFor(s, BUTTON_NONE).show);
-}
-
-static void test_rules_chime_waits_for_other_sounds() {
-  EventState s;
-  s.chimeDue = true;
-  TEST_ASSERT_TRUE(rulesFor(s, BUTTON_NONE).playChime);
-  s.alarmSnoozed = true;   // a snoozed alarm is quiet
-  TEST_ASSERT_TRUE(rulesFor(s, BUTTON_NONE).playChime);
-
-  EventState ringing;
-  ringing.chimeDue = ringing.alarmRinging = true;
-  TEST_ASSERT_FALSE(rulesFor(ringing, BUTTON_NONE).playChime);
-  EventState reminder;
-  reminder.chimeDue = reminder.reminderDue = true;
-  TEST_ASSERT_FALSE(rulesFor(reminder, BUTTON_NONE).playChime);
-  EventState message;
-  message.chimeDue = message.messageShowing = true;
-  TEST_ASSERT_FALSE(rulesFor(message, BUTTON_NONE).playChime);
-}
-
-static void test_rules_short_press_acts_on_the_first_match() {
-  EventState s;
-  TEST_ASSERT_EQUAL_UINT8(ACTION_SCROLL_INFO, rulesFor(s, BUTTON_SHORT_PRESS).action);
-  s.remindersToday = true;
-  TEST_ASSERT_EQUAL_UINT8(ACTION_CLEAR_REMINDERS, rulesFor(s, BUTTON_SHORT_PRESS).action);
-  s.messageShowing = true;
-  TEST_ASSERT_EQUAL_UINT8(ACTION_STOP_MESSAGE, rulesFor(s, BUTTON_SHORT_PRESS).action);
-  s.alarmSnoozed = true;
-  TEST_ASSERT_EQUAL_UINT8(ACTION_SHOW_SNOOZE, rulesFor(s, BUTTON_SHORT_PRESS).action);
-  s.alarmRinging = true;
-  TEST_ASSERT_EQUAL_UINT8(ACTION_SNOOZE_ALARM, rulesFor(s, BUTTON_SHORT_PRESS).action);
-}
-
-static void test_rules_holds() {
-  EventState idle;
-  TEST_ASSERT_EQUAL_UINT8(ACTION_NONE, rulesFor(idle, BUTTON_HOLD_2S).action);
-  TEST_ASSERT_EQUAL_UINT8(SOUND_NONE, rulesFor(idle, BUTTON_HELD_2S).holdSound);   // no beep when letting go does nothing
-  TEST_ASSERT_EQUAL_UINT8(ACTION_NONE, rulesFor(idle, BUTTON_HOLD_5S).action);
-  TEST_ASSERT_EQUAL_UINT8(ACTION_NONE, rulesFor(idle, BUTTON_HOLD_10S).action);
-  TEST_ASSERT_EQUAL_UINT8(SOUND_NONE, rulesFor(idle, BUTTON_HELD_5S).holdSound);
-
-  EventState ringing;
-  ringing.alarmRinging = true;
-  TEST_ASSERT_EQUAL_UINT8(ACTION_STOP_ALARM, rulesFor(ringing, BUTTON_HOLD_2S).action);
-  TEST_ASSERT_EQUAL_UINT8(SOUND_BEEP, rulesFor(ringing, BUTTON_HELD_2S).holdSound);
-  EventState snoozed;
-  snoozed.alarmSnoozed = true;
-  TEST_ASSERT_EQUAL_UINT8(ACTION_STOP_ALARM, rulesFor(snoozed, BUTTON_HOLD_2S).action);
-
-  // With no Wi-Fi a longer hold also stops the alarm, with no double beep at 5 s
-  TEST_ASSERT_EQUAL_UINT8(ACTION_STOP_ALARM, rulesFor(ringing, BUTTON_HOLD_5S).action);
-  TEST_ASSERT_EQUAL_UINT8(ACTION_STOP_ALARM, rulesFor(snoozed, BUTTON_HOLD_10S).action);
-  TEST_ASSERT_EQUAL_UINT8(SOUND_NONE, rulesFor(ringing, BUTTON_HELD_5S).holdSound);
-
-  EventState wifi;
-  wifi.hasWifi = true;
-  TEST_ASSERT_EQUAL_UINT8(SOUND_DOUBLE_BEEP, rulesFor(wifi, BUTTON_HELD_5S).holdSound);
-  TEST_ASSERT_EQUAL_UINT8(ACTION_SHOW_ADDRESS, rulesFor(wifi, BUTTON_HOLD_5S).action);
-  TEST_ASSERT_EQUAL_UINT8(ACTION_OPEN_HOTSPOT, rulesFor(wifi, BUTTON_HOLD_10S).action);
-  TEST_ASSERT_EQUAL_UINT8(ACTION_NONE, rulesFor(wifi, BUTTON_DOWN).action);
 }
 
 // ---------------------------------------------------------------------------
@@ -714,6 +452,7 @@ static void test_one_whole_day() {
 // The constructor is constexpr, so the clock's global TimedEvents needs no start up
 // code. If that is lost, this stops building.
 static constexpr EventTimes CONSTANT_TIMES = { 1000, 2000, 60 };
+
 static constexpr TimedEvents CONSTANT_EVENTS(nullptr, nullptr, 0, CONSTANT_TIMES, false, 21, 7);
 
 static void test_events_made_at_build_time() {
@@ -738,28 +477,12 @@ int main() {
   RUN_TEST(test_set_time_does_not_ring_the_alarms_it_jumps_over);
   RUN_TEST(test_daylight_saving_jump_forward_still_rings);
   RUN_TEST(test_daylight_saving_jump_back_rings_once);
+  RUN_TEST(test_next_alarm);
   RUN_TEST(test_valid_alarm);
   RUN_TEST(test_new_alarm_list_keeps_a_ringing_alarm_ringing);
   RUN_TEST(test_new_alarm_list_gives_each_old_state_once);
-  RUN_TEST(test_message_scrolls_once_with_one_beep);
-  RUN_TEST(test_message_repeats_with_the_gap_until_its_minutes_pass);
-  RUN_TEST(test_message_cut_by_an_alarm_scrolls_again);
-  RUN_TEST(test_message_replaced_or_stopped_during_its_scroll);
-  RUN_TEST(test_message_keeps_32_characters);
-  RUN_TEST(test_message_across_the_millis_wrap);
   RUN_TEST(test_chime_on_the_hour);
   RUN_TEST(test_no_chime_at_night_after_a_start_or_when_off);
-  RUN_TEST(test_button_debounce);
-  RUN_TEST(test_button_presses_by_length);
-  RUN_TEST(test_button_held_events_come_at_2_5_and_10_s);
-  RUN_TEST(test_button_across_the_millis_wrap);
-  RUN_TEST(test_sound_beep_plays_once);
-  RUN_TEST(test_sound_chime_and_double_beep);
-  RUN_TEST(test_sound_alarm_repeats_until_stopped);
-  RUN_TEST(test_rules_who_wins);
-  RUN_TEST(test_rules_chime_waits_for_other_sounds);
-  RUN_TEST(test_rules_short_press_acts_on_the_first_match);
-  RUN_TEST(test_rules_holds);
   RUN_TEST(test_one_whole_day);
   RUN_TEST(test_events_made_at_build_time);
   return UNITY_END();
