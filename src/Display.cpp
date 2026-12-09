@@ -176,7 +176,7 @@ void drawClock() {
   if (newDigits.secOnes != shownDigits.secOnes) {
     char timestamp[20];
     formatTimestamp(timestamp, sizeof(timestamp), localTime);
-    Serial.println(timestamp);
+    logOut().println(timestamp);
   }
   #endif
   shownDigits = newDigits;
@@ -220,16 +220,16 @@ void redrawClock() {
 #if ENABLE_SERIAL_DEBUG && HAS_WIFI
 static void printPiece(const char* piece, size_t length, bool hide) {
   if (!hide) {
-    Serial.write(piece, length);
+    logOut().write(piece, length);
     return;
   }
-  while (length--) Serial.write('*');
+  while (length--) logOut().write('*');
 }
 
 /** Prints a scroll text to the serial log with the web PIN and the hotspot password as stars */
 static void printScrollText(const char* text) {
   maskSecrets(text, printPiece);
-  Serial.println();
+  logOut().println();
 }
 #endif
 
@@ -237,11 +237,11 @@ void scrollTextAndIcon(const char* text, bool textInFlash, uint8_t* icon) {
   const __FlashStringHelper* flashText = reinterpret_cast<const __FlashStringHelper*>(text);
 
   #if ENABLE_SERIAL_DEBUG
-  if (textInFlash) Serial.println(flashText);
+  if (textInFlash) logOut().println(flashText);
   #if HAS_WIFI
   else printScrollText(text);
   #else
-  else Serial.println(text);
+  else logOut().println(text);
   #endif
   #endif
 

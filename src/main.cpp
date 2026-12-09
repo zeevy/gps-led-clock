@@ -80,6 +80,7 @@ void waitMs(unsigned long ms) {
     readGps();
     serviceEvents();
     if (scrollBreakCount() != breaks) return;
+    loopAlive();
     delay(1);
   } while (millis() - start < ms);
 }
@@ -113,6 +114,7 @@ void setup() {
   #if HAS_WIFI
   fwBegin();  // first: a new firmware that hangs in setup() still goes back to the old one
   #endif
+  loopWatchdogBegin();  // before the first waitMs(), which feeds it
   #if ENABLE_SERIAL_DEBUG || HAS_WIFI
   serialBegin();
   #endif

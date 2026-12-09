@@ -613,6 +613,7 @@ static void handleFirmwarePiece() {
     case RAW_START: uploadBegin(server->clientContentLength()); break;
     case RAW_WRITE:
       upload.piece(raw.buf, raw.currentSize, raw.totalSize, millis());
+      loopAlive();  // a big file on a weak link takes longer than the loop watchdog
       delay(1);  // the idle task runs too, on the boards with one core
       break;
     case RAW_END: upload.end(); break;

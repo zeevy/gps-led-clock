@@ -170,6 +170,8 @@ int main(int argc, char** argv) {
   system.freeHeap = 182340;
   system.heapMin = 150000;
   system.heapBlock = 110000;
+  system.stackSize = 8192;
+  system.stackMin = 5376;
   system.appSize = 1142228;
   system.appSlot = 2031616;
   system.slot = "app0";

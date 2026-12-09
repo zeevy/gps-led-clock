@@ -258,6 +258,8 @@ static SystemView sampleSystem() {
   v.freeHeap = 182340;
   v.heapMin = 150000;
   v.heapBlock = 110000;
+  v.stackSize = 8192;
+  v.stackMin = 5376;
   v.appSize = 1142228;
   v.appSlot = 2031616;
   v.slot = "app1";
@@ -284,7 +286,7 @@ static void test_system_json() {
   TEST_ASSERT_EQUAL_STRING(
     "{\"chip\":\"ESP32-S3\",\"rev\":\"0.2\",\"cores\":2,\"mhz\":240,\"temp\":41.5,\"flash\":4194304,\"flashMhz\":80,"
     "\"psram\":2097152,\"psramFree\":2090000,\"heapSize\":327680,\"heap\":182340,\"heapMin\":150000,"
-    "\"heapBlock\":110000,\"app\":1142228,\"appSlot\":2031616,\"slot\":\"app1\",\"trial\":false,"
+    "\"heapBlock\":110000,\"stackSize\":8192,\"stackMin\":5376,\"app\":1142228,\"appSlot\":2031616,\"slot\":\"app1\",\"trial\":false,"
     "\"rolledBack\":false,\"saveFailing\":false,\"saveFailures\":0,\"updateMax\":2031616,\"sdk\":\"v5.5.1\","
     "\"core\":\"3.3.0\","
     "\"mac\":\"AA:BB:CC:0D:EE:FF\",\"reset\":\"power on\","
@@ -378,7 +380,7 @@ static void test_system_json_fits_the_reply_with_long_texts_and_big_numbers() {
   v.cores = 255;
   v.cpuMhz = 65535;
   v.temperature = -12345.6f;
-  v.flashSize = v.psramSize = v.psramFree = v.freeHeap = v.heapBlock = 4294967295UL;
+  v.flashSize = v.psramSize = v.psramFree = v.freeHeap = v.heapBlock = v.stackSize = v.stackMin = 4294967295UL;
   v.appSize = v.appSlot = v.updateMax = v.gpsBaud = v.gpsChars = v.gpsGood = v.gpsBad = 4294967295UL;
   v.slot = longText;
   v.trial = v.rolledBack = true;

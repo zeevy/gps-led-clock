@@ -40,6 +40,7 @@ test('the chip, its memory, its sensors and the GPS', async ({ page }) => {
   await expect(memory).toContainText('1.09 MB of 1.94 MB');
   await expect(memory).toContainText('Lowest free heap146 KB');
   await expect(memory).toContainText('Largest free block107 KB');
+  await expect(memory).toContainText('Lowest free loop stack5,376 of 8,192 bytes');
   await expect(memory).toContainText('Failed settings savesNone');
   await expect(memory).not.toContainText('The last settings save failed');
   const sensors = card(page, 'Sensors');

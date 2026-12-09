@@ -219,6 +219,8 @@ void writeSystemJson(JsonOut& out, const SystemView& view) {
   out.unsignedNumber("heap", view.freeHeap);
   numberOrNull(out, "heapMin", view.heapMin);
   out.unsignedNumber("heapBlock", view.heapBlock);
+  out.unsignedNumber("stackSize", view.stackSize);
+  out.unsignedNumber("stackMin", view.stackMin);
   out.unsignedNumber("app", view.appSize);
   out.unsignedNumber("appSlot", view.appSlot);
   if (view.slot) out.text("slot", view.slot);

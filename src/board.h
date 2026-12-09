@@ -133,6 +133,10 @@ inline void spiBegin() {
 inline void storageBegin() {}
 inline bool storageCommit() { return true; }
 
+// No loop watchdog on the Nano
+inline void loopWatchdogBegin() {}
+inline void loopAlive() {}
+
 // A 16-bit xorshift for the start up sparkle, in place of the C library random()
 // (328 B of flash on the Nano).
 inline uint16_t& randomState() {
@@ -269,6 +273,11 @@ inline uint32_t hardwareRandom() {
 
 inline void cpuSpeed(bool) {}  // the D1 mini runs at 80 MHz already
 
+// The core's soft watchdog (about 3 s) and the chip's (about 8 s) already restart a loop
+// that hangs. delay(), yield() and each return from loop() feed them.
+inline void loopWatchdogBegin() {}
+inline void loopAlive() {}
+
 // The station MAC, as WiFi.macAddress() reads it
 inline void readMac(uint8_t* mac) {
   wifi_get_macaddr(STATION_IF, mac);
@@ -307,6 +316,7 @@ inline uint16_t ldrRead() {
 
 #include <EEPROM.h>
 #include <esp_mac.h>
+#include <esp_task_wdt.h>
 
 #define HAS_WIFI 1
 #define STORAGE_SIZE 1024
@@ -400,6 +410,35 @@ inline uint32_t uptimeSeconds() {
   return (uint32_t)(esp_timer_get_time() / 1000000LL);
 }
 
+// The loop watchdog restarts the clock when the loop has not come round for this long. The
+// waits that do not feed it take a few seconds at most: a request or a POST body that comes
+// in slowly, a Home Assistant broker connect. Longer work feeds it or runs in pieces: a scroll
+// (waitMs()), a firmware upload (each piece), the web page (sent from webLoop()).
+const uint32_t LOOP_WATCHDOG_MS = 30000;
+
+// The core starts the task watchdog with 5 s and a restart, and watches only the idle task
+// of the first core on the two core chips. This sets 30 s for all of them and adds the loop
+// task. The core then feeds it before each loop(). A restart shows as "watchdog" on the
+// System screen. On trial it also brings the old firmware back.
+inline void loopWatchdogBegin() {
+  esp_task_wdt_config_t config = {};
+  config.timeout_ms = LOOP_WATCHDOG_MS;
+  #if CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU0
+  config.idle_core_mask |= 1 << 0;
+  #endif
+  #if CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1
+  config.idle_core_mask |= 1 << 1;
+  #endif
+  config.trigger_panic = true;
+  esp_task_wdt_reconfigure(&config);
+  enableLoopWDT();
+}
+
+// For a wait inside the loop that may take longer than LOOP_WATCHDOG_MS: a scroll, an upload
+inline void loopAlive() {
+  esp_task_wdt_reset();
+}
+
 inline uint32_t freeHeap() {
   return ESP.getFreeHeap();
 }
@@ -439,6 +478,11 @@ inline void serialBegin() {
   // longest Improv reply, the network list.
   Serial.setTxBufferSize(2048);
   Serial.setTxTimeoutMs(0);
+#elif ARDUINO_USB_CDC_ON_BOOT
+  // Serial over USB on the S2 mini. With a program that opened the port and stopped
+  // reading, each write waited 250 ms. Its send buffer is only 64 bytes, so a write must
+  // still wait a little for the computer to take an Improv reply in pieces.
+  Serial.setTxTimeoutMs(20);
 #endif
   Serial.begin(115200);
 }
