@@ -2,13 +2,14 @@
 // the GPS, signing in and out, a new PIN, and a restart. The hardware
 // facts are read when the screen opens and again every 5 s while it shows.
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { changePin, checkSignIn, pinAsked, signedIn, state, upload } from '../data/clock.js';
-import { act, say } from '../data/act.js';
-import { checkFirmware } from '../data/firmware.js';
+import { changePin, checkSignIn, pinAsked, signedIn, state } from '../data/clock.js';
+import { restart, say, signOut } from '../data/act.js';
+import { checkFirmware, sendFirmware } from '../data/firmware.js';
 import { system } from '../data/reads.js';
 import { BOARDS, count, duration, kb, size } from '../data/format.js';
 import LIMITS from '../data/limits.json';
-import { Ask, Banner, Bar, Button, Card, FactRows, INPUT, Loading, Modal, SettingRow, StatusHead, Unread } from '../ui/kit.jsx';
+import { Ask, Banner, Bar, Button, Card, FactRows, Loading, Modal, SettingRow, StatusHead, Unread } from '../ui/kit.jsx';
+import { Field, PinInput } from '../ui/fields.jsx';
 
 const EVERY_MS = 5000;
 
@@ -51,13 +52,8 @@ export function System() {
     const t = setInterval(system.read, EVERY_MS);
     return () => clearInterval(t);
   }, []);
-  const restart = async () => {
-    if (await act('/api/reboot', {}, true)) setAway({ up: s.up });
-  };
-  // The clock ends this browser's session. The PIN is asked for again only
-  // at the next change.
-  const signOut = async () => {
-    if (await act('/api/logout', {}, true)) signedIn.value = false;
+  const restartNow = async () => {
+    if (await restart()) setAway({ up: s.up });
   };
   async function choose(e) {
     const file = e.currentTarget.files?.[0];
@@ -81,7 +77,7 @@ export function System() {
     }
     setSent(0);
     try {
-      const words = await upload('/api/firmware', u.file, !esp32, setSent);
+      const words = await sendFirmware(u.file, esp32, setSent);
       setUpdate(null);
       say(words);
       setAway({ up: s.up, ver: s.ver });
@@ -226,7 +222,7 @@ export function System() {
       {update?.open && (
         <UpdateForm update={update} esp32={esp32} max={h?.updateMax} sent={sent} onSend={send} onAgain={() => picker.current.click()} onClose={() => (sent === null ? setUpdate(null) : setUpdate({ ...update, open: false }))} />
       )}
-      {asking && <Ask title="Restart the clock?" text="The display goes dark for a moment. This page waits for the clock to come back." no="Not now" yes="Restart" onYes={restart} onClose={() => setAsking(false)} />}
+      {asking && <Ask title="Restart the clock?" text="The display goes dark for a moment. This page waits for the clock to come back." no="Not now" yes="Restart" onYes={restartNow} onClose={() => setAsking(false)} />}
     </div>
   );
 }
@@ -299,7 +295,6 @@ function PinForm({ onClose }) {
   const [again, setAgain] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const digits = (v) => v.replace(/\D/g, '').slice(0, LIMITS.pinDigits);
   async function submit(e) {
     e.preventDefault();
     if (old.length !== LIMITS.pinDigits) return setError(`The old PIN is ${LIMITS.pinDigits} digits.`);
@@ -317,19 +312,18 @@ function PinForm({ onClose }) {
       setBusy(false);
     }
   }
-  const box = (label, value, set, autocomplete = 'new-password') => (
-    <label class="grid gap-1">
-      <span class="label">{label}</span>
-      <input aria-label={label} class={`${INPUT} num`} inputmode="numeric" type="password" maxLength={LIMITS.pinDigits} value={value} onInput={(e) => set(digits(e.currentTarget.value))} autocomplete={autocomplete} />
-    </label>
+  const box = (label, value, set, isNew) => (
+    <Field label={label}>
+      <PinInput label={label} value={value} onChange={set} isNew={isNew} />
+    </Field>
   );
   return (
     <Modal title="Change PIN" onClose={onClose}>
       <form onSubmit={submit} class="grid gap-4">
-        <div class="grid grid-cols-2 gap-2">{box('Old PIN', old, setOld, 'current-password')}</div>
+        <div class="grid grid-cols-2 gap-2">{box('Old PIN', old, setOld)}</div>
         <div class="grid grid-cols-2 gap-2">
-          {box('New PIN', pin, setPin)}
-          {box('New PIN again', again, setAgain)}
+          {box('New PIN', pin, setPin, true)}
+          {box('New PIN again', again, setAgain, true)}
         </div>
         {error && <p class="text-sm text-bad">{error}</p>}
         <Button type="submit" icon="lock" busy={busy}>

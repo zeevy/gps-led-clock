@@ -2,7 +2,7 @@
 // from, the GPS, the next alarm, which opens Alarms, and the Wi-Fi.
 import { useLayoutEffect, useState } from 'preact/hooks';
 import { sinceState, state } from '../data/clock.js';
-import { act } from '../data/act.js';
+import { setTime } from '../data/act.js';
 import { alarmText, dateText, localDate, sourceText, timeText, WIFI } from '../data/format.js';
 import { Button, Card, Chip, FactRows, Icon } from '../ui/kit.jsx';
 import { Matrix } from '../ui/matrix.jsx';
@@ -48,7 +48,6 @@ function Now({ s }) {
   // Setting the time from this phone is offered only while the clock has no
   // better time: none at all, or only one set from a phone before.
   const fromPhone = s.src === 'none' || s.src === 'phone';
-  const setTime = () => act('/api/time', { t: Date.now() }, true);
   return (
     <div class="flex flex-wrap items-end justify-between gap-4">
       <div class="grid min-w-0 gap-1">
