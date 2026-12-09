@@ -155,6 +155,19 @@ struct ClockCommand {
 bool parseClockCommand(const char* line, ClockCommand* command);
 
 /**
+ * @brief The local time a 't' or 'd' command sets: 't' keeps the date, 'd' keeps the
+ * time of day. Inline, so the Nano's code stays the same size.
+ * @param startLocal the clock's local seconds from 2000-01-01 when the command came
+ */
+inline uint32_t clockCommandLocalSeconds(uint32_t startLocal, const ClockCommand& command) {
+  uint32_t secondOfDay = startLocal % 86400UL;
+  if (command.type == 't') {
+    return startLocal - secondOfDay + command.hour * 3600UL + command.minute * 60UL + command.second;
+  }
+  return secondsSince2000(command.year, command.month, command.day, 0, 0, 0) + secondOfDay;
+}
+
+/**
  * @brief Power cycle count to store for this boot
  * @param stored Value read from EEPROM. A blank EEPROM (0xFFFFFFFF) or any
  * value above 2 x threshold counts as 0

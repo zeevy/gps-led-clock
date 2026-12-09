@@ -416,6 +416,24 @@ static void test_parse_clock_command_rejects_bad_lines() {
   }
 }
 
+/** The local time a command line sets, from a start time */
+static uint32_t commandTime(uint32_t start, const char* line) {
+  ClockCommand command;
+  TEST_ASSERT_TRUE_MESSAGE(parseClockCommand(line, &command), line);
+  return clockCommandLocalSeconds(start, command);
+}
+
+static void test_clock_command_sets_the_time_or_the_date() {
+  const uint32_t start = 849972010UL;  // 2026-12-07 15:20:10
+  TEST_ASSERT_EQUAL_UINT32(849940190UL, commandTime(start, "t 06:29:50"));  // keeps the date
+  TEST_ASSERT_EQUAL_UINT32(791652010UL, commandTime(start, "d 2025-01-31"));  // keeps the time of day
+  TEST_ASSERT_EQUAL_UINT32(762535210UL, commandTime(start, "d 2024-02-29"));
+  TEST_ASSERT_EQUAL_UINT32(start - 15 * 3600UL - 20 * 60UL - 10, commandTime(start, "t 00:00:00"));
+  TEST_ASSERT_EQUAL_UINT32(start - 15 * 3600UL - 20 * 60UL - 10 + 86399UL, commandTime(start, "t 23:59:59"));
+  // Without a time the clock starts from 1 January of FIRST_YEAR
+  TEST_ASSERT_EQUAL_UINT32(757405790UL, commandTime(secondsSince2000(FIRST_YEAR, 1, 1, 0, 0, 0), "t 06:29:50"));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_days_in_month);
@@ -425,6 +443,7 @@ int main() {
   RUN_TEST(test_own_clock_with_no_limit);
   RUN_TEST(test_parse_clock_command);
   RUN_TEST(test_parse_clock_command_rejects_bad_lines);
+  RUN_TEST(test_clock_command_sets_the_time_or_the_date);
   RUN_TEST(test_date_ordinal_suffix);
   RUN_TEST(test_add_hour_minute);
   RUN_TEST(test_status_texts);

@@ -24,6 +24,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "Reminders.h"
+
 const size_t HA_BUFFER_SIZE = 512;  // the MQTT packet buffer: the largest discovery message fits
 const size_t HA_TOPIC_SIZE = 64;
 const size_t HA_ID_SIZE = 5;        // "1a2b" and the end mark
@@ -123,5 +125,55 @@ class HaRetry {
   uint32_t waitMs_ = 0;
   uint32_t nextMs_ = HA_RETRY_FIRST_MS;
 };
+
+/** @brief The states Home Assistant shows */
+struct HaStates {
+  uint8_t day;
+  uint8_t night;
+  uint8_t mode;     // BRIGHTNESS_HOURS, BRIGHTNESS_SUN or BRIGHTNESS_LDR
+  bool chime;
+  bool ringing;
+  uint8_t source;   // TimeSource
+  uint8_t sats;
+  char text[REMINDER_TEXT_SIZE];  // the message on the matrix, "" for none
+};
+
+const uint32_t HA_STATES_EVERY_MS = 500;
+const uint32_t HA_SATS_EVERY_MS = 60 * 1000UL;  // the count moves often; Home Assistant needs no more
+const uint8_t HA_STATE_ENTITIES = 8;            // every entity but the stop button, which has no state
+
+/**
+ * @brief Which states go to Home Assistant, and when
+ *
+ * After the discovery messages every state goes out. Then only the ones that changed,
+ * at most every 500 ms. The satellite count goes out at most once a minute. A change
+ * held back for that goes out later.
+ */
+class HaStateSender {
+ public:
+  /** @brief Every state goes out next time, after the discovery messages */
+  void sendAll() { all_ = true; }
+  /** @brief The next send is due at once, after a command from Home Assistant */
+  void sendSoon(uint32_t nowMs) { lastMs_ = nowMs - HA_STATES_EVERY_MS; }
+  bool due(uint32_t nowMs) const { return all_ || nowMs - lastMs_ >= HA_STATES_EVERY_MS; }
+  /**
+   * @brief The entities to send now, in the order they go out. They count as sent.
+   * @param out room for HA_STATE_ENTITIES
+   * @return how many
+   */
+  uint8_t take(const HaStates& now, uint32_t nowMs, HaEntity* out);
+
+ private:
+  HaStates sent_ = {};
+  bool all_ = true;
+  uint32_t lastMs_ = 0;
+  uint32_t satsMs_ = 0;
+};
+
+/**
+ * @brief The state text of one entity: a number, ON or OFF, a name, or the message
+ * @param number room for a number up to "255"
+ */
+const char* haStateValue(HaEntity entity, const HaStates& states, char number[4]);
 
 #endif // HOME_ASSISTANT_H

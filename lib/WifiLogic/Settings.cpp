@@ -35,6 +35,40 @@ void settingsStamp(Settings* settings) {
   settings->size = sizeof(Settings);
 }
 
+static_assert(SETTINGS_MAX_ALARMS <= 16 && SETTINGS_MAX_REMINDERS <= 16, "carryValues() takes at most 16 old items");
+
+void settingsSetAlarms(Settings* settings, AlarmState* liveStates, const AlarmSetting* list, uint8_t count) {
+  AlarmState live[SETTINGS_MAX_ALARMS], saved[SETTINGS_MAX_ALARMS], savedNew[SETTINGS_MAX_ALARMS];
+  for (uint8_t i = 0; i < SETTINGS_MAX_ALARMS; i++) saved[i].doneDay = settings->alarmDoneDays[i];
+  carryAlarmStates(settings->alarms, liveStates, settings->alarmCount, list, live, count);
+  carryAlarmStates(settings->alarms, saved, settings->alarmCount, list, savedNew, count);
+  for (uint8_t i = 0; i < SETTINGS_MAX_ALARMS; i++) {
+    liveStates[i] = i < count ? live[i] : AlarmState();
+    settings->alarmDoneDays[i] = i < count ? savedNew[i].doneDay : NO_DAY;
+    settings->alarms[i] = i < count ? list[i] : AlarmSetting();
+  }
+  settings->alarmCount = count;
+}
+
+void settingsSetReminders(Settings* settings, uint16_t* liveClearedDays, const Reminder* list, uint8_t count) {
+  uint16_t live[SETTINGS_MAX_REMINDERS], saved[SETTINGS_MAX_REMINDERS];
+  carryClearedDays(settings->reminders, liveClearedDays, settings->reminderCount, list, live, count);
+  carryClearedDays(settings->reminders, settings->reminderClearedDays, settings->reminderCount, list, saved, count);
+  for (uint8_t i = 0; i < SETTINGS_MAX_REMINDERS; i++) {
+    liveClearedDays[i] = i < count ? live[i] : NO_DAY;
+    settings->reminderClearedDays[i] = i < count ? saved[i] : NO_DAY;
+    settings->reminders[i] = i < count ? list[i] : Reminder();
+  }
+  settings->reminderCount = count;
+}
+
+void settingsActiveAlarms(const Settings& settings, AlarmSetting out[SETTINGS_MAX_ALARMS]) {
+  for (uint8_t i = 0; i < SETTINGS_MAX_ALARMS; i++) {
+    out[i] = settings.alarms[i];
+    if (out[i].days & ALARM_OFF) out[i].days = 0;  // switched off: never due
+  }
+}
+
 /** A value out of its range, for example from flash that went bad, takes the default. */
 static void keepInRange(Settings* settings, const Settings& defaults) {
   if (settings->webPin > 999999UL) settings->webPin = NO_PIN;

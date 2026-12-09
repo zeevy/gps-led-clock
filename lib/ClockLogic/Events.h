@@ -27,7 +27,7 @@ const uint8_t MONDAY_TO_FRIDAY = 0x3E;
 const uint8_t WEEKEND = 0x41;
 const uint8_t EVERY_DAY = 0x7F;
 // Wi-Fi boards: an alarm switched off in the web UI keeps its days with this bit set.
-// TimedEvents gets a copy with no days for it (see src/Alerts.cpp).
+// TimedEvents gets a copy with no days for it (settingsActiveAlarms() in lib/WifiLogic).
 const uint8_t ALARM_OFF = 0x80;
 
 /** @brief One alarm: the local time and the days it rings */

@@ -259,6 +259,86 @@ static void test_retry_waits_grow_to_5_minutes() {
   TEST_ASSERT_TRUE(wrap.due(start + 30000U));  // 0x000065B0 after the wrap
 }
 
+static HaStates sampleStates() {
+  HaStates states = { 9, 2, BRIGHTNESS_LDR, true, false, TIME_FROM_GPS, 7, "" };
+  return states;
+}
+
+/** The entities take() gives, as one text: "day night mode" */
+static const char* taken(HaStateSender& sender, const HaStates& now, uint32_t nowMs) {
+  static char names[96];
+  static const char* const NAMES[] = { "text", "day", "night", "mode", "chime", "stop", "ringing", "source", "sats" };
+  HaEntity out[HA_STATE_ENTITIES];
+  uint8_t count = sender.take(now, nowMs, out);
+  names[0] = '\0';
+  for (uint8_t i = 0; i < count; i++) {
+    if (i > 0) strcat(names, " ");
+    strcat(names, NAMES[out[i]]);
+  }
+  return names;
+}
+
+static void test_states_all_go_out_first_then_only_changes() {
+  HaStateSender sender;
+  HaStates now = sampleStates();
+  TEST_ASSERT_TRUE(sender.due(0));
+  TEST_ASSERT_EQUAL_STRING("day night mode chime ringing source text sats", taken(sender, now, 1000));
+  TEST_ASSERT_EQUAL_STRING("", taken(sender, now, 2000));
+  now.day = 10;
+  TEST_ASSERT_EQUAL_STRING("day", taken(sender, now, 3000));
+  now.ringing = true;
+  strcpy(now.text, "HELLO");
+  TEST_ASSERT_EQUAL_STRING("ringing text", taken(sender, now, 4000));
+  now.text[0] = '\0';  // the message ended
+  TEST_ASSERT_EQUAL_STRING("text", taken(sender, now, 5000));
+  sender.sendAll();  // after the discovery messages again
+  TEST_ASSERT_EQUAL_STRING("day night mode chime ringing source text sats", taken(sender, now, 6000));
+}
+
+static void test_states_every_500_ms_or_at_once_after_a_command() {
+  HaStateSender sender;
+  HaStates now = sampleStates();
+  taken(sender, now, 10000);
+  TEST_ASSERT_FALSE(sender.due(10499));
+  TEST_ASSERT_TRUE(sender.due(10500));
+  sender.sendSoon(10100);
+  TEST_ASSERT_TRUE(sender.due(10100));
+  const uint32_t nearWrap = 0xFFFFFF00UL;
+  taken(sender, now, nearWrap);  // across the millis() wrap
+  TEST_ASSERT_FALSE(sender.due(nearWrap + 499));
+  TEST_ASSERT_TRUE(sender.due(nearWrap + 500));
+}
+
+static void test_satellite_count_at_most_once_a_minute() {
+  HaStateSender sender;
+  HaStates now = sampleStates();
+  taken(sender, now, 1000);  // all, with the count: the minute starts here
+  now.sats = 8;
+  TEST_ASSERT_EQUAL_STRING("", taken(sender, now, 60000));
+  now.day = 3;
+  TEST_ASSERT_EQUAL_STRING("day", taken(sender, now, 60999));  // the held count does not hold others
+  TEST_ASSERT_EQUAL_STRING("sats", taken(sender, now, 61000));  // the held change goes out a minute on
+  now.sats = 9;
+  TEST_ASSERT_EQUAL_STRING("", taken(sender, now, 120999));
+  TEST_ASSERT_EQUAL_STRING("sats", taken(sender, now, 121000));
+}
+
+static void test_state_values() {
+  HaStates states = sampleStates();
+  strcpy(states.text, "HELLO");
+  states.sats = 255;
+  char number[4];
+  TEST_ASSERT_EQUAL_STRING("9", haStateValue(HA_DAY, states, number));
+  TEST_ASSERT_EQUAL_STRING("2", haStateValue(HA_NIGHT, states, number));
+  TEST_ASSERT_EQUAL_STRING("255", haStateValue(HA_SATS, states, number));
+  TEST_ASSERT_EQUAL_STRING("Light sensor", haStateValue(HA_MODE, states, number));
+  TEST_ASSERT_EQUAL_STRING("ON", haStateValue(HA_CHIME, states, number));
+  TEST_ASSERT_EQUAL_STRING("OFF", haStateValue(HA_RINGING, states, number));
+  TEST_ASSERT_EQUAL_STRING("GPS", haStateValue(HA_SOURCE, states, number));
+  TEST_ASSERT_EQUAL_STRING("HELLO", haStateValue(HA_TEXT, states, number));
+  TEST_ASSERT_EQUAL_STRING("", haStateValue(HA_STOP, states, number));  // a button has no state
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_discovery_topics);
@@ -272,5 +352,9 @@ int main() {
   RUN_TEST(test_mode_chime_stop_and_birth_commands);
   RUN_TEST(test_commands_for_others_are_ignored);
   RUN_TEST(test_retry_waits_grow_to_5_minutes);
+  RUN_TEST(test_states_all_go_out_first_then_only_changes);
+  RUN_TEST(test_states_every_500_ms_or_at_once_after_a_command);
+  RUN_TEST(test_satellite_count_at_most_once_a_minute);
+  RUN_TEST(test_state_values);
   return UNITY_END();
 }

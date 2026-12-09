@@ -92,18 +92,6 @@ void clockStopMessage();
  */
 void clockFirmwareProgress(int8_t percent);
 
-/** @brief The states Home Assistant shows */
-struct HaStates {
-  uint8_t day;
-  uint8_t night;
-  uint8_t mode;     // BRIGHTNESS_HOURS, BRIGHTNESS_SUN or BRIGHTNESS_LDR
-  bool chime;
-  bool ringing;
-  uint8_t source;   // TimeSource
-  uint8_t sats;
-  char text[REMINDER_TEXT_SIZE];  // the message on the matrix, "" for none
-};
-
 /** @brief Fills the states Home Assistant shows */
 void clockHaStates(HaStates* states);
 /** @brief Does a command from Home Assistant */

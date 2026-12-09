@@ -127,6 +127,25 @@ bool settingsFromBytes(const uint8_t* bytes, size_t length, const Settings& defa
 void settingsStamp(Settings* settings);
 
 /**
+ * @brief A new alarm list from the web UI or Home Assistant
+ *
+ * Each alarm that stays keeps its live state and its saved done day (see
+ * carryAlarmStates()). A new or changed alarm starts fresh. The two are carried apart,
+ * because a stop under a test time is live only and never saved.
+ * @param liveStates the event code's states, SETTINGS_MAX_ALARMS of them
+ */
+void settingsSetAlarms(Settings* settings, AlarmState* liveStates, const AlarmSetting* list, uint8_t count);
+
+/**
+ * @brief A new reminder list from the web UI, as settingsSetAlarms()
+ * @param liveClearedDays the event code's cleared days, SETTINGS_MAX_REMINDERS of them
+ */
+void settingsSetReminders(Settings* settings, uint16_t* liveClearedDays, const Reminder* list, uint8_t count);
+
+/** @brief The alarms for the event code: one switched off gets no days, so it is never due */
+void settingsActiveAlarms(const Settings& settings, AlarmSetting out[SETTINGS_MAX_ALARMS]);
+
+/**
  * @brief true for a network name of 1 to 32 bytes, and a password that is empty
  * (an open network), 8 to 63 characters, or 64 hex digits
  */

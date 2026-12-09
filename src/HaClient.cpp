@@ -64,8 +64,6 @@ const uint8_t SOCKET_TIMEOUT_S = 1;
 const uint16_t KEEP_ALIVE_S = 30;
 const uint32_t STUCK_LIMIT_MS = 10 * 1000UL;  // a broker on the home network takes our data within ms
 const uint32_t SEND_GAP_MS = 50;  // between discovery messages, so the TCP buffer keeps up
-const uint32_t STATES_EVERY_MS = 500;
-const uint32_t SATS_EVERY_MS = 60 * 1000UL;  // the count moves often; Home Assistant needs no more
 const uint32_t BIRTH_DELAY_MAX_MS = 3000;    // Home Assistant asks for a small random delay
 
 enum Step : uint8_t { STEP_IDLE, STEP_LOOKUP, STEP_CHECK, STEP_ONLINE };
@@ -95,10 +93,7 @@ struct tcp_pcb* checkPcb = nullptr;  // only touched under the core lock
 uint8_t discoveryNext = HA_ENTITIES;  // HA_ENTITIES: all sent
 uint32_t discoveryAtMs = 0;
 uint32_t lastSendMs = 0;
-bool statesSent = false;  // all states went out since the last discovery
-HaStates sent;
-uint32_t statesMs = 0;
-uint32_t satsMs = 0;
+HaStateSender states;
 uint32_t roomMs = 0;  // when the TCP buffer last had room
 
 // ---------------------------------------------------------------------------
@@ -202,7 +197,7 @@ void onMessage(char* topic, uint8_t* payload, unsigned int length) {
     debugLine(F("HOME ASSISTANT IS BACK"));
   } else if (command.kind != HA_COMMAND_NONE) {
     clockHaCommand(command);
-    statesMs = millis() - STATES_EVERY_MS;  // the new state goes out at once
+    states.sendSoon(millis());  // the new state goes out at once
   }
 }
 
@@ -308,31 +303,13 @@ void publishState(HaEntity entity, const char* value) {
   if (haStateTopic(entity, id, topic, sizeof(topic))) send(topic, value, true);
 }
 
-void publishNumber(HaEntity entity, unsigned value) {
-  char text[6];
-  snprintf(text, sizeof(text), "%u", value);
-  publishState(entity, text);
-}
-
 void sendStates(uint32_t nowMs) {
   HaStates now;
   clockHaStates(&now);
-  bool all = !statesSent;
-  if (all || now.day != sent.day) publishNumber(HA_DAY, now.day);
-  if (all || now.night != sent.night) publishNumber(HA_NIGHT, now.night);
-  if (all || now.mode != sent.mode) publishState(HA_MODE, haModeName(now.mode));
-  if (all || now.chime != sent.chime) publishState(HA_CHIME, now.chime ? "ON" : "OFF");
-  if (all || now.ringing != sent.ringing) publishState(HA_RINGING, now.ringing ? "ON" : "OFF");
-  if (all || now.source != sent.source) publishState(HA_SOURCE, haSourceName(now.source));
-  if (all || strcmp(now.text, sent.text) != 0) publishState(HA_TEXT, now.text);
-  if (all || (now.sats != sent.sats && nowMs - satsMs >= SATS_EVERY_MS)) {
-    publishNumber(HA_SATS, now.sats);
-    satsMs = nowMs;
-  } else {
-    now.sats = sent.sats;  // not sent yet
-  }
-  sent = now;
-  statesSent = true;
+  HaEntity changed[HA_STATE_ENTITIES];
+  uint8_t count = states.take(now, nowMs, changed);
+  char number[4];
+  for (uint8_t i = 0; i < count; i++) publishState(changed[i], haStateValue(changed[i], now, number));
 }
 
 void sendNext(uint32_t nowMs) {
@@ -348,14 +325,11 @@ void sendNext(uint32_t nowMs) {
       send(topic, payload, false);
     }
     lastSendMs = nowMs;
-    if (discoveryNext == HA_ENTITIES) statesSent = false;  // the states follow the discovery
+    if (discoveryNext == HA_ENTITIES) states.sendAll();  // the states follow the discovery
     return;
   }
   // All the states together are under 300 bytes, so one check covers them
-  if ((!statesSent || nowMs - statesMs >= STATES_EVERY_MS) && roomToSend()) {
-    statesMs = nowMs;
-    sendStates(nowMs);
-  }
+  if (states.due(nowMs) && roomToSend()) sendStates(nowMs);
 }
 
 }  // namespace

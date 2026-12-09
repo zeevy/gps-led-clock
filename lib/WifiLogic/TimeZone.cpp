@@ -29,3 +29,8 @@ int32_t zoneOffsetSeconds(uint32_t utcSeconds) {
                                            local.tm_hour, local.tm_min, local.tm_sec);
   return (int32_t)(localSeconds - utcSeconds);
 }
+
+uint32_t utcFromLocalSeconds(uint32_t localSeconds) {
+  // The offset at about that moment, then again at the moment it gives
+  return localSeconds - zoneOffsetSeconds(localSeconds - zoneOffsetSeconds(localSeconds));
+}
