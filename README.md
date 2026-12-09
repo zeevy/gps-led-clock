@@ -250,7 +250,7 @@ The clock makes the PIN once and keeps it after a restart. A 5 second hold scrol
 | Reminders | Up to 8 reminders: once, on weekdays, monthly or yearly, with the time, a countdown and the text |
 | Message | A text of up to 32 characters to scroll on the matrix, once or for up to 60 minutes, and a button to stop it |
 | Hardware | The pin of each part: the matrix DIN, CLK and CS, the GPS, the button, the buzzer and the light sensor. Each list offers only the pins that are safe for that part on this board. Save restarts the clock with the new pins. Board pins puts them all back. A wrong pin only blanks the matrix or stops that part, and the page keeps working, so you can fix it from here |
-| System | Firmware version, board, uptime, why it last started, the core and SDK versions; the chip model, cores, CPU speed, flash, PSRAM and MAC; heap, PSRAM and firmware space used; the chip temperature (ESP32-S2, S3, C3 and C6, and classic ESP32 chips that have the sensor) and the light sensor reading; the GPS serial speed and sentence counts; a new PIN, a restart, and a [firmware update](#firmware-update) |
+| System | Firmware version, board, uptime, why it last started, the core and SDK versions; the chip model, cores, CPU speed, flash, PSRAM and MAC; heap, PSRAM, loop stack and firmware space used; the chip temperature (ESP32-S2, S3, C3 and C6, and classic ESP32 chips that have the sensor) and the light sensor reading; the GPS serial speed and sentence counts; a new PIN, a restart, and a [firmware update](#firmware-update) |
 
 On the ESP32 boards the clock face updates twice a second. The D1 mini updates it once a second.
 
@@ -418,6 +418,7 @@ https://github.com/user-attachments/assets/0466696c-467c-4d51-b680-a392c1aeb819
 | No sunrise and sunset | The GPS has not had a position fix yet. Put the antenna near a window for a few minutes. On the Nano they are off by default ([Sunrise and sunset](#sunrise-and-sunset)) |
 | Nano build fails with `region text overflowed` | Too much is turned on for the Nano's flash. Set `ENABLE_SERIAL_DEBUG` to false first, then turn off the sun times, then the light sensor |
 | The matrix goes dim and bright again with the light sensor | The LDR sees the matrix. Mount it at the back, facing away ([Light sensor](#light-sensor)) |
+| The System screen says it last started from `watchdog` | The clock got stuck and restarted itself. If it happens again, keep the serial log and open an issue |
 
 ## Contributing
 

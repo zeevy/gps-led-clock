@@ -206,28 +206,29 @@ void timeFillView(StateView* view, uint32_t nowMs) {
  * test or none.
  */
 void printGpsStatus() {
-  Serial.print(F("GPS chars="));
-  Serial.print(gpsChars());
-  Serial.print(F(" ok="));
-  Serial.print(gpsGoodSentences());
-  Serial.print(F(" bad="));
-  Serial.print(gpsBadSentences());
-  Serial.print(F(" sats="));
-  Serial.print(gpsSatsUsed());
+  auto& out = logOut();
+  out.print(F("GPS chars="));
+  out.print(gpsChars());
+  out.print(F(" ok="));
+  out.print(gpsGoodSentences());
+  out.print(F(" bad="));
+  out.print(gpsBadSentences());
+  out.print(F(" sats="));
+  out.print(gpsSatsUsed());
   #if USE_LDR
   if (brightnessMode() == BRIGHTNESS_LDR) {
-    Serial.print(F(" ldr="));
-    Serial.print(ldrRead());
+    out.print(F(" ldr="));
+    out.print(ldrRead());
   }
   #endif
   #if HAS_WIFI
-  Serial.print(F(" wifi="));
-  Serial.print(netStateName());
-  Serial.print(F(" time="));
-  Serial.print(testTime ? F("test") : gpsHasTime() ? F("gps") : ntpTimeSeen && timeValid ? F("ntp")
+  out.print(F(" wifi="));
+  out.print(netStateName());
+  out.print(F(" time="));
+  out.print(testTime ? F("test") : gpsHasTime() ? F("gps") : ntpTimeSeen && timeValid ? F("ntp")
                : timeSource == TIME_FROM_PHONE && timeValid ? F("phone") : F("none"));
   #endif
-  Serial.println();
+  out.println();
 }
 
 /**

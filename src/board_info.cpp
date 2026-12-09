@@ -12,6 +12,7 @@
 #include <math.h>
 
 #if defined(ARDUINO_ARCH_ESP8266)
+#include <cont.h>
 #include <flash_hal.h>
 #include <user_interface.h>
 #else
@@ -62,6 +63,10 @@ void boardFillSystem(SystemView* view) {
   view->heapSize = -1;  // the core does not tell these two
   view->heapMin = -1;
   view->heapBlock = ESP.getMaxFreeBlockSize();
+  // The loop runs on the core's own stack (cont), which is filled with a mark at the start.
+  // getFreeContStack() counts the bytes the loop never reached.
+  view->stackSize = CONT_STACKSIZE;
+  view->stackMin = ESP.getFreeContStack();
   view->appSize = appSize;
   view->appSlot = appSlot;
   view->sdk = ESP.getSdkVersion();
@@ -137,6 +142,9 @@ void boardFillSystem(SystemView* view) {
   view->heapSize = ESP.getHeapSize();
   view->heapMin = ESP.getMinFreeHeap();
   view->heapBlock = ESP.getMaxAllocHeap();
+  // The web page asks from the loop task, so nullptr is the loop's own stack
+  view->stackSize = getArduinoLoopTaskStackSize();
+  view->stackMin = uxTaskGetStackHighWaterMark(nullptr);
   view->appSize = appSize;
   view->appSlot = appSlot;
   view->sdk = ESP.getSdkVersion();

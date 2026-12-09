@@ -138,6 +138,8 @@ struct SystemView {
   uint32_t freeHeap;
   int32_t heapMin;        // the least free heap since the start, -1 when not known
   uint32_t heapBlock;     // the biggest free block
+  uint32_t stackSize;     // bytes of the loop's stack
+  uint32_t stackMin;      // the least free loop stack since the start
   uint32_t appSize;       // bytes of the running firmware
   uint32_t appSlot;       // the most the firmware can be
   const char* slot;       // the app slot it runs from, "app0" or "app1", nullptr on the D1 mini

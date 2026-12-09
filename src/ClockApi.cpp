@@ -22,9 +22,35 @@
 #include "WebUi.h"
 #include "WifiNet.h"
 
+#if ENABLE_SERIAL_DEBUG && HAS_WIFI
+// One log line, sent in one write at its end. A longer line goes in pieces of the buffer size.
+class SerialLine : public Print {
+ public:
+  using Print::write;
+  size_t write(uint8_t c) override {
+    line_[used_++] = c;
+    if (c == '\n' || used_ == sizeof(line_)) {
+      Serial.write(line_, used_);
+      used_ = 0;
+    }
+    return 1;
+  }
+
+ private:
+  uint8_t line_[128];
+  uint8_t used_ = 0;
+};
+
+static SerialLine serialLine;
+
+Print& logOut() {
+  return serialLine;
+}
+#endif
+
 void debugLine(const __FlashStringHelper* text) {
   #if ENABLE_SERIAL_DEBUG
-  Serial.println(text);
+  logOut().println(text);
   #else
   (void)text;
   #endif

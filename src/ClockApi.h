@@ -14,13 +14,28 @@
 #include <Arduino.h>
 
 #include "board.h"
+#include "config.h"
 
 /** @brief Prints a line on the serial monitor when debug is on */
 void debugLine(const __FlashStringHelper* text);
 
+#if ENABLE_SERIAL_DEBUG && HAS_WIFI
+/**
+ * @brief The serial log. It keeps each line and sends it in one write at the line end: on
+ * the S2 mini each write may wait for the computer (serialBegin() in board.h).
+ */
+Print& logOut();
+#else
+/** @brief The serial log */
+inline decltype(Serial)& logOut() {
+  return Serial;
+}
+#endif
+
 /**
  * @brief Waits like delay(), but keeps reading the GPS and runs the alarms, the button
- * and the buzzer. It ends early when a scroll is stopped (stopScroll()).
+ * and the buzzer, and feeds the loop watchdog. It ends early when a scroll is stopped
+ * (stopScroll()).
  */
 void waitMs(unsigned long ms);
 

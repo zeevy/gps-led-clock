@@ -151,6 +151,7 @@ export function System() {
                 ['Free heap', kb(h.heap)],
                 ...(h.heapMin == null ? [] : [['Lowest free heap', kb(h.heapMin)]]),
                 ['Largest free block', kb(h.heapBlock)],
+                ['Lowest free loop stack', `${count(h.stackMin)} of ${count(h.stackSize)} bytes`],
                 ['Failed settings saves', h.saveFailures ? count(h.saveFailures) : 'None'],
               ]}
             />

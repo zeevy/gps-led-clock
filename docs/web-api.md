@@ -153,6 +153,8 @@ POST field rules (a POST may carry any subset; all fields are checked before any
   "heap": 182340,
   "heapMin": 150000,
   "heapBlock": 110000,
+  "stackSize": 8192,
+  "stackMin": 5376,
   "app": 1142228,
   "appSlot": 2031616,
   "slot": "app0",
@@ -178,6 +180,7 @@ POST field rules (a POST may carry any subset; all fields are checked before any
 - `temp`: the chip's own temperature in C, 1 decimal. It runs warmer than the room. `null` when the chip has no sensor: the D1 mini, and classic ESP32 chips made without one.
 - `flash`: flash size in bytes. `flashMhz`: flash speed. `psram` and `psramFree`: PSRAM in bytes, `0` when there is none.
 - `heapSize`: heap in all, `heap`: free heap now (as in the state), `heapMin`: the least free heap since the start, `heapBlock`: the biggest free block. All in bytes. `heapSize` and `heapMin` are `null` on the D1 mini.
+- `stackSize`: the loop's stack in bytes (8192 on the ESP32 boards, 4096 on the D1 mini). `stackMin`: the least of it that was free since the start.
 - `app`: the firmware's size in bytes. `appSlot`: the most it can be: the app partition on the ESP32 boards, the 1 MB code area on the D1 mini (1044464 bytes).
 - `slot`: the app slot the firmware runs from, `app0` or `app1`. `null` on the D1 mini. `trial`: a new firmware from the web page is on trial (ESP32). `rolledBack`: the last firmware from the web page did not pass its trial, so the clock went back to this one. It stays `true` until the next upload starts writing. `saveFailing`: the last write of the settings to the flash failed; the clock tries again every minute. `saveFailures`: writes that failed since the start. `updateMax`: the largest firmware file `POST /api/firmware` takes, in bytes: the other app slot on the ESP32 boards, the free space after the firmware on the D1 mini. `0` when the board has no room for an update.
 - `sdk`: the Espressif SDK version. `core`: the Arduino core version. `mac`: the Wi-Fi MAC.
