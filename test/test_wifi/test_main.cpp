@@ -509,6 +509,32 @@ static void test_settings_values_out_of_range_take_the_defaults() {
   TEST_ASSERT_EQUAL_UINT32(999999, s.webPin);
 }
 
+static void test_keys_of_the_brightness_modes_and_reminder_repeats() {
+  const char* const modes[] = { "hours", "sun", "ldr" };
+  for (uint8_t mode = 0; mode < BRIGHTNESS_MODES; mode++) {
+    TEST_ASSERT_EQUAL_STRING(modes[mode], brightnessModeKey(mode));
+    TEST_ASSERT_EQUAL_UINT8(mode, brightnessModeFromKey(modes[mode]));
+  }
+  TEST_ASSERT_EQUAL_STRING("sun", brightnessModeKey(BRIGHTNESS_MODES));
+  TEST_ASSERT_EQUAL_UINT8(BRIGHTNESS_MODES, brightnessModeFromKey("Sun"));
+  TEST_ASSERT_EQUAL_UINT8(BRIGHTNESS_MODES, brightnessModeFromKey(""));
+
+  TEST_ASSERT_EQUAL_STRING("once", reminderRepeatKey(ONCE));
+  TEST_ASSERT_EQUAL_STRING("monthly", reminderRepeatKey(MONTHLY));
+  TEST_ASSERT_EQUAL_STRING("yearly", reminderRepeatKey(YEARLY));
+  TEST_ASSERT_EQUAL_STRING("days", reminderRepeatKey(MONDAY | THURSDAY));
+  TEST_ASSERT_EQUAL_STRING("days", reminderRepeatKey(0x83));
+  uint8_t repeat = 0xFF;
+  const uint8_t repeats[] = { ONCE, MONTHLY, YEARLY, 0 };
+  const char* const keys[] = { "once", "monthly", "yearly", "days" };
+  for (uint8_t i = 0; i < 4; i++) {
+    TEST_ASSERT_TRUE(reminderRepeatFromKey(keys[i], &repeat));
+    TEST_ASSERT_EQUAL_UINT8(repeats[i], repeat);
+  }
+  TEST_ASSERT_FALSE(reminderRepeatFromKey("weekly", &repeat));
+  TEST_ASSERT_FALSE(reminderRepeatFromKey("Once", &repeat));
+}
+
 static void test_valid_wifi_login() {
   TEST_ASSERT_TRUE(validWifiLogin("Home", ""));  // an open network
   TEST_ASSERT_TRUE(validWifiLogin("Home", "12345678"));
@@ -774,6 +800,7 @@ int main() {
   RUN_TEST(test_settings_pins_load_and_bad_ones_take_the_board_pin);
   RUN_TEST(test_settings_version_4_has_home_assistant_off);
   RUN_TEST(test_settings_home_assistant_loads_and_bad_values_are_fixed);
+  RUN_TEST(test_keys_of_the_brightness_modes_and_reminder_repeats);
   RUN_TEST(test_valid_wifi_login);
   RUN_TEST(test_zone_without_daylight_saving);
   RUN_TEST(test_zones_with_daylight_saving);

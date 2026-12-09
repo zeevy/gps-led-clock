@@ -31,6 +31,15 @@ typedef WebServer PageServer;
 #include <WebJson.h>
 #include <WifiJoin.h>
 
+/** @brief Room for a Wi-Fi text to scroll: "gps-clock-1a2b.local 192.168.100.200 PIN 123456" is 47 characters */
+const size_t NET_TEXT_SIZE = 72;
+
+/** @brief Room for an IPv4 address as text: "255.255.255.255" and the end mark */
+const size_t IP_TEXT_SIZE = 16;
+
+/** @brief An IPv4 address as text, for example "192.168.1.20" */
+void netIpText(const IPAddress& address, char* text);
+
 /**
  * @brief Call once in setup(), after the settings are loaded
  * @param settings the network, the zone rule, the PIN and power saving are read from

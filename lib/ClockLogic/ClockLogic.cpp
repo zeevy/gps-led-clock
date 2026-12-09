@@ -167,17 +167,17 @@ bool parseClockCommand(const char* line, ClockCommand* command) {
   if (count != 3) return false;
 
   if (line[0] == 't') {
-    if (numbers[0] > 23 || numbers[1] > 59 || numbers[2] > 59) return false;
+    if (numbers[0] > LAST_HOUR || numbers[1] > LAST_MINUTE || numbers[2] > 59) return false;
     command->hour = numbers[0];
     command->minute = numbers[1];
     command->second = numbers[2];
     return true;
   }
-  // secondsSince2000() works for 2000 to 2135
+  // secondsSince2000() works for 2000 to LAST_YEAR
   uint16_t year = numbers[0];
   uint16_t month = numbers[1];
   uint16_t day = numbers[2];
-  if (year < 2000 || year > 2135 || month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month)) {
+  if (year < 2000 || year > LAST_YEAR || month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month)) {
     return false;
   }
   command->year = year;

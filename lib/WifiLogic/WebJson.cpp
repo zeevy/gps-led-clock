@@ -78,11 +78,6 @@ void writeStateJson(JsonOut& out, const StateView& view) {
   out.endObject();
 }
 
-static const char* brightnessModeName(uint8_t mode) {
-  static const char* const NAMES[] = { "hours", "sun", "ldr" };  // BRIGHTNESS_HOURS, _SUN, _LDR
-  return mode < BRIGHTNESS_MODES ? NAMES[mode] : "sun";
-}
-
 void writeSettingsJson(JsonOut& out, const Settings& settings, bool is24Hour) {
   out.beginObject();
   out.text("zone", settings.zoneName);
@@ -90,7 +85,7 @@ void writeSettingsJson(JsonOut& out, const Settings& settings, bool is24Hour) {
   out.boolean("h24", is24Hour);
   out.number("dayBri", settings.dayBrightness);
   out.number("nightBri", settings.nightBrightness);
-  out.text("briMode", brightnessModeName(settings.brightnessMode));
+  out.text("briMode", brightnessModeKey(settings.brightnessMode));
   out.number("nightFrom", settings.nightStartHour);
   out.number("nightTo", settings.nightEndHour);
   out.boolean("chime", settings.hourlyChime != 0);
@@ -137,15 +132,6 @@ void writeAlarmsJson(JsonOut& out, const AlarmSetting* alarms, uint8_t count) {
   out.endObject();
 }
 
-static const char* reminderKindName(uint8_t repeat) {
-  switch (repeat) {
-    case ONCE: return "once";
-    case MONTHLY: return "monthly";
-    case YEARLY: return "yearly";
-    default: return "days";
-  }
-}
-
 void writeRemindersJson(JsonOut& out, const Reminder* reminders, uint8_t count) {
   out.beginObject();
   out.number("max", SETTINGS_MAX_REMINDERS);
@@ -154,7 +140,7 @@ void writeRemindersJson(JsonOut& out, const Reminder* reminders, uint8_t count) 
     const Reminder& reminder = reminders[i];
     bool days = reminder.repeat < ONCE;
     out.beginObject();
-    out.text("repeat", reminderKindName(reminder.repeat));
+    out.text("repeat", reminderRepeatKey(reminder.repeat));
     out.number("days", days ? reminder.repeat : 0);
     out.number("year", reminder.repeat == ONCE ? reminder.year : 0);
     out.number("day", days ? 0 : reminder.day);

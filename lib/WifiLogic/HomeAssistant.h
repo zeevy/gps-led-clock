@@ -24,8 +24,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "Reminders.h"
-
 const size_t HA_BUFFER_SIZE = 512;  // the MQTT packet buffer: the largest discovery message fits
 const size_t HA_TOPIC_SIZE = 64;
 const size_t HA_ID_SIZE = 5;        // "1a2b" and the end mark
@@ -36,8 +34,8 @@ const char HA_BIRTH_TOPIC[] = "homeassistant/status";
 /** @brief The entities, in the order their discovery messages go out */
 enum HaEntity : uint8_t {
   HA_TEXT,     // text: scrolls once
-  HA_DAY,      // number: day brightness 0 to 15
-  HA_NIGHT,    // number: night brightness 0 to 15
+  HA_DAY,      // number: day brightness 0 to BRIGHTNESS_MAX
+  HA_NIGHT,    // number: night brightness 0 to BRIGHTNESS_MAX
   HA_MODE,     // select: what the brightness follows
   HA_CHIME,    // switch: the hourly chime
   HA_STOP,     // button: stops a ringing or snoozed alarm
@@ -76,25 +74,29 @@ const char* haModeName(uint8_t brightnessMode);
 /** @brief "GPS", "NTP", "Phone", "Test" or "None" for a TimeSource (ClockLogic.h) */
 const char* haSourceName(uint8_t source);
 
+/**
+ * @brief What a message from the broker asks for. The values are checked by the same
+ * form readers as the web UI (WebForm.h), so both take the same values.
+ */
 enum HaCommandKind : uint8_t {
-  HA_COMMAND_NONE,   // not for the clock, or a value it refuses
-  HA_COMMAND_TEXT,   // text: scroll it once
-  HA_COMMAND_DAY,    // value: the day brightness
-  HA_COMMAND_NIGHT,  // value: the night brightness
-  HA_COMMAND_MODE,   // value: BRIGHTNESS_HOURS, BRIGHTNESS_SUN or BRIGHTNESS_LDR
-  HA_COMMAND_CHIME,  // value: 1 on, 0 off
-  HA_COMMAND_STOP,   // stop the alarm
-  HA_COMMAND_BIRTH,  // Home Assistant is back: send discovery and the states again
+  HA_COMMAND_NONE,     // not for the clock, or a payload with no meaning, for example "on" for the chime
+  HA_COMMAND_TEXT,     // text: the message to scroll once, as sent. messageForm() checks it.
+  HA_COMMAND_SETTING,  // field = text: one field of the settings form. applySettingsForm() checks it.
+  HA_COMMAND_STOP,     // stop the alarm
+  HA_COMMAND_BIRTH,    // Home Assistant is back: send discovery and the states again
 };
 
+const size_t HA_COMMAND_SIZE = 160;  // a message of 32 characters of 3 UTF-8 bytes each, and room
+
 struct HaCommand {
-  uint8_t kind = HA_COMMAND_NONE;  // HaCommandKind
-  uint8_t value = 0;
-  char text[REMINDER_TEXT_SIZE] = "";  // only what the 5x7 font can show
+  uint8_t kind = HA_COMMAND_NONE;   // HaCommandKind
+  const char* field = nullptr;      // HA_COMMAND_SETTING: "dayBri", "nightBri", "briMode" or "chime"
+  char text[HA_COMMAND_SIZE] = "";  // the message, or the value of the field: "7", "ldr", "1"
 };
 
 /**
- * @brief Reads a message from the broker
+ * @brief Reads a message from the broker, and turns a setting into its web form field:
+ * "7.0" into "7", "Light sensor" into "ldr", "ON" into "1"
  * @param payload not ended by 0; a long one is refused, not cut
  */
 HaCommand haCommand(const char* topic, const uint8_t* payload, size_t length, const char* id);

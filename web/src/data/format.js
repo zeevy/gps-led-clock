@@ -111,13 +111,6 @@ export function whenText(r, h24) {
   return `${daysText(r.days)} ${at}`;
 }
 
-// The offset from UTC: UTC +5:30, UTC -4, UTC.
-export function offsetText(off) {
-  if (!off) return 'UTC';
-  const m = Math.round(Math.abs(off) / 60);
-  return `UTC ${off < 0 ? '-' : '+'}${Math.floor(m / 60)}${m % 60 ? `:${two(m % 60)}` : ''}`;
-}
-
 // Free memory in KB.
 export const kb = (bytes) => (bytes == null ? '---' : `${Math.round(bytes / 1024)} KB`);
 

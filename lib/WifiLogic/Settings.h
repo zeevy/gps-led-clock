@@ -20,6 +20,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "ClockLimits.h"
 #include "PinRules.h"
 #include "Reminders.h"
 
@@ -35,7 +36,6 @@ const size_t HA_HOST_SIZE = 64;        // a broker name of 63 characters, and th
 const size_t HA_LOGIN_SIZE = 64;       // the MQTT user or password: 63 characters and the end mark
 const uint16_t HA_DEFAULT_PORT = 1883;
 const uint32_t NO_PIN = 0xFFFFFFFF;    // Settings::webPin before the first PIN is made
-const uint8_t BRIGHTNESS_MODES = 3;    // BRIGHTNESS_HOURS, BRIGHTNESS_SUN and BRIGHTNESS_LDR (config.h)
 const uint16_t INFO_EVERY_MIN_SECONDS = 30;
 const uint16_t INFO_EVERY_MAX_SECONDS = 3600;
 
@@ -68,9 +68,9 @@ struct Settings {
   char zoneName[ZONE_NAME_SIZE];   // "Asia/Kolkata". Empty: the zone came from config.h and has no name
   char zoneRule[ZONE_RULE_SIZE];   // the POSIX rule of the zone, "IST-5:30"
   uint32_t webPin;                 // 0 to 999999, NO_PIN until the first one is made
-  uint8_t dayBrightness;           // 0 to 15
-  uint8_t nightBrightness;         // 0 to 15
-  uint8_t brightnessMode;          // BRIGHTNESS_HOURS, BRIGHTNESS_SUN or BRIGHTNESS_LDR (config.h)
+  uint8_t dayBrightness;           // 0 to BRIGHTNESS_MAX
+  uint8_t nightBrightness;         // 0 to BRIGHTNESS_MAX
+  uint8_t brightnessMode;          // BRIGHTNESS_HOURS, BRIGHTNESS_SUN or BRIGHTNESS_LDR (ClockLimits.h)
   uint8_t nightStartHour;          // night brightness and a quiet chime from this hour...
   uint8_t nightEndHour;            // ...until just before this one
   uint8_t hourlyChime;             // 1: on
@@ -131,6 +131,22 @@ void settingsStamp(Settings* settings);
  * (an open network), 8 to 63 characters, or 64 hex digits
  */
 bool validWifiLogin(const char* name, const char* password);
+
+/** @brief "hours", "sun" or "ldr": a brightness mode in the web forms and replies. "sun" for a bad number. */
+const char* brightnessModeKey(uint8_t mode);
+
+/** @brief The brightness mode of a key, or BRIGHTNESS_MODES for an unknown key */
+uint8_t brightnessModeFromKey(const char* key);
+
+/** @brief "once", "monthly", "yearly", or "days" for a day set: a reminder repeat in the web forms and replies */
+const char* reminderRepeatKey(uint8_t repeat);
+
+/**
+ * @brief The repeat of a key: ONCE, MONTHLY or YEARLY, or 0 for "days", a day set that
+ * comes in its own field
+ * @return false for an unknown key
+ */
+bool reminderRepeatFromKey(const char* key, uint8_t* repeat);
 
 /** The text for a login validWifiLogin() refuses. The setup page and the web UI show it. */
 #define WIFI_LOGIN_ERROR \

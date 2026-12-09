@@ -22,12 +22,12 @@ static uint16_t dayOfDate(uint16_t year, uint8_t month, uint8_t day) {
 }
 
 bool validReminder(const Reminder& reminder) {
-  if (reminder.hour > 23 || reminder.minute > 59) return false;
+  if (reminder.hour > LAST_HOUR || reminder.minute > LAST_MINUTE) return false;
   size_t length = strnlen(reminder.text, REMINDER_TEXT_SIZE);
   if (length == 0 || length == REMINDER_TEXT_SIZE) return false;
   switch (reminder.repeat) {
     case ONCE:
-      return reminder.year >= 2024 && reminder.year <= 2135 && reminder.month >= 1 && reminder.month <= 12 &&
+      return reminder.year >= FIRST_YEAR && reminder.year <= LAST_YEAR && reminder.month >= 1 && reminder.month <= 12 &&
              reminder.day >= 1 && reminder.day <= daysInMonth(reminder.year, reminder.month);
     case YEARLY:
       return reminder.month >= 1 && reminder.month <= 12 && reminder.day >= 1 &&
@@ -47,17 +47,7 @@ static bool sameReminder(const Reminder& a, const Reminder& b) {
 
 void carryClearedDays(const Reminder* oldList, const uint16_t* oldDays, uint8_t oldCount,
                       const Reminder* newList, uint16_t* newDays, uint8_t newCount) {
-  uint16_t given = 0;  // bit j: old day j went to a new reminder already
-  for (uint8_t i = 0; i < newCount; i++) {
-    newDays[i] = NO_DAY;
-    for (uint8_t j = 0; j < oldCount; j++) {
-      if (!(given & (1u << j)) && sameReminder(newList[i], oldList[j])) {
-        newDays[i] = oldDays[j];
-        given |= 1u << j;
-        break;
-      }
-    }
-  }
+  carryValues(oldList, oldDays, oldCount, newList, newDays, newCount, NO_DAY, sameReminder);
 }
 
 uint16_t nextReminderDay(const Reminder& reminder, uint16_t from) {
@@ -74,7 +64,7 @@ uint16_t nextReminderDay(const Reminder& reminder, uint16_t from) {
     return NO_DAY;
   }
   if (reminder.repeat == ONCE) {
-    if (reminder.year < 2000 || reminder.year > 2135) return NO_DAY;  // secondsSince2000() range
+    if (reminder.year < 2000 || reminder.year > LAST_YEAR) return NO_DAY;  // secondsSince2000() range
     uint16_t day = dayOfDate(reminder.year, reminder.month, reminder.day);
     return day >= from ? day : NO_DAY;
   }

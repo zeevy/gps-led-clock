@@ -206,7 +206,7 @@ void loop() {
   } else if (netHotspotOpen()) {
     // No time and the hotspot is open: how to set the clock up helps most
     if (!wifiScrolled) {
-      char text[72];
+      char text[NET_TEXT_SIZE];
       netHotspotText(text, sizeof(text));
       scrollText(text);
     }

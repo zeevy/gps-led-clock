@@ -67,41 +67,32 @@ static void scrollSatsSeen() {
   scrollText(text);
 }
 
-/** Scrolls a reminder, for example "12 DAYS TO CHRISTMAS" (see formatReminder()). */
-static void scrollReminder(const Reminder& reminder, uint8_t daysLeft) {
-  char text[REMINDER_MESSAGE_SIZE];
-  formatReminder(text, sizeof(text), reminder, daysLeft);
-  scrollText(text);
-}
-
-/** A reminder with a countdown shows as "TODAY: CHRISTMAS". */
-void scrollTodaysReminders() {
-  uint8_t breaks = scrollBreakCount();
-  for (uint8_t i = 0; i < reminderCount() && scrollBreakCount() == breaks; i++) {
-    if (!reminderShowsToday(i)) continue;
-    Reminder reminder;
-    copyReminder(i, &reminder);
-    scrollReminder(reminder, 0);
-  }
-}
-
 /**
- * Scrolls the countdowns that are on, for example "12 DAYS TO CHRISTMAS".
- * @return false when no countdown is on
+ * Scrolls today's reminders, or the countdowns that are on, for example "12 DAYS TO
+ * CHRISTMAS". On its day a reminder with a countdown shows as "TODAY: CHRISTMAS"
+ * (see formatReminder()). Stops when an alarm or a reminder starts.
+ * @return false when none scrolled
  */
-static bool scrollCountdowns() {
+static bool scrollReminders(bool countdowns) {
   uint16_t today = localSecondsNow() / 86400UL;
   uint8_t breaks = scrollBreakCount();
   bool scrolled = false;
   for (uint8_t i = 0; i < reminderCount() && scrollBreakCount() == breaks; i++) {
+    if (!countdowns && !reminderShowsToday(i)) continue;
     Reminder reminder;
     copyReminder(i, &reminder);
-    uint8_t days = daysToReminder(reminder, today);
-    if (days == 0) continue;
-    scrollReminder(reminder, days);
+    uint8_t days = countdowns ? daysToReminder(reminder, today) : 0;
+    if (countdowns && days == 0) continue;
+    char text[REMINDER_MESSAGE_SIZE];
+    formatReminder(text, sizeof(text), reminder, days);
+    scrollText(text);
     scrolled = true;
   }
   return scrolled;
+}
+
+void scrollTodaysReminders() {
+  scrollReminders(false);
 }
 
 #if ENABLE_SUN_TIMES
@@ -149,7 +140,7 @@ void scrollDateAndInfo() {
       scrollSatsSeen();
       return;
     }
-    if (turn == 3 && scrollCountdowns()) return;
+    if (turn == 3 && scrollReminders(true)) return;
   }
 }
 
@@ -179,7 +170,7 @@ void scrollWelcome() {
 bool scrollWifiTexts(PressAction action) {
   if (alarmRinging()) return false;
   bool scrolled = false;
-  char text[72];
+  char text[NET_TEXT_SIZE];
   if (action == ACTION_SHOW_ADDRESS) {
     netStatusText(text, sizeof(text));
     scrollText(text);

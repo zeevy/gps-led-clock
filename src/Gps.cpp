@@ -60,7 +60,7 @@ int countSatsInView() {
 bool gpsTakeTime(uint32_t* utc2000) {
   if (!gps.date.isUpdated()) return false;
   uint16_t year = gps.date.year();  // reading it clears isUpdated()
-  if (!gps.date.isValid() || !gps.time.isValid() || year < MIN_VALID_GPS_YEAR) return false;
+  if (!gps.date.isValid() || !gps.time.isValid() || year < FIRST_YEAR) return false;
   *utc2000 = secondsSince2000(year, gps.date.month(), gps.date.day(),
                               gps.time.hour(), gps.time.minute(), gps.time.second());
   return true;

@@ -17,6 +17,8 @@
 #ifndef CONFIG_H
 #define CONFIG_H
 
+#include <ClockLimits.h>  // BRIGHTNESS_HOURS, BRIGHTNESS_SUN and BRIGHTNESS_LDR
+
 // ============================================================================
 // TIME ZONE
 // ============================================================================
@@ -53,10 +55,6 @@
 //   BRIGHTNESS_LDR    a light sensor sets it, from LED_BRIGHTNESS_LOW to LED_BRIGHTNESS_HIGH.
 //                     The sensor is on PIN_LDR (board.h); see the README for the wiring.
 // A ringing alarm always shows at LED_BRIGHTNESS_HIGH.
-
-#define BRIGHTNESS_HOURS  0
-#define BRIGHTNESS_SUN    1
-#define BRIGHTNESS_LDR    2
 
 #ifndef BRIGHTNESS_MODE
 #if defined(ARDUINO_ARCH_AVR)
@@ -147,7 +145,6 @@
 #define CLOCK_HOLDOVER_MS        (60 * 60 * 1000UL)  // With no GPS time the clock runs on its own for 1 hour, then the waiting screen shows
 #define GPS_NO_DATA_TIMEOUT_MS   3000UL   // No good GPS sentence for this long means the GPS sends nothing
 #define SATS_IN_VIEW_MAX_AGE_MS  5000UL   // Satellite counts older than this are ignored
-#define MIN_VALID_GPS_YEAR       2024     // Earlier dates mean the GPS has no time yet (it sends empty fields, read as 2000)
 
 // ============================================================================
 // WI-FI (ESP32 and D1 mini)
