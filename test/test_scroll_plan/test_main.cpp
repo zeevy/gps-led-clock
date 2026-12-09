@@ -24,11 +24,16 @@ static void test_moon_text_layout() {
   TEST_ASSERT_EQUAL_INT(-60, layout.holdX);       // "100%" starts at column 0 at the pause
   TEST_ASSERT_EQUAL_INT(84, layout.iconOffset);   // the picture right after the text
   TEST_ASSERT_EQUAL_INT(92, layout.width);
+
+  layout = scrollLayout("NEW MOON 0%", 11, true, SCREEN, MOON_ICON_SIZE);
+  TEST_ASSERT_EQUAL_INT(-48, layout.holdX);      // "0%" starts at column 6 at the pause
+  TEST_ASSERT_EQUAL_INT(66, layout.iconOffset);  // the picture at column 18, 6 columns from the right edge
+  TEST_ASSERT_EQUAL_INT(74, layout.width);
 }
 
-// For every text the moon scroll can show: at the pause the picture is at the right
-// edge, the last word is centred in the space left of it, and the word before is off screen
-static void test_every_moon_text_pauses_with_the_last_word_centred() {
+// For every text the moon scroll can show: the picture comes one blank column after the
+// last word, at the pause the two are centred on the screen, and the word before is off screen
+static void test_every_moon_text_pauses_with_the_last_word_and_picture_centred() {
   char last[24] = "";
   uint16_t texts = 0;
   for (uint32_t phase = 0; phase < 65536; phase++) {
@@ -43,10 +48,11 @@ static void test_every_moon_text_pauses_with_the_last_word_centred() {
     const char* lastWord = strrchr(text, ' ') + 1;
     int lastWordStart = layout.holdX + (int)(lastWord - text) * LETTER_WIDTH;  // on screen at the pause
     int lastWordEnd = lastWordStart + (int)strlen(lastWord) * LETTER_WIDTH - 2;  // its last lit column
-    int spaceLeftOfIcon = SCREEN - MOON_ICON_SIZE;
+    int iconStart = layout.holdX + layout.iconOffset;  // on screen at the pause
 
-    TEST_ASSERT_EQUAL_INT_MESSAGE(spaceLeftOfIcon, layout.holdX + layout.iconOffset, text);
-    int leftGap = lastWordStart, rightGap = spaceLeftOfIcon - 1 - lastWordEnd;
+    TEST_ASSERT_EQUAL_INT_MESSAGE(lastWordEnd + 2, iconStart, text);  // one blank column between
+    int leftGap = lastWordStart, rightGap = SCREEN - (iconStart + MOON_ICON_SIZE);
+    TEST_ASSERT_TRUE_MESSAGE(leftGap >= 0 && rightGap >= 0, text);  // all on screen
     TEST_ASSERT_INT_WITHIN_MESSAGE(1, leftGap, rightGap, text);
     TEST_ASSERT_TRUE_MESSAGE(lastWordStart - LETTER_WIDTH - 2 < 0, text);  // the word before is off screen
     TEST_ASSERT_EQUAL_INT_MESSAGE(layout.iconOffset + MOON_ICON_SIZE, layout.width, text);
@@ -100,7 +106,7 @@ int main() {
   UNITY_BEGIN();
   RUN_TEST(test_text_without_a_picture);
   RUN_TEST(test_moon_text_layout);
-  RUN_TEST(test_every_moon_text_pauses_with_the_last_word_centred);
+  RUN_TEST(test_every_moon_text_pauses_with_the_last_word_and_picture_centred);
   RUN_TEST(test_info_turns_go_in_order);
   RUN_TEST(test_info_turn_with_nothing_passes_to_the_next);
   return UNITY_END();
