@@ -37,12 +37,26 @@ static uint16_t refuse(uint16_t status, const char* text) {
   return status;
 }
 
-/** The same, with the update library's own words after text */
-static uint16_t refuseWithReason(uint16_t status, const char* text) {
+/** Copies a fixed text out of flash into errorText */
+static void copyError(const __FlashStringHelper* text) {
+  strncpy_P(errorText, reinterpret_cast<PGM_P>(text), sizeof(errorText) - 1);
+  errorText[sizeof(errorText) - 1] = '\0';
+}
+
+/** refuse() with a fixed text, which stays in flash until then */
+static uint16_t refuse(uint16_t status, const __FlashStringHelper* text) {
+  copyError(text);
+  return refuse(status, errorText);
+}
+
+/** refuse() with a fixed text and the update library's own words after it */
+static uint16_t refuseWithReason(uint16_t status, const __FlashStringHelper* text) {
+  copyError(text);
+  strlcat(errorText, ": ", sizeof(errorText));
 #if defined(ARDUINO_ARCH_ESP8266)
-  snprintf_P(errorText, sizeof(errorText), PSTR("%s: %s"), text, Update.getErrorString().c_str());
+  strlcat(errorText, Update.getErrorString().c_str(), sizeof(errorText));
 #else
-  snprintf(errorText, sizeof(errorText), "%s: %s", text, Update.errorString());
+  strlcat(errorText, Update.errorString(), sizeof(errorText));
 #endif
   return refuse(status, errorText);
 }
@@ -61,21 +75,21 @@ static bool beginCheck(bool esp32) {
 }
 
 uint16_t fwWrite(const uint8_t* data, size_t length) {
-  if (!writing) return refuse(500, "No upload is running.");
+  if (!writing) return refuse(500, F("No upload is running."));
   check.feed(data, length);
   FirmwareProblem problem = check.early();
   if (problem != FIRMWARE_OK) return refuse(400, firmwareProblemText(problem));
 #if defined(ARDUINO_ARCH_ESP8266)
   // Update.begin() was given all the free space, so the file must stay below it.
   // Then the update never ends complete by itself, and fwAbort() can drop it.
-  if (check.bytes() >= Update.size()) return refuse(413, "The file is too big for this clock.");
+  if (check.bytes() >= Update.size()) return refuse(413, F("The file is too big for this clock."));
 #endif
-  if (Update.write(const_cast<uint8_t*>(data), length) != length) return refuseWithReason(500, "Writing failed");
+  if (Update.write(const_cast<uint8_t*>(data), length) != length) return refuseWithReason(500, F("Writing failed"));
   return 0;
 }
 
 uint16_t fwFinish() {
-  if (!writing) return refuse(400, "No firmware file came.");
+  if (!writing) return refuse(400, F("No firmware file came."));
   FirmwareProblem problem = check.result();
   if (problem != FIRMWARE_OK) return refuse(400, firmwareProblemText(problem));
 #if defined(ARDUINO_ARCH_ESP8266)
@@ -84,7 +98,7 @@ uint16_t fwFinish() {
   bool ended = Update.end();      // also checks the image before the board starts from it
 #endif
   writing = false;
-  if (!ended) return refuseWithReason(500, "The firmware was not taken");
+  if (!ended) return refuseWithReason(500, F("The firmware was not taken"));
   error = "";
   return 0;
 }
@@ -126,8 +140,8 @@ void fwFillSystem(SystemView* view) {
 
 uint16_t fwStart(long) {
   fwAbort();
-  if (!beginCheck(false)) return refuse(500, "This build has no board tag.");
-  if (!Update.begin(uploadMax(), U_FLASH)) return refuseWithReason(500, "The update did not start");
+  if (!beginCheck(false)) return refuse(500, F("This build has no board tag."));
+  if (!Update.begin(uploadMax(), U_FLASH)) return refuseWithReason(500, F("The update did not start"));
   writing = true;
   return 0;
 }
@@ -214,7 +228,7 @@ uint16_t fwStart(long length) {
   if (length == 0) return refuse(411, "Send the file with its length.");
   if (!firmwareFits(length, next != nullptr ? next->size : 0)) return refuse(413, "The file is too big for this clock.");
   if (!beginCheck(true)) return refuse(500, "This build has no board tag.");
-  if (!Update.begin(length, U_FLASH)) return refuseWithReason(500, "The update did not start");
+  if (!Update.begin(length, U_FLASH)) return refuseWithReason(500, F("The update did not start"));
   writing = true;
   return 0;
 }

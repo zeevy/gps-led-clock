@@ -125,7 +125,7 @@ void loadSettings() {
   defaults.alarmCount = ALARM_COUNT;
   for (uint8_t i = 0; i < ALARM_COUNT; i++) defaults.alarms[i] = ALARMS[i];
   defaults.reminderCount = REMINDER_COUNT;
-  for (uint8_t i = 0; i < REMINDER_COUNT; i++) defaults.reminders[i] = REMINDERS[i];
+  for (uint8_t i = 0; i < REMINDER_COUNT; i++) copyFromFlash(&defaults.reminders[i], &REMINDERS[i], sizeof(Reminder));
 
   uint8_t bytes[STORAGE_SIZE - EEPROM_SETTINGS_ADDR];
   for (size_t i = 0; i < sizeof(bytes); i++) bytes[i] = EEPROM.read(EEPROM_SETTINGS_ADDR + i);
