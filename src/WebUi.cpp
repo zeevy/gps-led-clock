@@ -57,26 +57,32 @@ static char reply[2048];
 // Replies
 // ----------------------------------------------------------------------------
 
+// A fixed text stays in flash: sendText(400, F("...")). A text built at run time is in RAM.
+static void sendText(int code, const __FlashStringHelper* text) {
+  server->sendHeader(F("Cache-Control"), F("no-store"));
+  server->send_P(code, PSTR("text/plain"), reinterpret_cast<PGM_P>(text));
+}
+
 static void sendText(int code, const char* text) {
-  server->sendHeader("Cache-Control", "no-store");
+  server->sendHeader(F("Cache-Control"), F("no-store"));
   server->send(code, "text/plain", text);
 }
 
 static void sendJson(const JsonOut& out) {
   if (!out.ok()) {
-    sendText(500, "The reply did not fit.");
+    sendText(500, F("The reply did not fit."));
     return;
   }
-  server->sendHeader("Cache-Control", "no-store");
+  server->sendHeader(F("Cache-Control"), F("no-store"));
   server->setContentLength(out.length());
-  server->send(200, "application/json", "");
+  server->send_P(200, PSTR("application/json"), PSTR(""));
   server->sendContent(out.json(), out.length());
 }
 
 /** While the hotspot is open only the setup page answers. */
 static bool onHomeNetwork() {
   if (!netHotspotOpen()) return true;
-  sendText(404, "Not found");
+  sendText(404, F("Not found"));
   return false;
 }
 
@@ -86,14 +92,14 @@ static bool onHomeNetwork() {
 
 static bool signedIn() {
   uint32_t now = millis();
-  if (!sessions.anyOpen(now) || !server->hasHeader("Cookie")) return false;
-  String cookie = server->header("Cookie");
+  if (!sessions.anyOpen(now) || !server->hasHeader(F("Cookie"))) return false;
+  String cookie = server->header(F("Cookie"));
   return sessions.isIn(cookie.c_str(), now);
 }
 
 static bool requirePin() {
   if (signedIn()) return true;
-  sendText(403, "Enter the PIN first.");
+  sendText(403, F("Enter the PIN first."));
   return false;
 }
 
@@ -101,8 +107,8 @@ static void sendSignedIn() {
   const uint32_t random[4] = { hardwareRandom(), hardwareRandom(), hardwareRandom(), hardwareRandom() };
   char cookie[WEB_SESSION_COOKIE_SIZE];
   sessions.open(random, millis(), cookie, sizeof(cookie));
-  server->sendHeader("Set-Cookie", cookie);
-  sendText(200, "Signed in.");
+  server->sendHeader(F("Set-Cookie"), cookie);
+  sendText(200, F("Signed in."));
 }
 
 static void handleAuth() {
@@ -111,18 +117,18 @@ static void handleAuth() {
   if (gate.isLocked(now)) {
     char wait[12];
     snprintf_P(wait, sizeof(wait), PSTR("%lu"), (unsigned long)((gate.retryAfterMs(now) + 999) / 1000));
-    server->sendHeader("Retry-After", wait);
-    sendText(429, "Too many wrong PINs. Try again later.");
+    server->sendHeader(F("Retry-After"), wait);
+    sendText(429, F("Too many wrong PINs. Try again later."));
     return;
   }
   uint32_t given = 0;
-  if (!accessPinParse(server->arg("pin").c_str(), &given)) {
+  if (!accessPinParse(server->arg(F("pin")).c_str(), &given)) {
     gate.check(settings->webPin, settings->webPin + 1, now);  // counts as wrong, or the length check is a free guess
-    sendText(400, "A PIN is 6 digits.");
+    sendText(400, F("A PIN is 6 digits."));
     return;
   }
   if (settings->webPin == NO_PIN || !gate.check(settings->webPin, given, now)) {
-    sendText(403, "That PIN is not right.");
+    sendText(403, F("That PIN is not right."));
     return;
   }
   sendSignedIn();
@@ -140,16 +146,16 @@ static void handleSession() {
 static void handlePin() {
   if (!onHomeNetwork() || !requirePin()) return;
   uint32_t pin = 0;
-  if (!accessPinParse(server->arg("pin").c_str(), &pin)) {
-    sendText(400, "A PIN is 6 digits.");
+  if (!accessPinParse(server->arg(F("pin")).c_str(), &pin)) {
+    sendText(400, F("A PIN is 6 digits."));
     return;
   }
   clockSetWebPin(pin);
   clockSaveLater();
   sessions.endAll();
   gate.reset();
-  server->sendHeader("Set-Cookie", WEB_SESSION_END_COOKIE);
-  sendText(200, "PIN changed. Sign in again with the new PIN.");
+  server->sendHeader(F("Set-Cookie"), WEB_SESSION_END_COOKIE);
+  sendText(200, F("PIN changed. Sign in again with the new PIN."));
 }
 
 // ----------------------------------------------------------------------------
@@ -231,10 +237,10 @@ static void pageLoop(uint32_t nowMs) {
 }
 
 void webSendPage() {
-  if (server->header("If-None-Match") == kWebPageEtag) {
-    server->sendHeader("Cache-Control", "no-cache");
-    server->sendHeader("ETag", kWebPageEtag);
-    server->send(304, "text/plain", "");
+  if (server->header(F("If-None-Match")) == kWebPageEtag) {
+    server->sendHeader(F("Cache-Control"), F("no-cache"));
+    server->sendHeader(F("ETag"), kWebPageEtag);
+    server->send_P(304, PSTR("text/plain"), PSTR(""));
     return;
   }
   PageReply* place = nullptr;
@@ -244,7 +250,7 @@ void webSendPage() {
   char head[PAGE_HEAD_SIZE];
   size_t headLength = pageHead(head, sizeof(head));
   if (place == nullptr || headLength == 0) {
-    sendText(503, "The clock is sending its page to two others. Load it again in a moment.");
+    sendText(503, F("The clock is sending its page to two others. Load it again in a moment."));
     return;
   }
   uint32_t now = millis();
@@ -372,7 +378,7 @@ static int readForm(FormField* fields, char* store, size_t size) {
 static int readSignedInForm(FormField* fields) {
   if (!onHomeNetwork() || !requirePin()) return -1;
   int count = readForm(fields, reply, sizeof(reply));
-  if (count < 0) sendText(413, "Too much in one form.");
+  if (count < 0) sendText(413, F("Too much in one form."));
   return count;
 }
 
@@ -385,7 +391,7 @@ static void handleSettingsChange() {
     sendText(400, error);
     return;
   }
-  sendText(200, "Saved.");
+  sendText(200, F("Saved."));
 }
 
 static void handleHa() {
@@ -406,7 +412,7 @@ static void handleHaChange() {
     sendText(400, error);
     return;
   }
-  sendText(200, "Saved.");
+  sendText(200, F("Saved."));
 }
 
 static void handleAlarms() {
@@ -435,7 +441,7 @@ static void handleAlarmsChange() {
     return;
   }
   clockSetAlarms(list, size);
-  sendText(200, "Saved.");
+  sendText(200, F("Saved."));
 }
 
 static void handleRemindersChange() {
@@ -450,7 +456,7 @@ static void handleRemindersChange() {
     return;
   }
   clockSetReminders(list, size);
-  sendText(200, "Saved.");
+  sendText(200, F("Saved."));
 }
 
 static void handleMessage() {
@@ -458,18 +464,18 @@ static void handleMessage() {
   char text[REMINDER_TEXT_SIZE];
   uint8_t minutes = 0;
   const char* error = nullptr;
-  if (!messageForm(server->arg("text").c_str(), server->arg("minutes").c_str(), text, &minutes, &error)) {
+  if (!messageForm(server->arg(F("text")).c_str(), server->arg(F("minutes")).c_str(), text, &minutes, &error)) {
     sendText(400, error);
     return;
   }
   clockShowMessage(text, minutes);
-  sendText(200, "Showing.");
+  sendText(200, F("Showing."));
 }
 
 static void handleMessageStop() {
   if (!onHomeNetwork() || !requirePin()) return;
   clockStopMessage();
-  sendText(200, "Stopped.");
+  sendText(200, F("Stopped."));
 }
 
 static void handleTime() {
@@ -477,18 +483,18 @@ static void handleTime() {
   uint32_t utc = 0;
   uint16_t ms = 0;
   const char* error = nullptr;
-  if (!parsePhoneTime(server->arg("t").c_str(), &utc, &ms, &error)) {
+  if (!parsePhoneTime(server->arg(F("t")).c_str(), &utc, &ms, &error)) {
     sendText(400, error);
     return;
   }
   clockSetPhoneTime(utc, millis() - ms);
-  sendText(200, "Time set.");
+  sendText(200, F("Time set."));
 }
 
 static void handleScan() {
   if (!onHomeNetwork() || !requirePin()) return;
   netStartScan();
-  sendText(200, "Scanning.");
+  sendText(200, F("Scanning."));
 }
 
 static void handleWifiChange() {
@@ -496,9 +502,9 @@ static void handleWifiChange() {
   char name[WIFI_NAME_SIZE];
   char pass[WIFI_PASSWORD_SIZE];
   const char* error = nullptr;
-  String ssid = server->arg("ssid");
-  String password = server->arg("pass");
-  bool typed = server->hasArg("pass");
+  String ssid = server->arg(F("ssid"));
+  String password = server->arg(F("pass"));
+  bool typed = server->hasArg(F("pass"));
   if (!wifiFormLogin(ssid.c_str(), typed ? password.c_str() : nullptr, *settings, name, pass, &error)) {
     sendText(400, error);
     return;
@@ -516,11 +522,11 @@ static void handleReboot() {
   if (!onHomeNetwork() || !requirePin()) return;
   if (fwOnTrial()) {
     // The bootloader takes any restart before the new firmware is kept as a failure
-    sendText(409, "The new firmware is on trial, and a restart now brings the old one back. "
-                  "Wait until it is kept, 10 seconds after it joins the Wi-Fi.");
+    sendText(409, F("The new firmware is on trial, and a restart now brings the old one back. "
+                    "Wait until it is kept, 10 seconds after it joins the Wi-Fi."));
     return;
   }
-  sendText(200, "Restarting.");
+  sendText(200, F("Restarting."));
   restartDue = true;
   restartAtMs = millis();
 }
@@ -531,8 +537,8 @@ static void handlePinsChange() {
   int count = readSignedInForm(fields);
   if (count < 0) return;
   if (fwOnTrial()) {
-    sendText(409, "The new firmware is on trial, and the restart for new pins brings the old one back. "
-                  "Wait until it is kept, 10 seconds after it joins the Wi-Fi.");
+    sendText(409, F("The new firmware is on trial, and the restart for new pins brings the old one back. "
+                    "Wait until it is kept, 10 seconds after it joins the Wi-Fi."));
     return;
   }
   int8_t saved[PIN_ROLES];
@@ -543,7 +549,7 @@ static void handlePinsChange() {
   }
   clockSetPins(saved);
   clockSaveLater();  // webLoop() saves it before the restart
-  sendText(200, "Saved. The clock restarts with the new pins.");
+  sendText(200, F("Saved. The clock restarts with the new pins."));
   restartDue = true;
   restartAtMs = millis();
 }
@@ -670,9 +676,9 @@ static int readPages() {
 static void handleLive() {
   if (!onHomeNetwork()) return;
   char input[WS_HASH_INPUT_LENGTH + 1];
-  if (server->header("Sec-WebSocket-Version") != "13" ||
-      !wsHashInput(server->header("Sec-WebSocket-Key").c_str(), input, sizeof(input))) {
-    sendText(400, "A WebSocket key and version 13 are needed.");
+  if (server->header(F("Sec-WebSocket-Version")) != "13" ||
+      !wsHashInput(server->header(F("Sec-WebSocket-Key")).c_str(), input, sizeof(input))) {
+    sendText(400, F("A WebSocket key and version 13 are needed."));
     return;
   }
   readPages();  // a page that reloaded may have closed its old socket
@@ -681,12 +687,12 @@ static void handleLive() {
     if (!isOpen(pages[i])) place = i;
   }
   if (place < 0) {
-    sendText(503, "Two pages have the live view already.");
+    sendText(503, F("Two pages have the live view already."));
     return;
   }
   uint8_t digest[WS_DIGEST_LENGTH];
   if (mbedtls_sha1(reinterpret_cast<const unsigned char*>(input), strlen(input), digest) != 0) {
-    sendText(500, "The handshake failed.");
+    sendText(500, F("The handshake failed."));
     return;
   }
   char accept[WS_ACCEPT_LENGTH + 1];
@@ -760,31 +766,31 @@ void webBegin(PageServer& pageServer, const Settings* savedSettings) {
   static const char* HEADERS[] = { "Cookie", "If-None-Match", "Sec-WebSocket-Key", "Sec-WebSocket-Version" };
   server->collectHeaders(HEADERS, sizeof(HEADERS) / sizeof(HEADERS[0]));
 
-  server->on("/api/state", HTTP_GET, handleState);
-  server->on("/api/settings", HTTP_GET, handleSettings);
-  server->on("/api/settings", HTTP_POST, handleSettingsChange);
-  server->on("/api/wifi", HTTP_GET, handleWifi);
-  server->on("/api/wifi", HTTP_POST, handleWifiChange);
-  server->on("/api/wifi/scan", HTTP_POST, handleScan);
-  server->on("/api/session", HTTP_GET, handleSession);
-  server->on("/api/auth", HTTP_POST, handleAuth);
-  server->on("/api/pin", HTTP_POST, handlePin);
-  server->on("/api/ha", HTTP_GET, handleHa);
-  server->on("/api/ha", HTTP_POST, handleHaChange);
-  server->on("/api/alarms", HTTP_GET, handleAlarms);
-  server->on("/api/alarms", HTTP_POST, handleAlarmsChange);
-  server->on("/api/reminders", HTTP_GET, handleReminders);
-  server->on("/api/reminders", HTTP_POST, handleRemindersChange);
-  server->on("/api/message", HTTP_POST, handleMessage);
-  server->on("/api/message/stop", HTTP_POST, handleMessageStop);
-  server->on("/api/time", HTTP_POST, handleTime);
-  server->on("/api/reboot", HTTP_POST, handleReboot);
-  server->on("/api/system", HTTP_GET, handleSystem);
-  server->on("/api/pins", HTTP_GET, handlePins);
-  server->on("/api/pins", HTTP_POST, handlePinsChange);
-  server->on("/api/firmware", HTTP_POST, handleFirmwareDone, handleFirmwarePiece);
+  server->on(F("/api/state"), HTTP_GET, handleState);
+  server->on(F("/api/settings"), HTTP_GET, handleSettings);
+  server->on(F("/api/settings"), HTTP_POST, handleSettingsChange);
+  server->on(F("/api/wifi"), HTTP_GET, handleWifi);
+  server->on(F("/api/wifi"), HTTP_POST, handleWifiChange);
+  server->on(F("/api/wifi/scan"), HTTP_POST, handleScan);
+  server->on(F("/api/session"), HTTP_GET, handleSession);
+  server->on(F("/api/auth"), HTTP_POST, handleAuth);
+  server->on(F("/api/pin"), HTTP_POST, handlePin);
+  server->on(F("/api/ha"), HTTP_GET, handleHa);
+  server->on(F("/api/ha"), HTTP_POST, handleHaChange);
+  server->on(F("/api/alarms"), HTTP_GET, handleAlarms);
+  server->on(F("/api/alarms"), HTTP_POST, handleAlarmsChange);
+  server->on(F("/api/reminders"), HTTP_GET, handleReminders);
+  server->on(F("/api/reminders"), HTTP_POST, handleRemindersChange);
+  server->on(F("/api/message"), HTTP_POST, handleMessage);
+  server->on(F("/api/message/stop"), HTTP_POST, handleMessageStop);
+  server->on(F("/api/time"), HTTP_POST, handleTime);
+  server->on(F("/api/reboot"), HTTP_POST, handleReboot);
+  server->on(F("/api/system"), HTTP_GET, handleSystem);
+  server->on(F("/api/pins"), HTTP_GET, handlePins);
+  server->on(F("/api/pins"), HTTP_POST, handlePinsChange);
+  server->on(F("/api/firmware"), HTTP_POST, handleFirmwareDone, handleFirmwarePiece);
 #if defined(ARDUINO_ARCH_ESP32)
-  server->on("/api/live", HTTP_GET, handleLive);
+  server->on(F("/api/live"), HTTP_GET, handleLive);
 #endif
 }
 

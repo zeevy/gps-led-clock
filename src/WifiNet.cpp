@@ -170,8 +170,24 @@ static void sendMessagePage(int code, const char* message, const char* name) {
   server.sendContent("", 0);
 }
 
+/**
+ * The name of a scanned network the way the core's WiFi.SSID() gives it, but into a
+ * buffer: the scan list compares names often, and a String each time wears the D1 mini heap.
+ */
+static void scanName(int index, char name[WIFI_NAME_SIZE]) {
+  name[0] = '\0';
+#if defined(ARDUINO_ARCH_ESP8266)
+  const bss_info* info = WiFi.getScanInfoByIndex(index);
+#else
+  const wifi_ap_record_t* info = static_cast<const wifi_ap_record_t*>(WiFi.getScanInfoByIndex(index));
+#endif
+  if (info == nullptr) return;
+  memcpy(name, info->ssid, WIFI_NAME_SIZE - 1);  // 32 bytes, without an end mark when the name is that long
+  name[WIFI_NAME_SIZE - 1] = '\0';
+}
+
 static void sendSetupPage() {
-  server.sendHeader("Cache-Control", "no-store");
+  server.sendHeader(F("Cache-Control"), F("no-store"));
   server.setContentLength(CONTENT_LENGTH_UNKNOWN);
   server.send(200, "text/html", "");
   server.sendContent_P(PAGE_TOP);
@@ -183,16 +199,22 @@ static void sendSetupPage() {
   // The networks the hotspot found when it opened, each name once
   char escaped[WIFI_NAME_SIZE * 6];
   char line[WIFI_NAME_SIZE * 12 + 48];
+  char name[WIFI_NAME_SIZE];
+  char other[WIFI_NAME_SIZE];
   int count = WiFi.scanComplete();
   for (int i = 0; i < count; i++) {
-    String name = WiFi.SSID(i);
-    if (name.length() == 0) continue;
+    scanName(i, name);
+    if (name[0] == '\0') continue;
     bool seen = false;
-    for (int j = 0; j < i && !seen; j++) seen = WiFi.SSID(j) == name;
+    for (int j = 0; j < i && !seen; j++) {
+      scanName(j, other);
+      seen = strcmp(other, name) == 0;
+    }
     if (seen) continue;
-    htmlEscape(escaped, sizeof(escaped), name.c_str());
-    bool saved = strcmp(name.c_str(), settings->wifiName) == 0;
-    snprintf(line, sizeof(line), "<option value=\"%s\"%s>%s</option>", escaped, saved ? " selected" : "", escaped);
+    htmlEscape(escaped, sizeof(escaped), name);
+    bool saved = strcmp(name, settings->wifiName) == 0;
+    snprintf_P(line, sizeof(line), PSTR("<option value=\"%s\"%s>%s</option>"), escaped, saved ? " selected" : "",
+               escaped);
     server.sendContent(line, strlen(line));
   }
 
@@ -213,16 +235,16 @@ static void sendSetupPage() {
 }
 
 static void saveSetup() {
-  String typed = server.arg("m");
-  String picked = server.arg("n");
-  String password = server.arg("p");
+  String typed = server.arg(F("m"));
+  String picked = server.arg(F("n"));
+  String password = server.arg(F("p"));
   const char* name = typed.length() > 0 ? typed.c_str() : picked.c_str();
   if (!netSetLogin(name, password.c_str())) {
     sendMessagePage(400, PSTR("<h2>Not saved</h2><p>Check the network \"%s\". " WIFI_LOGIN_ERROR "</p>"
                               "<p><a href=/>Back</a></p>"), name);
     return;
   }
-  clockSettingsChanged(0, server.arg("f") == "24");  // the time format from the page, and saves
+  clockSettingsChanged(0, server.arg(F("f")) == "24");  // the time format from the page, and saves
   sendMessagePage(200, PSTR("<h2>Saved</h2><p>The clock now joins \"%s\" and closes this hotspot. "
                             "When it joins, the matrix scrolls its address.</p>"
                             "<p>If the password is wrong, the hotspot opens again in about 20 seconds.</p>"), name);
@@ -240,7 +262,7 @@ static void sendToSetupPage() {
   netIpText(WiFi.softAPIP(), address);
   char location[32];
   snprintf_P(location, sizeof(location), PSTR("http://%s/"), address);
-  server.sendHeader("Location", location, true);
+  server.sendHeader(F("Location"), location, true);
   server.send(302, "text/plain", "");
 }
 
@@ -250,12 +272,12 @@ void netHotspotText(char* text, size_t size) {
 
 static void sendSave() {
   if (portalOn) saveSetup();
-  else server.send(404, "text/plain", "Not found\n");
+  else server.send_P(404, PSTR("text/plain"), PSTR("Not found\n"));
 }
 
 static void sendNotFound() {
   if (portalOn) sendToSetupPage();
-  else server.send(404, "text/plain", "Not found\n");
+  else server.send_P(404, PSTR("text/plain"), PSTR("Not found\n"));
 }
 
 static void sendRoot() {
@@ -590,11 +612,17 @@ static int scanRssi(void*, uint8_t index) {
 }
 
 static bool scanNamed(void*, uint8_t index) {
-  return WiFi.SSID(index).length() > 0;
+  char name[WIFI_NAME_SIZE];
+  scanName(index, name);
+  return name[0] != '\0';
 }
 
 static bool scanSameName(void*, uint8_t a, uint8_t b) {
-  return WiFi.SSID(a) == WiFi.SSID(b);
+  char first[WIFI_NAME_SIZE];
+  char second[WIFI_NAME_SIZE];
+  scanName(a, first);
+  scanName(b, second);
+  return strcmp(first, second) == 0;
 }
 
 NetworkList netScanList() {
@@ -610,7 +638,7 @@ NetworkList netScanList() {
 
 void netScanNetwork(uint8_t index, WifiNetView* net) {
   static char name[WIFI_NAME_SIZE];
-  strlcpy(name, WiFi.SSID(index).c_str(), sizeof(name));
+  scanName(index, name);
   net->ssid = name;
   net->rssi = WiFi.RSSI(index);
 #if defined(ARDUINO_ARCH_ESP8266)
