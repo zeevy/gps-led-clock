@@ -1,0 +1,107 @@
+// Unit tests for lib/ClockLogic/ScrollPlan: where the moon picture goes, where the scroll
+// pauses, and the order of the info turns. They run on the PC: pio test -e native
+
+#include <string.h>
+#include <unity.h>
+
+#include "ClockLogic.h"
+#include "ScrollPlan.h"
+
+void setUp() {}
+void tearDown() {}
+
+static const int SCREEN = 32;  // 4 modules of 8 columns
+
+static void test_text_without_a_picture() {
+  ScrollLayout layout = scrollLayout(nullptr, 5, false, SCREEN, MOON_ICON_SIZE);  // the text is not read
+  TEST_ASSERT_EQUAL_INT(36, layout.width);  // the text and one blank letter
+  TEST_ASSERT_EQUAL_INT(0, layout.iconOffset);
+  TEST_ASSERT_EQUAL_INT(INT_MIN, layout.holdX);  // no pause
+}
+
+static void test_moon_text_layout() {
+  ScrollLayout layout = scrollLayout("FULL MOON 100%", 14, true, SCREEN, MOON_ICON_SIZE);
+  TEST_ASSERT_EQUAL_INT(-60, layout.holdX);       // "100%" starts at column 0 at the pause
+  TEST_ASSERT_EQUAL_INT(84, layout.iconOffset);   // the picture right after the text
+  TEST_ASSERT_EQUAL_INT(92, layout.width);
+}
+
+// For every text the moon scroll can show: at the pause the picture is at the right
+// edge, the last word is centred in the space left of it, and the word before is off screen
+static void test_every_moon_text_pauses_with_the_last_word_centred() {
+  char last[24] = "";
+  uint16_t texts = 0;
+  for (uint32_t phase = 0; phase < 65536; phase++) {
+    char text[24];
+    formatMoonPhase(text, sizeof(text), (uint16_t)phase);
+    if (strcmp(text, last) == 0) continue;
+    strcpy(last, text);
+    texts++;
+
+    int chars = (int)strlen(text);
+    ScrollLayout layout = scrollLayout(text, chars, true, SCREEN, MOON_ICON_SIZE);
+    const char* lastWord = strrchr(text, ' ') + 1;
+    int lastWordStart = layout.holdX + (int)(lastWord - text) * LETTER_WIDTH;  // on screen at the pause
+    int lastWordEnd = lastWordStart + (int)strlen(lastWord) * LETTER_WIDTH - 2;  // its last lit column
+    int spaceLeftOfIcon = SCREEN - MOON_ICON_SIZE;
+
+    TEST_ASSERT_EQUAL_INT_MESSAGE(spaceLeftOfIcon, layout.holdX + layout.iconOffset, text);
+    int leftGap = lastWordStart, rightGap = spaceLeftOfIcon - 1 - lastWordEnd;
+    TEST_ASSERT_INT_WITHIN_MESSAGE(1, leftGap, rightGap, text);
+    TEST_ASSERT_TRUE_MESSAGE(lastWordStart - LETTER_WIDTH - 2 < 0, text);  // the word before is off screen
+    TEST_ASSERT_EQUAL_INT_MESSAGE(layout.iconOffset + MOON_ICON_SIZE, layout.width, text);
+    TEST_ASSERT_TRUE_MESSAGE(layout.holdX <= SCREEN && layout.holdX >= -layout.width, text);  // the pause comes
+  }
+  TEST_ASSERT_EQUAL_UINT16(209, texts);  // the text changes this many times in one moon cycle
+}
+
+// The fake turns: a bit of `turnsWithSomething` set when that turn has something to show
+static uint8_t turnsWithSomething = 0;
+static char tried[64];
+
+static bool fakeShow(uint8_t turn) {
+  static const char* const NAMES[] = { "moon", "sun", "sats", "countdowns" };
+  if (tried[0] != '\0') strcat(tried, " ");
+  strcat(tried, NAMES[turn]);
+  return turnsWithSomething & (1 << turn);
+}
+
+static const char* nextTurn(uint8_t& turn) {
+  tried[0] = '\0';
+  showNextInfoTurn(turn, fakeShow);
+  return tried;
+}
+
+static void test_info_turns_go_in_order() {
+  turnsWithSomething = 0x0F;
+  uint8_t turn = INFO_COUNTDOWNS;  // as after a start: the first turn is the moon
+  TEST_ASSERT_EQUAL_STRING("moon", nextTurn(turn));
+  TEST_ASSERT_EQUAL_STRING("sun", nextTurn(turn));
+  TEST_ASSERT_EQUAL_STRING("sats", nextTurn(turn));
+  TEST_ASSERT_EQUAL_STRING("countdowns", nextTurn(turn));
+  TEST_ASSERT_EQUAL_STRING("moon", nextTurn(turn));
+  TEST_ASSERT_EQUAL_UINT8(INFO_MOON, turn);
+}
+
+static void test_info_turn_with_nothing_passes_to_the_next() {
+  turnsWithSomething = (1 << INFO_MOON) | (1 << INFO_SATS);  // no sun times, no countdowns
+  uint8_t turn = INFO_MOON;
+  TEST_ASSERT_EQUAL_STRING("sun sats", nextTurn(turn));
+  TEST_ASSERT_EQUAL_UINT8(INFO_SATS, turn);
+  TEST_ASSERT_EQUAL_STRING("countdowns moon", nextTurn(turn));
+  TEST_ASSERT_EQUAL_UINT8(INFO_MOON, turn);
+
+  turnsWithSomething = 0;  // the loop still ends, where it started
+  TEST_ASSERT_EQUAL_STRING("sun sats countdowns moon", nextTurn(turn));
+  TEST_ASSERT_EQUAL_UINT8(INFO_MOON, turn);
+}
+
+int main() {
+  UNITY_BEGIN();
+  RUN_TEST(test_text_without_a_picture);
+  RUN_TEST(test_moon_text_layout);
+  RUN_TEST(test_every_moon_text_pauses_with_the_last_word_centred);
+  RUN_TEST(test_info_turns_go_in_order);
+  RUN_TEST(test_info_turn_with_nothing_passes_to_the_next);
+  return UNITY_END();
+}

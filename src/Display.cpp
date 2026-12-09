@@ -6,11 +6,11 @@
 
 #include "Display.h"
 
-#include <limits.h>
 #include <Adafruit_GFX.h>  // must come before Max72xxPanel.h, which uses it
 #include <Max72xxPanel.h>
 #include <ClockLogic.h>
 #include <LightSensor.h>
+#include <ScrollPlan.h>
 
 #include "Alerts.h"
 #include "ClockApi.h"
@@ -23,7 +23,6 @@
 #endif
 
 static_assert(MATRIX_MODULES <= MAX72XX_MAX_DISPLAYS, "Max72xxPanel has buffers for MAX72XX_MAX_DISPLAYS");
-const int CHAR_WIDTH = 6;                       // 5x7 font: 5 columns per letter plus 1 blank column
 const unsigned long SCROLL_FRAME_MS = 35;       // Scrolling text moves 1 pixel this often
 const unsigned long DIGIT_SLIDE_FRAME_MS = 25;  // A changing digit moves 1 pixel this often
 const unsigned long ICON_HOLD_MS = 2000;        // The moon scroll pauses this long with the moon on screen
@@ -246,38 +245,21 @@ void scrollTextAndIcon(const char* text, bool textInFlash, uint8_t* icon) {
   #endif
   #endif
 
-  int textWidth = (textInFlash ? strlen_P(text) : strlen(text)) * CHAR_WIDTH;
-  int scrollWidth = textWidth + CHAR_WIDTH;  // without a picture, a blank letter follows the text
-  int iconOffset = 0;                        // where the picture starts, counted from the text start
-  int holdX = INT_MIN;                       // text position for the pause, none without a picture
-
-  if (icon) {
-    const char* lastSpace = strrchr(text, ' ');
-    int lastWordChars = strlen(lastSpace ? lastSpace + 1 : text);
-    int lastWordOffset = textWidth - lastWordChars * CHAR_WIDTH;  // where the last word starts in the text
-    int spaceLeftOfIcon = ledMatrix.width() - MOON_ICON_SIZE;
-    int lastWordPixels = lastWordChars * CHAR_WIDTH - 1;           // without the blank column of its last letter
-    int lastWordScreenX = (spaceLeftOfIcon - lastWordPixels) / 2;  // centred in the space left of the picture
-
-    // At the pause the word before the last one is off screen. The space before the last
-    // word is CHAR_WIDTH wide, and for a last word of 2 or more letters lastWordScreenX
-    // is at most CHAR_WIDTH.
-    holdX = lastWordScreenX - lastWordOffset;
-    iconOffset = spaceLeftOfIcon - holdX;
-    scrollWidth = iconOffset + MOON_ICON_SIZE;
-  }
+  // An icon comes only with a text in RAM
+  ScrollLayout layout = scrollLayout(text, textInFlash ? strlen_P(text) : strlen(text), icon, ledMatrix.width(),
+                                     MOON_ICON_SIZE);
 
   uint8_t breaks = scrollBreaks;
   ledMatrix.resendSettings();  // wakes up a module that reset and went blank
-  for (int x = ledMatrix.width(); x >= -scrollWidth; x--) {
+  for (int x = ledMatrix.width(); x >= -layout.width; x--) {
     ledMatrix.fillScreen(LOW);
     ledMatrix.setCursor(x, 0);
     if (textInFlash) ledMatrix.print(flashText);
     else ledMatrix.print(text);
-    if (icon) ledMatrix.drawBitmap(x + iconOffset, 0, icon, MOON_ICON_SIZE, MOON_ICON_SIZE, HIGH);
+    if (icon) ledMatrix.drawBitmap(x + layout.iconOffset, 0, icon, MOON_ICON_SIZE, MOON_ICON_SIZE, HIGH);
     ledMatrix.write();
 
-    if (x == holdX) waitMs(ICON_HOLD_MS);
+    if (x == layout.holdX) waitMs(ICON_HOLD_MS);
     waitMs(SCROLL_FRAME_MS);
     if (scrollBreaks != breaks) break;
   }

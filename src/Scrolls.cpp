@@ -9,6 +9,7 @@
 
 #include <Arduino.h>
 #include <ClockLogic.h>
+#include <ScrollPlan.h>
 
 #include "Alerts.h"
 #include "ClockApi.h"
@@ -112,6 +113,20 @@ static bool scrollSunTimes() {
 static bool scrollSunTimes() { return false; }
 #endif
 
+/** One info turn. The moon and the satellites always show, the others only when they have something. */
+static bool showInfoTurn(uint8_t turn) {
+  if (turn == INFO_MOON) {
+    scrollMoonPhase();
+    return true;
+  }
+  if (turn == INFO_SUN) return scrollSunTimes();
+  if (turn == INFO_SATS) {
+    scrollSatsSeen();
+    return true;
+  }
+  return scrollReminders(true);
+}
+
 /**
  * Called every DATE_DISPLAY_INTERVAL_MS: the date and today's reminders, then one of
  * these in turn: the moon phase, sunrise and sunset, the satellites in view or the
@@ -125,23 +140,8 @@ void scrollDateAndInfo() {
   scrollTodaysReminders();
   if (scrollBreakCount() != breaks) return;
 
-  // 0 the moon, 1 sunrise and sunset, 2 the satellites, 3 the countdowns. A turn with
-  // nothing to show passes to the next one. The moon and the satellites always show,
-  // so this ends within 4 tries.
-  static uint8_t turn = 3;  // the first turn is the moon
-  for (uint8_t tries = 0; tries < 4; tries++) {
-    turn = (turn + 1) % 4;
-    if (turn == 0) {
-      scrollMoonPhase();
-      return;
-    }
-    if (turn == 1 && scrollSunTimes()) return;
-    if (turn == 2) {
-      scrollSatsSeen();
-      return;
-    }
-    if (turn == 3 && scrollReminders(true)) return;
-  }
+  static uint8_t turn = INFO_COUNTDOWNS;  // the first turn is the moon
+  showNextInfoTurn(turn, showInfoTurn);
 }
 
 void scrollSnoozeTime() {
