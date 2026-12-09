@@ -31,6 +31,7 @@
 
 #include <AccessPin.h>
 #include <ClockLogic.h>
+#include <LogMask.h>
 #include <TimeZone.h>
 #include <WifiJoin.h>
 
@@ -244,7 +245,7 @@ static void sendToSetupPage() {
 }
 
 void netHotspotText(char* text, size_t size) {
-  snprintf_P(text, size, PSTR("WIFI SETUP %s PASSWORD %s"), hotspotName, hotspotPassword);
+  snprintf_P(text, size, PSTR(SECRET_TEXT_HOTSPOT), hotspotName, hotspotPassword);
 }
 
 static void sendSave() {
@@ -348,7 +349,7 @@ static void cameOnline() {
     if (showPin && length > 0 && (size_t)length < sizeof(scrollText)) {
       char pin[ACCESS_PIN_DIGITS + 1];
       accessPinFormat(settings->webPin, pin);
-      snprintf_P(scrollText + length, sizeof(scrollText) - length, PSTR(" PIN %s"), pin);
+      snprintf_P(scrollText + length, sizeof(scrollText) - length, PSTR(SECRET_TEXT_PIN), pin);
     }
     showPin = false;
     scrollDue = true;
@@ -486,7 +487,7 @@ void netStatusText(char* text, size_t size) {
       netIpText(WiFi.localIP(), ip);
       char pin[ACCESS_PIN_DIGITS + 1] = "";
       if (settings->webPin != NO_PIN) accessPinFormat(settings->webPin, pin);
-      snprintf_P(text, size, PSTR("%s.local %s PIN %s"), hostName, ip, pin);
+      snprintf_P(text, size, PSTR(SECRET_TEXT_STATUS), hostName, ip, pin);
       break;
     }
     case WIFI_STATE_HOTSPOT:

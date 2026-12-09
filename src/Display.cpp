@@ -18,6 +18,10 @@
 #include "Position.h"
 #include "Storage.h"
 
+#if ENABLE_SERIAL_DEBUG && HAS_WIFI
+#include <LogMask.h>
+#endif
+
 static_assert(MATRIX_MODULES <= MAX72XX_MAX_DISPLAYS, "Max72xxPanel has buffers for MAX72XX_MAX_DISPLAYS");
 const int CHAR_WIDTH = 6;                       // 5x7 font: 5 columns per letter plus 1 blank column
 const unsigned long SCROLL_FRAME_MS = 35;       // Scrolling text moves 1 pixel this often
@@ -215,26 +219,17 @@ void redrawClock() {
 // ============================================================================
 
 #if ENABLE_SERIAL_DEBUG && HAS_WIFI
-/**
- * Prints a scroll text to the serial log with the digits after "PIN" and "PASSWORD"
- * as stars, so a log pasted into an issue does not give away the web PIN or the
- * hotspot password.
- */
-static void printScrollText(const char* text) {
-  const char* p = text;
-  while (*p) {
-    const char* digits = nullptr;
-    if (p == text || p[-1] == ' ') {
-      if (strncmp(p, "PIN ", 4) == 0) digits = p + 4;
-      else if (strncmp(p, "PASSWORD ", 9) == 0) digits = p + 9;
-    }
-    if (digits) {
-      Serial.write(p, digits - p);
-      for (p = digits; *p >= '0' && *p <= '9'; p++) Serial.write('*');
-    } else {
-      Serial.write(*p++);
-    }
+static void printPiece(const char* piece, size_t length, bool hide) {
+  if (!hide) {
+    Serial.write(piece, length);
+    return;
   }
+  while (length--) Serial.write('*');
+}
+
+/** Prints a scroll text to the serial log with the web PIN and the hotspot password as stars */
+static void printScrollText(const char* text) {
+  maskSecrets(text, printPiece);
   Serial.println();
 }
 #endif
