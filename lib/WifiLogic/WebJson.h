@@ -63,8 +63,8 @@ void writeAlarmsJson(JsonOut& out, const AlarmSetting* alarms, uint8_t count, ui
 /** @brief GET /api/reminders */
 void writeRemindersJson(JsonOut& out, const Reminder* reminders, uint8_t count, uint32_t version);
 
-/** @brief GET /api/settings. The Wi-Fi password and the PIN are never in it. */
-void writeSettingsJson(JsonOut& out, const Settings& settings, bool is24Hour);
+/** @brief GET /api/settings, with the board's CPU speeds. The Wi-Fi password and the PIN are never in it. */
+void writeSettingsJson(JsonOut& out, const Settings& settings, bool is24Hour, const CpuSpeeds& speeds);
 
 /** @brief Where the clock is with the MQTT broker */
 enum HaStateView : uint8_t { HA_STATE_OFF, HA_STATE_NO_WIFI, HA_STATE_CONNECTING, HA_STATE_ONLINE, HA_STATE_WAITING };

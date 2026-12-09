@@ -1,1 +1,1 @@
-{"zone":"Asia/Kolkata","rule":"IST-5:30","h24":true,"dayBri":10,"nightBri":5,"briMode":"sun","nightFrom":21,"nightTo":7,"chime":false,"infoEvery":150,"welcome":"Arduino 32x8 GPS Clock","saving":false,"ha":false,"lat":17.39,"lon":78.49}
+{"zone":"Asia/Kolkata","rule":"IST-5:30","h24":true,"dayBri":10,"nightBri":5,"briMode":"sun","nightFrom":21,"nightTo":7,"chime":false,"infoEvery":150,"welcome":"Arduino 32x8 GPS Clock","saving":false,"cpu":0,"cpuOwn":240,"cpuTop":240,"ha":false,"lat":17.39,"lon":78.49}

@@ -128,7 +128,7 @@ void setup() {
   buzzerBegin();
   ldrBegin();
   #if HAS_WIFI
-  if (storageSettings()->powerSaving) cpuSpeed(true);
+  cpuSpeedFromSettings();
   chimeFromSettings();
   lightRangeFromSettings();
   #endif

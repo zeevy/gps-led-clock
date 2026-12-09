@@ -170,7 +170,7 @@ static void test_every_rule_of_the_zone_list() {
     uint16_t changed = 0;
     FlashText error = nullptr;
     FormField fields[] = { { "zone", name }, { "rule", rule } };
-    TEST_ASSERT_TRUE_MESSAGE(applySettingsForm(fields, 2, &s, &h24, &changed, &error), message);
+    TEST_ASSERT_TRUE_MESSAGE(applySettingsForm(fields, 2, &s, CpuSpeeds{ 240, 240 }, &h24, &changed, &error), message);
 
     const char* p = skipName(rule);
     long standard = 0;

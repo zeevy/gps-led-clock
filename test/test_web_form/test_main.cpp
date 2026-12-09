@@ -23,9 +23,11 @@ static Settings configDefaults() {
   return d;
 }
 
+static const CpuSpeeds ESP32_SPEEDS = { 240, 240 };
+
 static bool applyForm(const FormField* fields, uint8_t count, Settings* s, bool* h24, uint16_t* changed,
                       FlashText* error) {
-  return applySettingsForm(fields, count, s, h24, changed, error);
+  return applySettingsForm(fields, count, s, ESP32_SPEEDS, h24, changed, error);
 }
 
 static void test_settings_form_applies_every_field() {
@@ -37,9 +39,9 @@ static void test_settings_form_applies_every_field() {
     { "zone", "Australia/Sydney" }, { "rule", "AEST-10AEDT,M10.1.0,M4.1.0/3" }, { "h24", "1" },
     { "dayBri", "15" }, { "nightBri", "0" }, { "briMode", "ldr" }, { "nightFrom", "22" }, { "nightTo", "6" },
     { "chime", "1" }, { "infoEvery", "300" }, { "welcome", "Hi \xE2\x80\x93 there" }, { "saving", "1" },
-    { "lat", "-33.8688" }, { "lon", "151.2093" },
+    { "lat", "-33.8688" }, { "lon", "151.2093" }, { "cpu", "160" },
   };
-  TEST_ASSERT_TRUE(applyForm(fields, 14, &s, &h24, &changed, &error));
+  TEST_ASSERT_TRUE(applyForm(fields, 15, &s, &h24, &changed, &error));
   TEST_ASSERT_EQUAL_STRING("Australia/Sydney", s.zoneName);
   TEST_ASSERT_EQUAL_STRING("AEST-10AEDT,M10.1.0,M4.1.0/3", s.zoneRule);
   TEST_ASSERT_TRUE(h24);
@@ -52,10 +54,11 @@ static void test_settings_form_applies_every_field() {
   TEST_ASSERT_EQUAL_UINT16(300, s.infoEverySeconds);
   TEST_ASSERT_EQUAL_STRING("Hi - there", s.welcomeText);
   TEST_ASSERT_EQUAL_UINT8(1, s.powerSaving);
+  TEST_ASSERT_EQUAL_UINT8(160, s.cpuMhz);
   TEST_ASSERT_EQUAL_FLOAT(-33.87f, s.latitude);  // kept to 2 decimals, about 1 km
   TEST_ASSERT_EQUAL_FLOAT(151.21f, s.longitude);
   TEST_ASSERT_EQUAL_HEX16(CHANGED_ZONE | CHANGED_FORMAT | CHANGED_BRIGHTNESS | CHANGED_CHIME | CHANGED_INFO |
-                            CHANGED_WELCOME | CHANGED_POWER | CHANGED_POSITION,
+                            CHANGED_WELCOME | CHANGED_POWER | CHANGED_POSITION | CHANGED_CPU,
                           changed);
 
   // The same values again change nothing
@@ -523,12 +526,45 @@ static void test_power_saving_stays_off_with_home_assistant() {
   FormField fields[] = { { "saving", "1" } };
   uint16_t changed = 0;
   FlashText error = nullptr;
-  TEST_ASSERT_FALSE(applySettingsForm(fields, 1, &s, &h24, &changed, &error));
+  TEST_ASSERT_FALSE(applySettingsForm(fields, 1, &s, ESP32_SPEEDS, &h24, &changed, &error));
   TEST_ASSERT_EQUAL_STRING("Power saving stays off while Home Assistant is on.", flashAddress(error));
   TEST_ASSERT_EQUAL_UINT8(0, s.powerSaving);
 
   FormField offAgain[] = { { "saving", "0" } };  // off is always fine
-  TEST_ASSERT_TRUE(applySettingsForm(offAgain, 1, &s, &h24, &changed, &error));
+  TEST_ASSERT_TRUE(applySettingsForm(offAgain, 1, &s, ESP32_SPEEDS, &h24, &changed, &error));
+}
+
+static void test_cpu_speed_from_the_list_only() {
+  Settings s = configDefaults();
+  bool h24 = true;
+  uint16_t changed = 0;
+  FlashText error = nullptr;
+  FormField slower[] = { { "cpu", "160" } };
+  TEST_ASSERT_TRUE(applyForm(slower, 1, &s, &h24, &changed, &error));
+  TEST_ASSERT_EQUAL_UINT8(160, s.cpuMhz);
+  TEST_ASSERT_EQUAL_HEX16(CHANGED_CPU, changed);
+
+  FormField own[] = { { "cpu", "240" } };  // the board's own speed is kept as 0
+  TEST_ASSERT_TRUE(applyForm(own, 1, &s, &h24, &changed, &error));
+  TEST_ASSERT_EQUAL_UINT8(0, s.cpuMhz);
+  TEST_ASSERT_EQUAL_HEX16(CHANGED_CPU, changed);
+
+  TEST_ASSERT_TRUE(applyForm(own, 1, &s, &h24, &changed, &error));
+  TEST_ASSERT_EQUAL_HEX16(0, changed);  // the same speed again changes nothing
+
+  const char* wrong[] = { "120", "300", "336", "", "fast", "-80", "4294967376" };  // 336 would be 80 cut to a byte
+  for (const char* value : wrong) {
+    FormField field[] = { { "cpu", value } };
+    TEST_ASSERT_FALSE_MESSAGE(applyForm(field, 1, &s, &h24, &changed, &error), value);
+    TEST_ASSERT_EQUAL_STRING("Pick a CPU speed from the list.", flashAddress(error));
+  }
+  TEST_ASSERT_EQUAL_UINT8(0, s.cpuMhz);
+
+  FormField top[] = { { "cpu", "240" } };
+  TEST_ASSERT_FALSE(applySettingsForm(top, 1, &s, CpuSpeeds{ 160, 160 }, &h24, &changed, &error));  // an ESP32-C3
+  FormField c3own[] = { { "cpu", "160" } };
+  TEST_ASSERT_TRUE(applySettingsForm(c3own, 1, &s, CpuSpeeds{ 160, 160 }, &h24, &changed, &error));
+  TEST_ASSERT_EQUAL_UINT8(0, s.cpuMhz);
 }
 
 int main() {
@@ -551,5 +587,6 @@ int main() {
   RUN_TEST(test_new_broker_needs_the_password_again);
   RUN_TEST(test_list_version_must_match_when_sent);
   RUN_TEST(test_power_saving_stays_off_with_home_assistant);
+  RUN_TEST(test_cpu_speed_from_the_list_only);
   return UNITY_END();
 }

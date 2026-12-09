@@ -15,15 +15,15 @@ import { Field, useChanged } from '../ui/fields.jsx';
 import { HaRows } from './homeassistant.jsx';
 
 // Each group: its name and icon on its tile, the names of its settings for
-// the line under its name, and its rows. `typed`: it has text that goes to
-// the clock with its own Save button.
+// the line under its name (a function when it depends on the board), and its
+// rows. `typed`: it has text that goes to the clock with its own Save button.
 const GROUPS = [
   { name: 'Time', icon: 'clock', rows: ['Time zone', 'Clock face'], view: TimeRows },
   { name: 'Brightness', icon: 'sun', rows: ['Dim by', 'Day brightness', 'Night brightness', 'Night hours'], view: BrightnessRows },
   { name: 'Sound', icon: 'volume-2', rows: ['Hourly chime'], view: SoundRows },
   { name: 'Scroll', icon: 'scroll-text', rows: ['Info scroll', 'Welcome text'], view: ScrollRows, typed: true },
   { name: 'Place', icon: 'map-pin', rows: ['Place for sun times'], view: PlaceRows, typed: true },
-  { name: 'Power', icon: 'power', rows: ['Power saving'], view: PowerRows },
+  { name: 'Power', icon: 'power', rows: (st) => (st.cpuTop > 80 ? ['Power saving', 'CPU speed'] : ['Power saving']), view: PowerRows },
   { name: 'Home Assistant', icon: 'house', rows: ['Home Assistant', 'Broker', 'Login'], view: HaRows, typed: true },
 ];
 
@@ -34,12 +34,13 @@ export function Settings() {
   const [name, setName] = useState(GROUPS[0].name);
   if (!st) return <Card>{error ? <Unread what="settings" again={again} /> : <Loading />}</Card>;
   const here = GROUPS.find((g) => g.name === name);
+  const rows = typeof here.rows === 'function' ? here.rows(st) : here.rows;
   return (
     <div class="grid grid-cols-1 gap-4">
       <Card>
         <div class="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_26rem] md:items-center">
           <div class="grid min-w-0 grid-cols-1 gap-3">
-            <StatusHead icon={here.icon} title={here.name} sub={`${many(here.rows.length)} · ${here.rows.join(', ')}`} />
+            <StatusHead icon={here.icon} title={here.name} sub={`${many(rows.length)} · ${rows.join(', ')}`} />
             <p class="flex flex-wrap items-center gap-2 text-sm text-muted">
               <Chip tone="good">Saved</Chip>
               {here.typed ? 'Typed text goes with its Save button' : 'A change goes to the clock at once'}
@@ -383,6 +384,28 @@ function PowerRows({ st }) {
           onClose={() => setAsking(false)}
         />
       )}
+      {st.cpuTop > 80 && <CpuRow st={st} />}
     </>
+  );
+}
+
+// The D1 mini has no choice, so it gets no row. The board's own speed is
+// saved as 0.
+function CpuRow({ st }) {
+  const speeds = [80, 160, 240].filter((mhz) => mhz <= st.cpuTop);
+  const words = (mhz) => `${mhz} MHz`;
+  const now = st.cpu || st.cpuOwn;
+  const pick = (o) => {
+    const mhz = speeds.find((m) => words(m) === o);
+    save({ cpu: mhz }, { cpu: mhz === st.cpuOwn ? 0 : mhz });
+  };
+  return (
+    <SettingRow
+      icon="cpu"
+      title="CPU speed"
+      note={st.saving ? 'Power saving runs it at 80 MHz while it is on.' : `A lower speed uses a little less power. ${st.cpuOwn} MHz is the board's own speed.`}
+    >
+      <Segmented label="CPU speed" options={speeds.map(words)} value={words(now)} onChange={pick} />
+    </SettingRow>
   );
 }

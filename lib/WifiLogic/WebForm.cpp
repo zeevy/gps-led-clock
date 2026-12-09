@@ -94,8 +94,8 @@ static void note(uint16_t* changed, uint16_t bit, bool differs) {
   if (differs) *changed |= bit;
 }
 
-bool applySettingsForm(const FormField* fields, uint8_t count, Settings* settings, bool* is24Hour,
-                       uint16_t* changed, FlashText* error) {
+bool applySettingsForm(const FormField* fields, uint8_t count, Settings* settings, const CpuSpeeds& speeds,
+                       bool* is24Hour, uint16_t* changed, FlashText* error) {
   Settings next = *settings;
   bool format24 = *is24Hour;
   uint16_t bits = 0;
@@ -206,6 +206,16 @@ bool applySettingsForm(const FormField* fields, uint8_t count, Settings* setting
     }
     note(&bits, CHANGED_POWER, on != (next.powerSaving != 0));
     next.powerSaving = on ? 1 : 0;
+  }
+
+  if ((value = formValue(fields, count, F("cpu")))) {
+    if (!readNumber(value, 255, &number) || !cpuSpeedAllowed(speeds, (uint8_t)number)) {
+      *error = F("Pick a CPU speed from the list.");
+      return false;
+    }
+    uint8_t mhz = number == speeds.own ? 0 : (uint8_t)number;  // the board's own stays 0
+    note(&bits, CHANGED_CPU, mhz != next.cpuMhz);
+    next.cpuMhz = mhz;
   }
 
   const char* lat = formValue(fields, count, F("lat"));

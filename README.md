@@ -248,7 +248,7 @@ Use the address or the clock's own name, with `.local` or your router's domain s
 | Screen | What is on it |
 |---|---|
 | Home | The clock face as it is on the matrix, the time and where it comes from, the GPS, the next alarm and the Wi-Fi signal. A button sets the clock from the phone's time |
-| Settings | In 7 groups, one at a time: Time (time zone, 12 or 24 hour), Brightness (day and night brightness, dim by sun, hours or light sensor, the night hours), Sound (the hourly chime), Scroll (how often the info scroll comes, the welcome text), Place (for the sun times), Power (power saving) and Home Assistant (the MQTT broker and its login) |
+| Settings | In 7 groups, one at a time: Time (time zone, 12 or 24 hour), Brightness (day and night brightness, dim by sun, hours or light sensor, the night hours), Sound (the hourly chime), Scroll (how often the info scroll comes, the welcome text), Place (for the sun times), Power (power saving, and the CPU speed on the ESP32 boards) and Home Assistant (the MQTT broker and its login) |
 | Wi-Fi | The networks nearby, and joining another one |
 | Alarms | Up to 8 alarms: the time, the days, and a switch to turn one off without deleting it |
 | Reminders | Up to 8 reminders: once, on weekdays, monthly or yearly, with the time, a countdown and the text |

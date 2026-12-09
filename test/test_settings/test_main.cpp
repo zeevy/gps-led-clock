@@ -47,6 +47,7 @@ static void assertVersion2Defaults(const Settings& s) {
   TEST_ASSERT_EQUAL_UINT8(7, s.nightEndHour);
   TEST_ASSERT_EQUAL_UINT8(0, s.hourlyChime);
   TEST_ASSERT_EQUAL_UINT8(0, s.powerSaving);
+  TEST_ASSERT_EQUAL_UINT8(0, s.cpuMhz);  // the board's own speed
   TEST_ASSERT_EQUAL_UINT16(150, s.infoEverySeconds);
   TEST_ASSERT_EQUAL_STRING("HELLO", s.welcomeText);
 }
@@ -112,6 +113,7 @@ static void test_settings_layout_never_moves() {
   TEST_ASSERT_EQUAL_UINT32(232, offsetof(Settings, nightEndHour));
   TEST_ASSERT_EQUAL_UINT32(233, offsetof(Settings, hourlyChime));
   TEST_ASSERT_EQUAL_UINT32(234, offsetof(Settings, powerSaving));
+  TEST_ASSERT_EQUAL_UINT32(235, offsetof(Settings, cpuMhz));
   TEST_ASSERT_EQUAL_UINT32(236, offsetof(Settings, infoEverySeconds));
   TEST_ASSERT_EQUAL_UINT32(238, offsetof(Settings, welcomeText));
   TEST_ASSERT_EQUAL_UINT32(271, offsetof(Settings, spare3));
@@ -220,6 +222,7 @@ static void test_settings_values_out_of_range_take_the_defaults() {
   bad.nightEndHour = 99;
   bad.hourlyChime = 2;
   bad.powerSaving = 7;
+  bad.cpuMhz = 100;
   bad.infoEverySeconds = 29;
   memset(bad.zoneName, 'Z', ZONE_NAME_SIZE);       // no end mark
   memset(bad.welcomeText, 'W', WELCOME_TEXT_SIZE);  // no end mark
@@ -235,6 +238,7 @@ static void test_settings_values_out_of_range_take_the_defaults() {
   TEST_ASSERT_EQUAL_UINT8(7, s.nightEndHour);
   TEST_ASSERT_EQUAL_UINT8(0, s.hourlyChime);
   TEST_ASSERT_EQUAL_UINT8(0, s.powerSaving);
+  TEST_ASSERT_EQUAL_UINT8(0, s.cpuMhz);  // the board's own speed
   TEST_ASSERT_EQUAL_UINT16(150, s.infoEverySeconds);
   TEST_ASSERT_EQUAL_STRING("", s.zoneName);  // an empty rule takes the default zone, name and rule
   TEST_ASSERT_EQUAL_STRING("IST-5:30", s.zoneRule);
@@ -573,6 +577,28 @@ static void test_position_kept_to_2_decimals() {
   TEST_ASSERT_TRUE(isnan(roundedPosition(NAN)));                   // no position stays none
 }
 
+static void test_cpu_speed_rules() {
+  const CpuSpeeds s3 = { 240, 240 };
+  const CpuSpeeds c3 = { 160, 160 };
+  const CpuSpeeds d1 = { 80, 80 };
+  TEST_ASSERT_TRUE(cpuSpeedAllowed(s3, 0));
+  TEST_ASSERT_TRUE(cpuSpeedAllowed(s3, 80));
+  TEST_ASSERT_TRUE(cpuSpeedAllowed(s3, 160));
+  TEST_ASSERT_TRUE(cpuSpeedAllowed(s3, 240));
+  TEST_ASSERT_FALSE(cpuSpeedAllowed(s3, 120));
+  TEST_ASSERT_FALSE(cpuSpeedAllowed(c3, 240));  // the C3 and C6 stop at 160
+  TEST_ASSERT_TRUE(cpuSpeedAllowed(c3, 160));
+  TEST_ASSERT_FALSE(cpuSpeedAllowed(d1, 160));
+  TEST_ASSERT_TRUE(cpuSpeedAllowed(d1, 80));
+
+  TEST_ASSERT_EQUAL_UINT8(240, cpuSpeedToRun(s3, 0, false));   // nothing saved: the board's own
+  TEST_ASSERT_EQUAL_UINT8(160, cpuSpeedToRun(s3, 160, false));
+  TEST_ASSERT_EQUAL_UINT8(80, cpuSpeedToRun(s3, 240, true));   // power saving wins
+  TEST_ASSERT_EQUAL_UINT8(80, cpuSpeedToRun(s3, 0, true));
+  TEST_ASSERT_EQUAL_UINT8(160, cpuSpeedToRun(c3, 240, false));  // a save from a faster board
+  TEST_ASSERT_EQUAL_UINT8(80, cpuSpeedToRun(d1, 0, false));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_settings_layout_never_moves);
@@ -595,5 +621,6 @@ int main() {
   RUN_TEST(test_switched_off_alarm_gets_no_days_for_the_event_code);
   RUN_TEST(test_new_reminder_list_keeps_live_and_saved_days_apart);
   RUN_TEST(test_position_kept_to_2_decimals);
+  RUN_TEST(test_cpu_speed_rules);
   return UNITY_END();
 }

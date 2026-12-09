@@ -67,7 +67,9 @@
 //   hardwareRandom()  a random number from the hardware, for the hotspot password,
 //                     the web PIN and the web session. Call it with the radio on,
 //                     which feeds the random number generator.
-//   cpuSpeed(slow)    the CPU at 80 MHz for power saving, or back at its normal speed
+//   CPU_TOP_MHZ       the fastest CPU speed the Settings screen offers
+//   cpuOwnMhz()       the board's own CPU speed, as it started
+//   setCpuSpeed(mhz)  runs the CPU at 80, 160 or 240 MHz
 //   uptimeSeconds()   seconds since the start, for the web UI
 //   freeHeap()        free heap bytes, for the web UI
 
@@ -271,7 +273,12 @@ inline uint32_t hardwareRandom() {
   return RANDOM_REG32;
 }
 
-inline void cpuSpeed(bool) {}  // the D1 mini runs at 80 MHz already
+// The D1 mini runs at 80 MHz. 160 MHz is not offered until it is checked on a board.
+const uint8_t CPU_TOP_MHZ = 80;
+inline uint8_t cpuOwnMhz() {
+  return 80;
+}
+inline void setCpuSpeed(uint8_t) {}
 
 // The core's soft watchdog (about 3 s) and the chip's (about 8 s) already restart a loop
 // that hangs. delay(), yield() and each return from loop() feed them.
@@ -400,10 +407,21 @@ inline void readMac(uint8_t* mac) {
   esp_read_mac(mac, ESP_MAC_WIFI_STA);
 }
 
-inline void cpuSpeed(bool slow) {
-  static uint32_t normalMhz = 0;  // the board's own speed, read before the first change
-  if (normalMhz == 0) normalMhz = getCpuFrequencyMhz();
-  setCpuFrequencyMhz(slow ? 80 : normalMhz);
+#if CONFIG_IDF_TARGET_ESP32C3 || CONFIG_IDF_TARGET_ESP32C6
+const uint8_t CPU_TOP_MHZ = 160;
+#else
+const uint8_t CPU_TOP_MHZ = 240;
+#endif
+
+// Read at the first call, before setCpuSpeed() changes it
+inline uint8_t cpuOwnMhz() {
+  static const uint8_t own = (uint8_t)getCpuFrequencyMhz();
+  return own;
+}
+
+inline void setCpuSpeed(uint8_t mhz) {
+  cpuOwnMhz();
+  setCpuFrequencyMhz(mhz);  // returns at once when it runs at that speed already
 }
 
 inline uint32_t uptimeSeconds() {
