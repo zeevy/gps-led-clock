@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { ha, save, useSettings } from '../data/reads.js';
 import { act, say } from '../data/act.js';
 import { hour, WELCOME_MAX, welcomeText } from '../data/format.js';
+import LIMITS from '../data/limits.json';
 import { withMotion } from '../data/motion.js';
 import { phoneZone, ZONE_NAMES, ZONES } from '../data/zone.js';
 import { Ask, Banner, Button, Card, Chip, Icon, INPUT, Loading, Modal, Segmented, Select, SettingRow, Slider, StatusHead, Switch, Unread, useQuiet } from '../ui/kit.jsx';
@@ -159,10 +160,10 @@ function BrightnessRows({ st }) {
       <SettingRow icon="sun-moon" title="Dim by" note={noPlace ? 'Set the place under Place. Without it the clock cannot tell sunset.' : MODE_NOTE[st.briMode]} warn={noPlace}>
         <Segmented label="Dim by" options={Object.keys(MODES)} value={mode} onChange={(o) => save({ briMode: MODES[o] })} />
       </SettingRow>
-      <SettingRow icon="sun" title="Day brightness" note="0 is the lowest, 15 the highest">
+      <SettingRow icon="sun" title="Day brightness" note={`0 is the lowest, ${LIMITS.brightnessMax} the highest`}>
         <Level label="Day brightness" value={st.dayBri} field="dayBri" />
       </SettingRow>
-      <SettingRow icon="moon" title="Night brightness" note="0 is the lowest, 15 the highest">
+      <SettingRow icon="moon" title="Night brightness" note={`0 is the lowest, ${LIMITS.brightnessMax} the highest`}>
         <Level label="Night brightness" value={st.nightBri} field="nightBri" />
       </SettingRow>
       <SettingRow icon="moon-star" title="Night hours" note="For Hours, and the quiet hours of the chime">
@@ -175,7 +176,7 @@ function BrightnessRows({ st }) {
   );
 }
 
-// A brightness, 0 to 15, as a slider. It is sent once the finger stops.
+// A brightness, 0 to the clock's highest, as a slider. It is sent once the finger stops.
 function Level({ label, value, field }) {
   const [held, setHeld] = useState(null);
   const quiet = useQuiet(async (v) => {
@@ -188,7 +189,7 @@ function Level({ label, value, field }) {
       <Slider
         label={label}
         min={0}
-        max={15}
+        max={LIMITS.brightnessMax}
         value={now}
         onInput={(v) => {
           setHeld(v);
@@ -409,10 +410,10 @@ const HA_STATE = {
 // While it is on and not online, the state is read again this often.
 const HA_EVERY_MS = 5000;
 // The port when the box is left empty.
-const HA_PORT = 1883;
+const HA_PORT = LIMITS.haPort;
 // What the clock takes: a broker is a name or an IPv4 address, the user and
-// the password are plain ASCII. Each is up to 63 characters.
-const HA_MAX = 63;
+// the password are plain ASCII. Each is up to HA_MAX characters.
+const HA_MAX = LIMITS.haTextMax;
 const BROKER = /^[A-Za-z0-9._-]*$/;
 const PLAIN = /^[\x20-\x7E]*$/;
 const NOT_PLAIN = 'Use plain letters, digits and signs only.';

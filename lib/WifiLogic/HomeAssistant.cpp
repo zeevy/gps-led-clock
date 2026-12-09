@@ -143,7 +143,7 @@ bool haDiscoveryPayload(HaEntity entity, const HaDevice& device, char* payload, 
   out.text("name", "GPS Clock");
   if (entity == HA_TEXT) {
     // The whole device block once. The other messages name the device by its id.
-    out.text("mf", "gps-led-clock");
+    out.text("mf", device.name);
     out.text("mdl", "32x8 LED GPS clock");
     if (device.board) out.text("hw", device.board);
     if (device.version) out.text("sw", device.version);
@@ -153,7 +153,7 @@ bool haDiscoveryPayload(HaEntity entity, const HaDevice& device, char* payload, 
   }
   out.endObject();
   out.beginObject("o");
-  out.text("name", "gps-led-clock");
+  out.text("name", device.name);
   out.endObject();
   out.endObject();
   return out.ok();

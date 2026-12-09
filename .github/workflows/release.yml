@@ -36,13 +36,14 @@ jobs:
       - name: Name the release files
         run: |
           TAG="${GITHUB_REF_NAME}"
+          NAME=$(python3 tools/boards.py name)
           mkdir -p release
-          # artifacts/firmware-<env>/firmware.<ext> -> gps-led-clock-<tag>-<env>.<ext>
+          # artifacts/firmware-<env>/firmware.<ext> -> <name>-<tag>-<env>.<ext>, the name from platformio.ini
           for dir in artifacts/firmware-*; do
             env="${dir#artifacts/firmware-}"
             for f in "$dir"/firmware.*; do
               ext="${f##*/firmware}"
-              cp "$f" "release/gps-led-clock-${TAG}-${env}${ext}"
+              cp "$f" "release/${NAME}-${TAG}-${env}${ext}"
             done
           done
           ls -lh release/
@@ -59,10 +60,10 @@ jobs:
 
           ## Arduino Nano (nanoatmega328)
 
-          Flash `gps-led-clock-@TAG@-nanoatmega328.hex`. Wire the GPS TX to pin 8. The GPS module must send at 9600 baud.
+          Flash `@NAME@-@TAG@-nanoatmega328.hex`. Wire the GPS TX to pin 8. The GPS module must send at 9600 baud.
 
           ```
-          avrdude -c arduino -p atmega328p -P /dev/ttyUSB0 -b 115200 -U flash:w:gps-led-clock-@TAG@-nanoatmega328.hex
+          avrdude -c arduino -p atmega328p -P /dev/ttyUSB0 -b 115200 -U flash:w:@NAME@-@TAG@-nanoatmega328.hex
           ```
 
           Use `-b 57600` if your Nano has the older bootloader. Replace `/dev/ttyUSB0` with your serial port (`/dev/tty.usbserial-*` on macOS, `COM3` and so on on Windows).
@@ -73,18 +74,18 @@ jobs:
 
           ## Wemos D1 mini (d1_mini)
 
-          Flash `gps-led-clock-@TAG@-d1_mini.bin` at 0x0 with [esptool](https://docs.espressif.com/projects/esptool/) (`pip install esptool`). The saved settings stay. A clock that already runs a release with the web firmware update can also take this file on its web page (System, Update).
+          Flash `@NAME@-@TAG@-d1_mini.bin` at 0x0 with [esptool](https://docs.espressif.com/projects/esptool/) (`pip install esptool`). The saved settings stay. A clock that already runs a release with the web firmware update can also take this file on its web page (System, Update).
 
           ```
-          esptool --port /dev/ttyUSB0 write-flash 0x0 gps-led-clock-@TAG@-d1_mini.bin
+          esptool --port /dev/ttyUSB0 write-flash 0x0 @NAME@-@TAG@-d1_mini.bin
           ```
 
           ## ESP32 boards (esp32dev, lolin_s2_mini, esp32s3, esp32s3_usb, esp32c3, esp32c6)
 
           Each board has two files:
 
-          - `gps-led-clock-@TAG@-<env>.factory.bin` is for a new board. Flash it at 0x0. It has the bootloader and the partition table, and it clears the saved settings.
-          - `gps-led-clock-@TAG@-<env>.bin` is the app only, for an update. Upload it on the clock's web page (System, Update), or flash it at 0x10000. The saved settings stay.
+          - `@NAME@-@TAG@-<env>.factory.bin` is for a new board. Flash it at 0x0. It has the bootloader and the partition table, and it clears the saved settings.
+          - `@NAME@-@TAG@-<env>.bin` is the app only, for an update. Upload it on the clock's web page (System, Update), or flash it at 0x10000. The saved settings stay.
 
           After an update from the web page the clock may run from its second app slot, and then a flash at 0x10000 does not take effect. Clear the slot choice first with `esptool --port /dev/ttyUSB0 erase-region 0xe000 0x2000`, then flash at 0x10000. The saved settings stay. Or flash the factory file.
 
@@ -95,13 +96,14 @@ jobs:
           Going back to an older release resets the saved settings, so set up the Wi-Fi again.
 
           ```
-          esptool --port /dev/ttyUSB0 write-flash 0x0 gps-led-clock-@TAG@-esp32dev.factory.bin
-          esptool --port /dev/ttyUSB0 write-flash 0x10000 gps-led-clock-@TAG@-esp32dev.bin
+          esptool --port /dev/ttyUSB0 write-flash 0x0 @NAME@-@TAG@-esp32dev.factory.bin
+          esptool --port /dev/ttyUSB0 write-flash 0x10000 @NAME@-@TAG@-esp32dev.bin
           ```
 
           If esptool cannot connect, hold the BOOT button, press and let go of RESET, then let go of BOOT. Boards with USB on the chip (S2 mini, S3, C3, C6) often need this.
           EOF
-          sed -i "s/@TAG@/${TAG}/g" release-notes.md
+          NAME=$(python3 tools/boards.py name)
+          sed -i "s/@TAG@/${TAG}/g; s/@NAME@/${NAME}/g" release-notes.md
           if [ -n "$PREV_TAG" ]; then
             {
               echo

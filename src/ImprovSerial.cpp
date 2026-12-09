@@ -22,9 +22,6 @@
 #include "ClockApi.h"
 #include "WifiNet.h"
 
-// The install page tells an update from a new install by this name: the same as in its manifest.json
-static const char FIRMWARE_NAME[] = "gps-led-clock";
-
 static const Settings* settings = nullptr;
 static ImprovReader reader;
 static ImprovJoinWatch watch;
@@ -139,6 +136,7 @@ static void runCommand(uint32_t nowMs) {
       sendCurrentState();
       break;
     case IMPROV_GET_INFO: {
+      // The install page tells an update from a new install by the name: the same as in its manifest.json
       const char* texts[] = { FIRMWARE_NAME, FIRMWARE_VERSION, CHIP_NAME, netHostName() };
       sendResult(IMPROV_GET_INFO, texts, 4);
       break;

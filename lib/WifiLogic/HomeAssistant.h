@@ -51,7 +51,11 @@ struct HaDevice {
   const char* version;  // the firmware version
   const char* board;    // the PlatformIO env name
   const char* address;  // the IP address, for the link to the web page; nullptr for none
+  const char* name;     // the firmware name, never nullptr, at most HA_NAME_SIZE with the end mark
 };
+
+/** @brief Every discovery message has room for a firmware name of 32 characters */
+const size_t HA_NAME_SIZE = 33;
 
 /** @brief "homeassistant/<platform>/gps_clock_<id>/<key>/config". false when it does not fit. */
 bool haDiscoveryTopic(HaEntity entity, const char* id, char* topic, size_t size);

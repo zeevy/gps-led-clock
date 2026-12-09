@@ -5,6 +5,7 @@ import { state } from '../data/clock.js';
 import { wifi } from '../data/reads.js';
 import { act } from '../data/act.js';
 import { bars, WIFI } from '../data/format.js';
+import LIMITS from '../data/limits.json';
 import { Button, Card, FactRows, Icon, INPUT, Loading, Spinner, StatusHead, Unread } from '../ui/kit.jsx';
 import { WifiSignal } from '../ui/signal.jsx';
 
@@ -158,7 +159,7 @@ function JoinForm({ saved, name, setName, passRef }) {
     <form onSubmit={submit} class="grid gap-4">
       <label class="grid gap-1">
         <span class="label">Network name</span>
-        <input class={INPUT} value={name} onInput={(e) => setName(e.currentTarget.value)} autocomplete="off" autocapitalize="none" autocorrect={false} spellcheck={false} maxLength={32} />
+        <input class={INPUT} value={name} onInput={(e) => setName(e.currentTarget.value)} autocomplete="off" autocapitalize="none" autocorrect={false} spellcheck={false} maxLength={LIMITS.wifiNameMax} />
       </label>
       <label class="grid gap-1">
         <span class="label">Password</span>
@@ -174,7 +175,7 @@ function JoinForm({ saved, name, setName, passRef }) {
           autocapitalize="none"
           autocorrect={false}
           spellcheck={false}
-          maxLength={64}
+          maxLength={LIMITS.wifiPasswordMax}
         />
       </label>
       {error && <p class="text-sm text-bad">{error}</p>}

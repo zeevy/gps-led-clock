@@ -16,6 +16,13 @@
 #include "Message.h"
 #include "Sun.h"
 
+// The error texts below quote these limits. A change here needs the texts changed too.
+static_assert(BRIGHTNESS_MAX == 15 && LAST_HOUR == 23 && LAST_MINUTE == 59 && COUNTDOWN_MAX_DAYS == 255,
+              "the error texts quote these limits");
+static_assert(INFO_EVERY_MIN_SECONDS == 30 && INFO_EVERY_MAX_SECONDS == 3600 && WELCOME_TEXT_SIZE == 33 &&
+                  REMINDER_TEXT_SIZE == 33 && HA_HOST_SIZE == 64 && HA_LOGIN_SIZE == 64,
+              "the error texts quote these limits");
+
 const char* formValue(const FormField* fields, uint8_t count, const char* name) {
   for (uint8_t i = 0; i < count; i++) {
     if (strcmp(fields[i].name, name) == 0) return fields[i].value;
@@ -412,7 +419,7 @@ bool applyRemindersForm(const FormField* fields, uint8_t count, Reminder* remind
     }
     strcpy(copy, value);
     uint32_t numbers[7];  // days, year, day, month, hour, minute, countdown
-    static const uint32_t MAX[7] = { EVERY_DAY, LAST_YEAR, 31, 12, LAST_HOUR, LAST_MINUTE, 255 };
+    static const uint32_t MAX[7] = { EVERY_DAY, LAST_YEAR, 31, 12, LAST_HOUR, LAST_MINUTE, COUNTDOWN_MAX_DAYS };
     bool ok = splitAtCommas(copy, parts, 9) == 9;
     for (uint8_t k = 0; ok && k < 7; k++) ok = readNumber(parts[k + 1], 0xFFFF, &numbers[k]);
     if (!ok) {

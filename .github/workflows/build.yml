@@ -13,16 +13,35 @@ permissions:
   contents: read
 
 jobs:
+  boards:
+    name: Board list
+    runs-on: ubuntu-latest
+    outputs:
+      envs: ${{ steps.list.outputs.envs }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Read boards.json
+        id: list
+        # Fails when boards.json and the envs in platformio.ini differ. Then no
+        # board is built, and the required build checks stay open.
+        run: |
+          envs=$(python3 tools/boards.py ci)
+          echo "envs=$envs" >> "$GITHUB_OUTPUT"
+
   build:
     # Keep this name: branch protection requires "Build firmware (nanoatmega328)"
     name: Build firmware (${{ matrix.env }})
+    needs: boards
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        # nano_full, nano_ldr and nano_sun are CI only: the Nano with the most config.h
-        # allows (.github/ci/). They are checked like the Nano and never released.
-        env: [nanoatmega328, d1_mini, esp32dev, lolin_s2_mini, esp32s3, esp32s3_usb, esp32c3, esp32c6, nano_full, nano_ldr, nano_sun]
+        # Every env in boards.json. nano_full, nano_ldr and nano_sun are CI only: the Nano
+        # with the most config.h allows (.github/ci/). They are checked like the Nano and
+        # never released.
+        env: ${{ fromJSON(needs.boards.outputs.envs) }}
     env:
       # Added to build_src_flags in platformio.ini: a warning in src/ fails CI
       PLATFORMIO_BUILD_SRC_FLAGS: -Werror
@@ -172,7 +191,7 @@ jobs:
         run: python3 tools/web_page.py --check
 
       # The tests use replies made by the firmware's own JSON writers
-      - name: Test replies match the firmware
+      - name: Test replies and limits match the firmware
         run: python3 tools/web_mock.py --check
 
       - name: Page tests on a phone and a laptop

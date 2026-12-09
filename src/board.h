@@ -453,7 +453,8 @@ __attribute__((always_inline)) inline bool buttonDown() {
   return digitalRead(buttonPin()) == LOW;
 }
 
-// tools/build_info.py sets these: the release tag or the git commit, and the env name
+// tools/build_info.py sets these: the release tag or the git commit, and the env name.
+// It also sets FIRMWARE_NAME, which has no stand-in here: it must be the install page's name.
 #ifndef FIRMWARE_VERSION
 #define FIRMWARE_VERSION "dev"
 #endif

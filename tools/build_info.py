@@ -1,4 +1,7 @@
-"""Give the firmware its version and its board name, for the web UI.
+"""Give the firmware its name, its version and its board name.
+
+FIRMWARE_NAME: `name` in the [platformio] section of platformio.ini. Improv and Home
+Assistant send it, and the install page and the release files use the same name.
 
 FIRMWARE_VERSION: the release tag when CI builds a tag, else what `git describe --tags
 --always` says (the last tag and the commits since it, or the commit), else "dev" where
@@ -30,6 +33,7 @@ def version():
 
 env.Append(  # noqa: F821
     CPPDEFINES=[
+        ("FIRMWARE_NAME", env.StringifyMacro(env.GetProjectConfig().get("platformio", "name"))),  # noqa: F821
         ("FIRMWARE_VERSION", env.StringifyMacro(version())),  # noqa: F821
         ("FIRMWARE_BOARD", env.StringifyMacro(env["PIOENV"])),  # noqa: F821
     ]

@@ -1,6 +1,7 @@
 // Writes the replies the web page's tests use (web/mock/*.json) with the firmware's own
-// JSON writers, so the page and the firmware cannot drift apart. tools/web_mock.py
-// builds and runs it.
+// JSON writers, and the limits the page checks its forms against (limits.json) from the
+// firmware's constants, so the page and the firmware cannot drift apart.
+// tools/web_mock.py builds and runs it.
 //
 // The clock in these replies: an ESP32 DevKit on the home Wi-Fi in India, 15:30 local
 // time from the GPS, one alarm tomorrow at 06:30, the matrix showing 15:30.
@@ -8,6 +9,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "AccessPin.h"
 #include "ClockLogic.h"
 #include "Settings.h"
 #include "WebJson.h"
@@ -233,5 +235,23 @@ int main(int argc, char** argv) {
   JsonOut settingsHaOut(buffer, sizeof(buffer));
   writeSettingsJson(settingsHaOut, settings, true);
   ok &= write(dir, "settings-ha.json", settingsHaOut);
+  // The page has one limit for all the texts it scrolls, and one for the Home Assistant boxes
+  static_assert(WELCOME_TEXT_SIZE == REMINDER_TEXT_SIZE, "the page has one text limit");
+  static_assert(HA_HOST_SIZE == HA_LOGIN_SIZE, "the page has one limit for the broker, the user and the password");
+  JsonOut limitsOut(buffer, sizeof(buffer));
+  limitsOut.beginObject();
+  limitsOut.number("textMax", REMINDER_TEXT_SIZE - 1);
+  limitsOut.number("brightnessMax", BRIGHTNESS_MAX);
+  limitsOut.number("firstYear", FIRST_YEAR);
+  limitsOut.number("lastYear", LAST_YEAR);
+  limitsOut.number("countdownMax", COUNTDOWN_MAX_DAYS);
+  limitsOut.number("pinDigits", ACCESS_PIN_DIGITS);
+  limitsOut.number("wifiNameMax", WIFI_NAME_SIZE - 1);
+  limitsOut.number("wifiPasswordMax", WIFI_PASSWORD_SIZE - 1);
+  limitsOut.number("haTextMax", HA_HOST_SIZE - 1);
+  limitsOut.number("haPort", HA_DEFAULT_PORT);
+  limitsOut.endObject();
+  ok &= write(dir, "limits.json", limitsOut);
+
   return ok ? 0 : 1;
 }

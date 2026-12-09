@@ -79,7 +79,10 @@ jobs:
       - name: Download the release files
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download "$TAG" --pattern 'gps-led-clock-*' --dir release
+        # The release files start with the firmware name from platformio.ini
+        run: |
+          name=$(python3 tools/boards.py name)
+          gh release download "$TAG" --pattern "$name-*" --dir release
 
       - name: Build the page
         run: python3 tools/install_site.py --release release --tag "$TAG" --out _site
