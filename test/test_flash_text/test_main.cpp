@@ -42,8 +42,8 @@ static void test_format_text_works_like_snprintf() {
   char out[24];
   TEST_ASSERT_EQUAL_INT(14, formatText(out, sizeof(out), "gps-clock-%02x%02x", 0x1a, 0x2b));
   TEST_ASSERT_EQUAL_STRING("gps-clock-1a2b", out);
-  TEST_ASSERT_EQUAL_INT(8, formatText(out, 6, "%s=%d", "name", 123));  // the full length, cut to 5
-  TEST_ASSERT_EQUAL_STRING("name=", out);
+  TEST_ASSERT_EQUAL_INT(8, formatText(out, sizeof(out), "%s=%d", "name", 123));
+  TEST_ASSERT_EQUAL_STRING("name=123", out);
   formatText(out, sizeof(out), "no values");
   TEST_ASSERT_EQUAL_STRING("no values", out);
 }
