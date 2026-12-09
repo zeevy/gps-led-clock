@@ -260,7 +260,7 @@ The values on the Settings, Alarms, Reminders and Hardware screens are saved on 
 
 ### Firmware update
 
-On the System screen, Update takes the `.bin` file of a [release](https://github.com/zeevy/gps-led-clock/releases) for the clock's board: `gps-led-clock-<tag>-<board>.bin`, not the `.factory.bin`. The page checks the file before it sends it, and the clock checks it again as it comes in, so a file for another board is refused. The matrix shows a bar while the clock writes, then it restarts into the new firmware. The saved settings stay.
+On the System screen, Update takes the `.bin` file of a [release](https://github.com/zeevy/gps-led-clock/releases) for the clock's board: `gps-led-clock-<tag>-<board>.bin`, not the `.factory.bin`. The page checks the file before it sends it, and the clock checks it again as it comes in, so a file for another board is refused. The matrix shows a bar while the clock writes, then it restarts into the new firmware. The saved settings stay. An update waits while an alarm rings: stop the alarm first.
 
 On the ESP32 boards the new firmware starts on trial. It is kept once it has been on your Wi-Fi for 10 seconds. If it crashes, hangs, or does not join the Wi-Fi within 10 minutes, the clock goes back to the old firmware, and the System screen says so. While on trial, power saving keeps the Wi-Fi on, and a restart, new pins or a second update have to wait.
 
@@ -286,6 +286,8 @@ What Home Assistant gets:
 | Alarm ringing | On while an alarm rings, for your automations |
 | Time source | GPS, NTP, Phone or None |
 | Satellites | Satellites the GPS sees, updated at most once a minute |
+
+A brightness, dim or chime change from Home Assistant is saved 30 minutes after the first one, so an automation that changes it often does not wear out the flash. A power cut before then loses the change.
 
 If the broker is off, the clock keeps running as normal and tries again after 30 s, then less often, up to every 5 minutes. The Home Assistant group on the web page shows the state and why the last try failed. On the D1 mini, use the broker's IP address: it cannot look up `.local` names. Power saving stays off while Home Assistant is on, because the clock must stay on the Wi-Fi. The MQTT password is saved on the clock and never shown on the page. The [web API](docs/web-api.md#home-assistant-get-apiha-and-post-apiha) lists the topics.
 

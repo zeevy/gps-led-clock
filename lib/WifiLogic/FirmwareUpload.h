@@ -39,6 +39,10 @@ class UploadBoard {
   virtual void stayAwake(bool on) = 0;
   /** @brief The clock restarts into the new firmware soon */
   virtual void restartSoon() = 0;
+  /** @brief An alarm rings: a new firmware waits until it is stopped */
+  virtual bool alarmRings() = 0;
+  /** @brief Turns the buzzer off: nothing runs it while the file comes in */
+  virtual void quiet() = 0;
 
  protected:
   ~UploadBoard() = default;

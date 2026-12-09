@@ -47,7 +47,7 @@
 //   gpsBegin()      starts the GPS port at GPS_BAUD
 //   spiBegin()      starts the SPI bus for the matrix, before ledMatrix.begin()
 //   storageBegin()  call once before the first EEPROM access
-//   storageCommit() call after EEPROM writes, so they reach the flash
+//   storageCommit() call after EEPROM writes, so they reach the flash; false when the write failed
 //   seedRandom()    seeds randomBelow() where the core needs it
 //   randomBelow(n)  a number from 0 to n - 1, for the start up sparkle
 //   buzzerBegin()   sets up the buzzer pin, quiet
@@ -131,7 +131,7 @@ inline void spiBegin() {
 
 // The AVR EEPROM is written byte by byte, no buffer to set up or flush.
 inline void storageBegin() {}
-inline void storageCommit() {}
+inline bool storageCommit() { return true; }
 
 // A 16-bit xorshift for the start up sparkle, in place of the C library random()
 // (328 B of flash on the Nano).
@@ -252,8 +252,8 @@ inline void storageBegin() {
   EEPROM.begin(STORAGE_SIZE);
 }
 
-inline void storageCommit() {
-  EEPROM.commit();
+inline bool storageCommit() {
+  return EEPROM.commit();
 }
 
 // random() uses the hardware random number generator until randomSeed() is called.
@@ -370,8 +370,8 @@ inline void storageBegin() {
   EEPROM.begin(STORAGE_SIZE);
 }
 
-inline void storageCommit() {
-  EEPROM.commit();
+inline bool storageCommit() {
+  return EEPROM.commit();
 }
 
 // random() uses the hardware random number generator until randomSeed() is called.

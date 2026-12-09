@@ -285,7 +285,8 @@ static void test_system_json() {
     "{\"chip\":\"ESP32-S3\",\"rev\":\"0.2\",\"cores\":2,\"mhz\":240,\"temp\":41.5,\"flash\":4194304,\"flashMhz\":80,"
     "\"psram\":2097152,\"psramFree\":2090000,\"heapSize\":327680,\"heap\":182340,\"heapMin\":150000,"
     "\"heapBlock\":110000,\"app\":1142228,\"appSlot\":2031616,\"slot\":\"app1\",\"trial\":false,"
-    "\"rolledBack\":false,\"updateMax\":2031616,\"sdk\":\"v5.5.1\",\"core\":\"3.3.0\","
+    "\"rolledBack\":false,\"saveFailing\":false,\"saveFailures\":0,\"updateMax\":2031616,\"sdk\":\"v5.5.1\","
+    "\"core\":\"3.3.0\","
     "\"mac\":\"AA:BB:CC:0D:EE:FF\",\"reset\":\"power on\","
     "\"gpsBaud\":9600,\"gpsChars\":123456,\"gpsGood\":1000,\"gpsBad\":2,\"light\":512,\"lightMax\":1023}",
     buffer);
@@ -318,7 +319,18 @@ static void test_system_json_tells_the_firmware_trial() {
   JsonOut out(buffer, sizeof(buffer));
   writeSystemJson(out, v);
   TEST_ASSERT_TRUE(out.ok());
-  TEST_ASSERT_NOT_NULL(strstr(buffer, "\"slot\":\"app1\",\"trial\":true,\"rolledBack\":true,\"updateMax\":2031616,"));
+  TEST_ASSERT_NOT_NULL(strstr(buffer, "\"slot\":\"app1\",\"trial\":true,\"rolledBack\":true,"));
+}
+
+static void test_system_json_tells_the_failed_settings_saves() {
+  SystemView v = sampleSystem();
+  v.saveFailing = true;
+  v.saveFailures = 65535;
+  char buffer[900];
+  JsonOut out(buffer, sizeof(buffer));
+  writeSystemJson(out, v);
+  TEST_ASSERT_TRUE(out.ok());
+  TEST_ASSERT_NOT_NULL(strstr(buffer, "\"rolledBack\":false,\"saveFailing\":true,\"saveFailures\":65535,\"updateMax\":"));
 }
 
 static void test_system_json_names_each_reset_and_rounds_the_temperature() {
@@ -468,6 +480,7 @@ int main() {
   RUN_TEST(test_system_json);
   RUN_TEST(test_system_json_writes_null_for_what_the_board_cannot_tell);
   RUN_TEST(test_system_json_tells_the_firmware_trial);
+  RUN_TEST(test_system_json_tells_the_failed_settings_saves);
   RUN_TEST(test_system_json_names_each_reset_and_rounds_the_temperature);
   RUN_TEST(test_system_json_fits_the_reply_with_long_texts_and_big_numbers);
   RUN_TEST(test_pins_json);

@@ -143,6 +143,8 @@ struct SystemView {
   const char* slot;       // the app slot it runs from, "app0" or "app1", nullptr on the D1 mini
   bool trial;             // a firmware from the web page is on trial (ESP32, see src/Firmware.h)
   bool rolledBack;        // the last firmware from the web page did not prove itself (ESP32)
+  bool saveFailing;       // the last settings write failed; it is tried again a minute later
+  uint16_t saveFailures;  // settings writes that failed since the start
   uint32_t updateMax;     // the largest firmware file the web page can send, 0 for none
   const char* sdk;        // the Espressif SDK version
   const char* core;       // the Arduino core version

@@ -158,6 +158,8 @@ POST field rules (a POST may carry any subset; all fields are checked before any
   "slot": "app0",
   "trial": false,
   "rolledBack": false,
+  "saveFailing": false,
+  "saveFailures": 0,
   "updateMax": 2031616,
   "sdk": "v5.5.1",
   "core": "3.3.0",
@@ -177,7 +179,7 @@ POST field rules (a POST may carry any subset; all fields are checked before any
 - `flash`: flash size in bytes. `flashMhz`: flash speed. `psram` and `psramFree`: PSRAM in bytes, `0` when there is none.
 - `heapSize`: heap in all, `heap`: free heap now (as in the state), `heapMin`: the least free heap since the start, `heapBlock`: the biggest free block. All in bytes. `heapSize` and `heapMin` are `null` on the D1 mini.
 - `app`: the firmware's size in bytes. `appSlot`: the most it can be: the app partition on the ESP32 boards, the 1 MB code area on the D1 mini (1044464 bytes).
-- `slot`: the app slot the firmware runs from, `app0` or `app1`. `null` on the D1 mini. `trial`: a new firmware from the web page is on trial (ESP32). `rolledBack`: the last firmware from the web page did not pass its trial, so the clock went back to this one. It stays `true` until the next upload starts writing. `updateMax`: the largest firmware file `POST /api/firmware` takes, in bytes: the other app slot on the ESP32 boards, the free space after the firmware on the D1 mini. `0` when the board has no room for an update.
+- `slot`: the app slot the firmware runs from, `app0` or `app1`. `null` on the D1 mini. `trial`: a new firmware from the web page is on trial (ESP32). `rolledBack`: the last firmware from the web page did not pass its trial, so the clock went back to this one. It stays `true` until the next upload starts writing. `saveFailing`: the last write of the settings to the flash failed; the clock tries again every minute. `saveFailures`: writes that failed since the start. `updateMax`: the largest firmware file `POST /api/firmware` takes, in bytes: the other app slot on the ESP32 boards, the free space after the firmware on the D1 mini. `0` when the board has no room for an update.
 - `sdk`: the Espressif SDK version. `core`: the Arduino core version. `mac`: the Wi-Fi MAC.
 - `reset`: why the chip last started: `power on`, `restart` (the firmware restarted it, as after `POST /api/reboot`), `panic` (a crash), `watchdog`, `brownout` (the supply dropped too low), `deep sleep`, `external pin`, `reset over USB` (as after an upload on the S3, C3 and C6) or `unknown`.
 - `gpsBaud`: the GPS serial speed. `gpsChars`: characters the GPS sent since the start. `gpsGood` and `gpsBad`: sentences with a good and a bad checksum.
@@ -245,7 +247,7 @@ What the clock does on MQTT (`lib/WifiLogic/HomeAssistant.cpp` makes the message
 - It finds the broker without making the clock wait. The name is looked up in the background (a `.local` name works on the ESP32 boards; on the D1 mini use the IP address or a name the router knows). A background TCP connect checks that the port answers. Only then the MQTT connect runs. The connect and its wait for the broker's answer are each capped at 1 s, and a message is sent only when the TCP buffer has room for all of it. So a broker that is off never stops the display or the GPS. A broker that stops taking data is dropped after 10 s; on the D1 mini that drop can pause the clock up to 0.3 s. A port that takes the TCP connect but does not answer MQTT (for example a TLS port) holds the clock for 1 s on each try.
 - Last will: `gps_clock/<id>/status` `offline`, retained. After the connect it sends `online`, retained. Turning Home Assistant off on the page sends `offline` first.
 - Discovery: one message per entity on `homeassistant/<platform>/gps_clock_<id>/<key>/config`, not retained, each at most 512 bytes with its topic. It is sent on each connect, and again 0 to 3 s after Home Assistant sends `online` on `homeassistant/status`. The states follow it. Later a state is sent when it changes, the satellites at most once a minute.
-- Commands: one subscription, `gps_clock/<id>/+/set`. A value the clock does not take is ignored.
+- Commands: one subscription, `gps_clock/<id>/+/set`. A value the clock does not take is ignored. A brightness, dim mode or chime change is saved 30 minutes after the first one that waits, so an automation that changes it often writes the flash at most 48 times a day. A power cut before that loses the change. A change on the web page in the meantime saves it 3 s later.
 
 | Entity | Platform, key | State | Command |
 |---|---|---|---|
@@ -311,7 +313,7 @@ What the clock does on MQTT (`lib/WifiLogic/HomeAssistant.cpp` makes the message
 | `400` | `This is not a firmware file.` (the first byte is not 0xE9), `This is the factory file. Pick the file without .factory in its name.` (ESP32: the first byte is 0xFF, or there is no app description at byte 32), `This file is not firmware for this clock's board.` (no `GPSCLK-FW:<env>:` tag for this board in the file), `The file ended too soon.` or `No firmware file came.` |
 | `403` | `Enter the PIN first.` The PIN is checked before the file is read |
 | `408` | `The upload took too long.` The whole file must come within 2 minutes |
-| `409` | ESP32: `The new firmware is still on trial. ...` A new file would go into the slot of the old firmware |
+| `409` | `An alarm is ringing. Stop it, then send the file again.` While the file comes in the clock runs nothing else, so the alarm could not be stopped. ESP32 also: `The new firmware is still on trial. ...` A new file would go into the slot of the old firmware |
 | `411` | ESP32: `Send the file with its length.` |
 | `413` | `The file is too big for this clock.` (over `updateMax`) |
 | `415` | ESP32: a multipart form. Send the file as the body |

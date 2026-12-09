@@ -485,6 +485,8 @@ class BoardUpload : public UploadBoard {
     restartDue = true;
     restartAtMs = millis();
   }
+  bool alarmRings() override { return alarmRinging(); }
+  void quiet() override { clockStopSound(); }
 };
 
 static BoardUpload uploadBoard;

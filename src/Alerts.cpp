@@ -258,6 +258,11 @@ void stopAlarmFromHomeAssistant() {
   }
 }
 
+void clockStopSound() {
+  sound.stop();
+  buzzerTone(0);
+}
+
 void alarmsFillView(StateView* view) {
   NextAlarm next;
   view->hasAlarm = timeIsValid() && nextAlarm(activeAlarms, alarmStates, alarmCount(), localSecondsNow(), &next);

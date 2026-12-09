@@ -12,6 +12,12 @@ import { Ask, Banner, Bar, Button, Card, Chip, FactRows, INPUT, Loading, Modal, 
 
 const EVERY_MS = 5000;
 
+function updateNote(h, ringing) {
+  if (h?.trial) return 'Wait until the new firmware is kept.';
+  if (ringing) return 'An alarm is ringing. Stop it first.';
+  return 'Send the .bin file of a release for this board.';
+}
+
 export function System() {
   const s = state.value;
   const { data: h, error } = system.use();
@@ -27,6 +33,8 @@ export function System() {
   const [sent, setSent] = useState(null);
   const picker = useRef();
   const esp32 = !!h?.slot;
+  // The clock refuses a file while an alarm rings: the upload holds everything else
+  const ringing = s.ring === 'ringing';
   useEffect(() => {
     if (away !== null && s.up < away.up) {
       setAway(null);
@@ -56,6 +64,10 @@ export function System() {
   }
   async function send() {
     const u = { ...update, error: null };
+    if (ringing) {
+      setUpdate({ ...u, error: 'An alarm is ringing. Stop it, then press Update again.' });
+      return;
+    }
     setUpdate(u);
     if (!(await checkSignIn())) {
       pinAsked.value = true;
@@ -103,8 +115,8 @@ export function System() {
           />
         </div>
         <div class="mt-4">
-          <SettingRow icon="upload" title="Update" note={h?.trial ? 'Wait until the new firmware is kept.' : 'Send the .bin file of a release for this board.'}>
-            <Button kind="secondary" icon="upload" disabled={!h?.updateMax || h.trial || sent !== null} onClick={() => picker.current.click()}>
+          <SettingRow icon="upload" title="Update" note={updateNote(h, ringing)}>
+            <Button kind="secondary" icon="upload" disabled={!h?.updateMax || h.trial || ringing || sent !== null} onClick={() => picker.current.click()}>
               Choose file
             </Button>
           </SettingRow>
@@ -126,6 +138,11 @@ export function System() {
             />
           </Card>
           <Card title="Memory" icon="memory-stick">
+            {h.saveFailing && (
+              <div class="mb-4">
+                <Banner>The last settings save failed. The clock tries again every minute.</Banner>
+              </div>
+            )}
             {h.heapSize ? <Meter label="Heap" used={h.heapSize - h.heap} total={h.heapSize} words={`${kb(h.heap)} free of ${kb(h.heapSize)}`} /> : null}
             {h.psram ? <Meter label="PSRAM" used={h.psram - h.psramFree} total={h.psram} words={`${size(h.psramFree)} free of ${size(h.psram)}`} /> : null}
             <Meter label="Firmware space" used={h.app} total={h.appSlot} words={`${size(h.app)} of ${size(h.appSlot)}`} />
@@ -134,6 +151,7 @@ export function System() {
                 ['Free heap', kb(h.heap)],
                 ...(h.heapMin == null ? [] : [['Lowest free heap', kb(h.heapMin)]]),
                 ['Largest free block', kb(h.heapBlock)],
+                ['Failed settings saves', h.saveFailures ? count(h.saveFailures) : 'None'],
               ]}
             />
           </Card>
