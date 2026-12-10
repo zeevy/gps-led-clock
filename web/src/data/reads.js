@@ -10,14 +10,18 @@ import { act } from './act.js';
 
 // One thing read from the clock. use() gives a screen { data, error } and
 // reads it again each time the screen opens. data is the last good read.
-export function kept(path) {
+// `after(data)` runs after each good read.
+export function kept(path, after) {
   const got = signal({ data: null, error: null });
   let last = 0; // the newest read: the answer to an older one is dropped
   async function read() {
     const mine = ++last;
     try {
       const data = await getJson(path);
-      if (mine === last) got.value = { data, error: null };
+      if (mine === last) {
+        got.value = { data, error: null };
+        after?.(data);
+      }
     } catch (error) {
       if (mine === last) got.value = { data: got.peek().data, error };
     }
