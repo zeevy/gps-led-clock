@@ -45,10 +45,14 @@ class WebSessions {
    */
   void open(const uint32_t random[4], uint32_t nowMs, char* setCookie, size_t size);
 
+  /** @brief Ends the session in the Cookie header, for a sign out. Nothing for no session. */
+  void end(const char* cookieHeader, uint32_t nowMs);
   /** @brief Ends every session, after a new PIN */
   void endAll();
 
  private:
+  /** @brief The slot of the session in the Cookie header, -1 for none */
+  int8_t find(const char* cookieHeader, uint32_t nowMs);
   struct Slot {
     char token[WEB_SESSION_TOKEN_LENGTH + 1];  // empty when the slot is free
     uint32_t startMs;

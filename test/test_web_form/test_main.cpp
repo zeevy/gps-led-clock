@@ -52,8 +52,8 @@ static void test_settings_form_applies_every_field() {
   TEST_ASSERT_EQUAL_UINT16(300, s.infoEverySeconds);
   TEST_ASSERT_EQUAL_STRING("Hi - there", s.welcomeText);
   TEST_ASSERT_EQUAL_UINT8(1, s.powerSaving);
-  TEST_ASSERT_EQUAL_FLOAT(-33.8688f, s.latitude);
-  TEST_ASSERT_EQUAL_FLOAT(151.2093f, s.longitude);
+  TEST_ASSERT_EQUAL_FLOAT(-33.87f, s.latitude);  // kept to 2 decimals, about 1 km
+  TEST_ASSERT_EQUAL_FLOAT(151.21f, s.longitude);
   TEST_ASSERT_EQUAL_HEX16(CHANGED_ZONE | CHANGED_FORMAT | CHANGED_BRIGHTNESS | CHANGED_CHIME | CHANGED_INFO |
                             CHANGED_WELCOME | CHANGED_POWER | CHANGED_POSITION,
                           changed);
@@ -397,6 +397,7 @@ static void test_message_form() {
 
 static void test_ha_form_saves_only_what_was_sent() {
   Settings s = configDefaults();
+  strcpy(s.haHost, "homeassistant.lan");
   strcpy(s.haPassword, "old");
   s.powerSaving = 1;
   FormField fields[] = { { "on", "1" }, { "host", "homeassistant.lan" }, { "port", "8883" }, { "user", "clock" } };
@@ -465,8 +466,53 @@ static void test_ha_form_refuses_bad_values() {
 
   FormField good[] = { { "host", longHost }, { "user", "a b!~" }, { "password", "p@ss w0rd" } };
   TEST_ASSERT_TRUE(applyHaForm(good, 3, &s, &changed, &error));
-  FormField ip[] = { { "host", "192.168.1.20" }, { "on", "1" } };
-  TEST_ASSERT_TRUE(applyHaForm(ip, 2, &s, &changed, &error));
+  FormField ip[] = { { "host", "192.168.1.20" }, { "on", "1" }, { "password", "p@ss w0rd" } };
+  TEST_ASSERT_TRUE(applyHaForm(ip, 3, &s, &changed, &error));
+}
+
+static void test_new_broker_needs_the_password_again() {
+  Settings s = configDefaults();
+  strcpy(s.haHost, "homeassistant.lan");
+  strcpy(s.haPassword, "secret");
+  uint16_t changed = 0;
+  FlashText error = nullptr;
+
+  FormField moved[] = { { "host", "evil.lan" } };
+  Settings before = s;
+  TEST_ASSERT_FALSE(applyHaForm(moved, 1, &s, &changed, &error));
+  TEST_ASSERT_EQUAL_STRING("Type the password again for the new broker, or tick No password.", flashAddress(error));
+  TEST_ASSERT_EQUAL_MEMORY(&before, &s, sizeof(Settings));
+
+  FormField sameHost[] = { { "host", "homeassistant.lan" }, { "port", "1884" } };
+  TEST_ASSERT_TRUE(applyHaForm(sameHost, 2, &s, &changed, &error));
+  TEST_ASSERT_EQUAL_STRING("secret", s.haPassword);  // the same broker keeps it
+
+  FormField typed[] = { { "host", "mqtt.lan" }, { "password", "new" } };
+  TEST_ASSERT_TRUE(applyHaForm(typed, 2, &s, &changed, &error));
+  TEST_ASSERT_EQUAL_STRING("new", s.haPassword);
+
+  FormField cleared[] = { { "host", "other.lan" }, { "password", "" } };
+  TEST_ASSERT_TRUE(applyHaForm(cleared, 2, &s, &changed, &error));
+  TEST_ASSERT_EQUAL_STRING("", s.haPassword);
+
+  FormField noneSaved[] = { { "host", "third.lan" } };  // nothing to carry off
+  TEST_ASSERT_TRUE(applyHaForm(noneSaved, 1, &s, &changed, &error));
+  TEST_ASSERT_EQUAL_STRING("third.lan", s.haHost);
+}
+
+static void test_list_version_must_match_when_sent() {
+  FormField none[] = { { "n", "0" } };
+  TEST_ASSERT_TRUE(formVersionMatches(none, 1, 7));  // a tool that sends no v
+  FormField same[] = { { "v", "4294967295" }, { "n", "0" } };
+  TEST_ASSERT_TRUE(formVersionMatches(same, 2, 4294967295UL));
+  FormField older[] = { { "n", "0" }, { "v", "6" } };
+  TEST_ASSERT_FALSE(formVersionMatches(older, 2, 7));
+  FormField bad[] = { { "v", "" } };
+  TEST_ASSERT_FALSE(formVersionMatches(bad, 1, 0));
+  FormField big[] = { { "v", "4294967296" } };
+  TEST_ASSERT_FALSE(formVersionMatches(big, 1, 0));
+  FormField word[] = { { "v", "7x" } };
+  TEST_ASSERT_FALSE(formVersionMatches(word, 1, 7));
 }
 
 static void test_power_saving_stays_off_with_home_assistant() {
@@ -502,6 +548,8 @@ int main() {
   RUN_TEST(test_message_form);
   RUN_TEST(test_ha_form_saves_only_what_was_sent);
   RUN_TEST(test_ha_form_refuses_bad_values);
+  RUN_TEST(test_new_broker_needs_the_password_again);
+  RUN_TEST(test_list_version_must_match_when_sent);
   RUN_TEST(test_power_saving_stays_off_with_home_assistant);
   return UNITY_END();
 }

@@ -218,7 +218,9 @@ The Nano has no Wi-Fi. The [install page](https://zeevy.github.io/gps-led-clock/
 
 If the password was wrong, the hotspot opens again after about 20 seconds. The hotspot password is new after each restart.
 
-After a router restart the clock joins again by itself. Only when it cannot join for 3 minutes does the hotspot open, and then it tries your Wi-Fi every 5 minutes. While a phone is on the hotspot it waits, for up to 30 minutes.
+After a router restart the clock joins again by itself. Only when it cannot join for 3 minutes does the hotspot open, and then it tries your Wi-Fi every 5 minutes. While a phone is on the hotspot it waits, for up to 30 minutes. While the hotspot is open, the matrix scrolls its name and password every minute.
+
+When a Wi-Fi is already saved, the setup page also asks for the web page PIN. So someone who reads the hotspot password off the matrix cannot move the clock to another network. The matrix scrolls the PIN once after each start, for example `WEB PIN 482913`, so it can be read even when the clock cannot join.
 
 | Hold the button | What it does |
 |---|---|
@@ -241,7 +243,9 @@ Turn on power saving on the [web page](#web-page), or set `ENABLE_POWER_SAVING` 
 
 Open the address the matrix scrolled, for example `http://192.168.1.42` or `http://gps-clock-1a2b.local`, from a phone or PC on the same Wi-Fi. Type the PIN to sign in. A sign in lasts 30 minutes, and up to 4 browsers can be signed in at once. After 5 wrong PINs the clock refuses for 1 minute. Each lock after that is twice as long, up to 1 hour, until the right PIN is typed.
 
-The clock makes the PIN once and keeps it after a restart. A 5 second hold scrolls it again. To pick your own PIN, use the System screen.
+The clock makes the PIN once and keeps it after a restart. It scrolls once after each start, and a 5 second hold scrolls it again. To pick your own PIN, use the System screen. It asks for the old PIN first.
+
+Use the address or the clock's own name, with `.local` or your router's domain such as `.lan`. The clock refuses other names, and requests sent by other web pages, so a page open in another tab cannot use it.
 
 | Screen | What is on it |
 |---|---|
@@ -252,7 +256,7 @@ The clock makes the PIN once and keeps it after a restart. A 5 second hold scrol
 | Reminders | Up to 8 reminders: once, on weekdays, monthly or yearly, with the time, a countdown and the text |
 | Message | A text of up to 32 characters to scroll on the matrix, once or for up to 60 minutes, and a button to stop it |
 | Hardware | The pin of each part: the matrix DIN, CLK and CS, the GPS, the button, the buzzer and the light sensor. Each list offers only the pins that are safe for that part on this board. Save restarts the clock with the new pins. Board pins puts them all back. A wrong pin only blanks the matrix or stops that part, and the page keeps working, so you can fix it from here |
-| System | Firmware version, board, uptime, why it last started, the core and SDK versions; the chip model, cores, CPU speed, flash, PSRAM and MAC; heap, PSRAM, loop stack and firmware space used; the chip temperature (ESP32-S2, S3, C3 and C6, and classic ESP32 chips that have the sensor) and the light sensor reading; the GPS serial speed and sentence counts; a new PIN, a restart, and a [firmware update](#firmware-update) |
+| System | Firmware version, board, uptime, why it last started, the core and SDK versions; the chip model, cores, CPU speed, flash, PSRAM and MAC; heap, PSRAM, loop stack and firmware space used; the chip temperature (ESP32-S2, S3, C3 and C6, and classic ESP32 chips that have the sensor) and the light sensor reading; the GPS serial speed and sentence counts; sign out, a new PIN, a restart, and a [firmware update](#firmware-update) |
 
 On the ESP32 boards the clock face updates twice a second. The D1 mini updates it once a second.
 
@@ -273,7 +277,7 @@ The D1 mini has no trial. If a new firmware does not start, flash it again over 
 The clock talks to Home Assistant over MQTT, and Home Assistant finds it by itself (MQTT discovery). You need an MQTT broker, for example the Mosquitto broker add-on, and the MQTT integration in Home Assistant.
 
 1. Make a user for the clock on the broker. For the Mosquitto add-on, a Home Assistant user works.
-2. On the clock's web page, open Settings, Home Assistant. Type the broker's IP address or name, the port (1883) and the clock's user and password, then turn it on.
+2. On the clock's web page, open Settings, Home Assistant. Type the broker's IP address or name, the port (1883) and the clock's user and password, then turn it on. After a change of the broker address, type the password again: the clock does not send the saved one to a new address.
 3. In Home Assistant the device `GPS Clock` shows up under the MQTT integration.
 
 What Home Assistant gets:

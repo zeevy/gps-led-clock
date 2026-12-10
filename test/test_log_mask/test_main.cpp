@@ -72,6 +72,9 @@ static void test_every_text_with_a_secret_is_masked() {
 
   snprintf(text, sizeof(text), SECRET_TEXT_STATUS, "gps-clock-0298", "192.168.4.52", pin);
   TEST_ASSERT_EQUAL_STRING("gps-clock-0298.local 192.168.4.52 PIN ******", masked(text));
+
+  snprintf(text, sizeof(text), SECRET_TEXT_START_PIN, pin);
+  TEST_ASSERT_EQUAL_STRING("WEB PIN ******", masked(text));
 }
 
 int main() {

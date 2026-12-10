@@ -29,8 +29,15 @@ bool WebSessions::anyOpen(uint32_t nowMs) {
   return any;
 }
 
-bool WebSessions::isIn(const char* cookieHeader, uint32_t nowMs) {
-  if (!anyOpen(nowMs) || cookieHeader == nullptr) return false;
+bool WebSessions::isIn(const char* cookieHeader, uint32_t nowMs) { return find(cookieHeader, nowMs) >= 0; }
+
+void WebSessions::end(const char* cookieHeader, uint32_t nowMs) {
+  int8_t slot = find(cookieHeader, nowMs);
+  if (slot >= 0) slots_[slot].token[0] = '\0';
+}
+
+int8_t WebSessions::find(const char* cookieHeader, uint32_t nowMs) {
+  if (!anyOpen(nowMs) || cookieHeader == nullptr) return -1;
   const size_t nameLength = sizeof(COOKIE_AFTER_ANOTHER) - 3;
   // The name at the start or after a "; ", so a cookie named xgcsid is not taken for ours
   const char* token = nullptr;
@@ -38,18 +45,19 @@ bool WebSessions::isIn(const char* cookieHeader, uint32_t nowMs) {
     token = cookieHeader + nameLength;
   } else {
     const char* at = strstr(cookieHeader, COOKIE_AFTER_ANOTHER);
-    if (at == nullptr || at == cookieHeader) return false;  // a header that starts with "; " is not ours
+    if (at == nullptr || at == cookieHeader) return -1;  // a header that starts with "; " is not ours
     token = at + 2 + nameLength;
   }
   const char* end = strchr(token, ';');
   size_t length = end ? (size_t)(end - token) : strlen(token);
-  if (length != WEB_SESSION_TOKEN_LENGTH) return false;
-  bool match = false;
-  for (const Slot& slot : slots_) {
+  if (length != WEB_SESSION_TOKEN_LENGTH) return -1;
+  int8_t found = -1;
+  for (uint8_t i = 0; i < WEB_SESSIONS; i++) {
     // Every slot is compared, so the time does not tell which one matched
-    match = (slot.token[0] != '\0' && sameBytes(token, slot.token, WEB_SESSION_TOKEN_LENGTH)) || match;
+    bool same = slots_[i].token[0] != '\0' && sameBytes(token, slots_[i].token, WEB_SESSION_TOKEN_LENGTH);
+    found = same ? (int8_t)i : found;
   }
-  return match;
+  return found;
 }
 
 void WebSessions::open(const uint32_t random[4], uint32_t nowMs, char* setCookie, size_t size) {

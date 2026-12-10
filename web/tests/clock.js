@@ -44,18 +44,32 @@ export async function clockSettings(page, change) {
 }
 
 // A list the clock keeps whole, the sample changed by `change`. A POST is
-// taken as the clock takes it: the list sent is the list read after.
-// `item` turns one sent item, such as a0, back into the JSON's shape.
+// taken as the clock takes it: the list sent is the list read after, and
+// the version goes up by one. A POST whose v is not the version now is
+// refused with 409, as after a change from another page. elsewhere(more)
+// is such a change. `item` turns one sent item, such as a0, back into the
+// JSON's shape.
 async function clockList(page, name, key, change, item) {
   const now = sample(name);
   change?.(now);
+  const changed = () => {
+    if (now.version != null) now.version++;
+  };
   await page.route(`**/api/${name}`, (route) => {
     const r = route.request();
     if (r.method() === 'GET') return route.fulfill({ json: now });
     const f = Object.fromEntries(new URLSearchParams(r.postData() ?? ''));
+    if (f.v !== undefined && Number(f.v) !== now.version) return route.fulfill({ status: 409, contentType: 'text/plain', body: 'Another page changed this list. Check it and try again.' });
     now[name] = Array.from({ length: Number(f.n) }, (_, i) => item(f[`${key}${i}`]));
+    changed();
     return route.fulfill({ contentType: 'text/plain', body: 'Saved.' });
   });
+  return {
+    elsewhere(more) {
+      more(now);
+      changed();
+    },
+  };
 }
 
 // The alarms the clock answers and takes. Each is hour,minute,days,on.

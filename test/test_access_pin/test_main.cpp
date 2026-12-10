@@ -73,11 +73,25 @@ static void test_pin_gate_lock_doubles_up_to_an_hour() {
   TEST_ASSERT_EQUAL_UINT32(60000, gate.retryAfterMs(now));
 }
 
+static void test_pin_try_counts_every_kind_of_wrong() {
+  AccessPinGate gate;
+  TEST_ASSERT_EQUAL(PIN_RIGHT, accessPinTry(gate, 123456, "123456", 0));
+  TEST_ASSERT_EQUAL(PIN_WRONG, accessPinTry(gate, 123456, "123457", 0));
+  TEST_ASSERT_EQUAL(PIN_NOT_6_DIGITS, accessPinTry(gate, 123456, "12345", 0));  // counted too
+  TEST_ASSERT_EQUAL(PIN_NOT_6_DIGITS, accessPinTry(gate, 123456, nullptr, 0));
+  TEST_ASSERT_EQUAL(PIN_WRONG, accessPinTry(gate, 0xFFFFFFFF, "000000", 0));   // no PIN yet: nothing is right
+  TEST_ASSERT_EQUAL(PIN_WRONG, accessPinTry(gate, 123456, "000000", 0));       // the 5th wrong try
+  TEST_ASSERT_EQUAL(PIN_LOCKED, accessPinTry(gate, 123456, "123456", 0));     // 5 wrong tries lock it
+  TEST_ASSERT_EQUAL(PIN_LOCKED, accessPinTry(gate, 123456, "123456", ACCESS_PIN_LOCK_MS - 1));
+  TEST_ASSERT_EQUAL(PIN_RIGHT, accessPinTry(gate, 123456, "123456", ACCESS_PIN_LOCK_MS));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_pin_format_and_parse);
   RUN_TEST(test_pin_gate_locks_after_5_wrong_tries);
   RUN_TEST(test_pin_gate_lock_doubles_up_to_an_hour);
   RUN_TEST(test_pin_gate_lock_does_not_come_back_weeks_later);
+  RUN_TEST(test_pin_try_counts_every_kind_of_wrong);
   return UNITY_END();
 }

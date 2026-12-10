@@ -222,6 +222,8 @@ bool applySettingsForm(const FormField* fields, uint8_t count, Settings* setting
       *error = F("The latitude is -90 to 90 and the longitude -180 to 180.");
       return false;
     }
+    latitude = roundedPosition(latitude);
+    longitude = roundedPosition(longitude);
     bool same = clear ? isnan(next.latitude) && isnan(next.longitude)
                       : latitude == next.latitude && longitude == next.longitude;
     note(&bits, CHANGED_POSITION, !same);
@@ -306,6 +308,13 @@ bool applyHaForm(const FormField* fields, uint8_t count, Settings* settings, uin
     *error = F("Set the broker first.");
     return false;
   }
+  // A new broker gets the saved password only when it is typed again, so a changed
+  // address cannot carry it off to another machine
+  if (strcmp(next.haHost, settings->haHost) != 0 && settings->haPassword[0] != '\0' &&
+      formValue(fields, count, F("password")) == nullptr) {
+    *error = F("Type the password again for the new broker, or tick No password.");
+    return false;
+  }
 
   uint16_t bits = 0;
   note(&bits, CHANGED_HA,
@@ -353,6 +362,13 @@ static uint8_t splitAtCommas(char* text, char** parts, uint8_t max) {
     }
   }
   return found;
+}
+
+bool formVersionMatches(const FormField* fields, uint8_t count, uint32_t version) {
+  const char* value = formValue(fields, count, F("v"));
+  if (value == nullptr) return true;
+  uint32_t number = 0;
+  return readNumber(value, 0xFFFFFFFFUL, &number) && number == version;
 }
 
 /** The list size from the field n, at most max. */

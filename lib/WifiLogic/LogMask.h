@@ -19,6 +19,7 @@
 #define SECRET_TEXT_HOTSPOT "WIFI SETUP %s PASSWORD %s"  // hotspot name, hotspot password
 #define SECRET_TEXT_PIN " PIN %s"                        // after "WIFI OK <address>"
 #define SECRET_TEXT_STATUS "%s.local %s PIN %s"          // host name, address, PIN
+#define SECRET_TEXT_START_PIN "WEB PIN %s"                // once after each start
 
 /**
  * @brief Gives out the text in pieces, in order

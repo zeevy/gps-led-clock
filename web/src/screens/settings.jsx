@@ -308,8 +308,9 @@ function Welcome({ value }) {
 
 // A number typed as text, or null for an empty box. NaN for anything else.
 const typed = (v) => (v.trim() === '' ? null : Number(v.trim()));
-// Up to 4 decimals, as the clock takes it.
-const four = (n) => String(Math.round(n * 1e4) / 1e4);
+// Up to 2 decimals, about 1 km, as the clock keeps it. Enough for the sun
+// times, and no closer home position goes over the Wi-Fi.
+const two = (n) => String(Math.round(n * 100) / 100);
 const shownPlace = (n) => (n == null ? '' : String(n));
 
 function PlaceRows({ st }) {
@@ -331,7 +332,7 @@ function PlaceRows({ st }) {
     setError(why);
     if (why) return;
     setBusy(true);
-    if (await save({ lat: four(a), lon: four(o) }, { lat: +four(a), lon: +four(o) })) say('Place saved.');
+    if (await save({ lat: two(a), lon: two(o) }, { lat: +two(a), lon: +two(o) })) say('Place saved.');
     setBusy(false);
   }
   async function clear() {
@@ -349,11 +350,11 @@ function PlaceRows({ st }) {
     </label>
   );
   return (
-    <SettingRow icon="locate" title="Place for sun times" note="For sunrise and sunset. Type it in degrees, such as 17.385 and 78.4867. The browser cannot share this phone's place with a page on plain http, so it has to be typed.">
+    <SettingRow icon="locate" title="Place for sun times" note="For sunrise and sunset. Type it in degrees, such as 17.39 and 78.49. The browser cannot share this phone's place with a page on plain http, so it has to be typed.">
       <form onSubmit={submit} class="grid gap-4">
         <div class="grid grid-cols-2 gap-2">
-          {box('Latitude', lat, setLat, '17.385')}
-          {box('Longitude', lon, setLon, '78.4867')}
+          {box('Latitude', lat, setLat, '17.39')}
+          {box('Longitude', lon, setLon, '78.49')}
         </div>
         {error && <p class="text-sm text-bad">{error}</p>}
         <div class="flex flex-wrap gap-2">
@@ -468,6 +469,9 @@ function HaForm({ h, st, again }) {
     return f;
   };
   const changed = Object.keys(fields()).length > 0;
+  // The clock gives the saved password to a new broker only when it is typed
+  // again, so a changed address cannot carry it off to another machine.
+  const passAgain = host.trim() !== h.host && h.password && !noPass && !pass;
 
   // Sends the fields, then reads Home Assistant again. True when the clock
   // took them. Its answer, or its reason, shows as a note.
@@ -489,6 +493,7 @@ function HaForm({ h, st, again }) {
     if (!(portNum >= 1 && portNum <= 65535)) why.port = 'The port is a number from 1 to 65535.';
     if (!PLAIN.test(user)) why.user = NOT_PLAIN;
     if (!PLAIN.test(pass)) why.pass = NOT_PLAIN;
+    if (passAgain) why.pass = 'Type the password again for the new broker, or tick No password.';
     setErrors(why);
     if (Object.keys(why).length) return false;
     return post({ ...fields(), ...more });
@@ -571,7 +576,7 @@ function HaForm({ h, st, again }) {
               type: 'password',
               autocomplete: 'new-password',
               disabled: noPass,
-              placeholder: noPass ? 'Save clears the password' : h.password ? 'Saved. Empty keeps it.' : 'None saved',
+              placeholder: noPass ? 'Save clears the password' : passAgain ? 'Type it again for the new broker' : h.password ? 'Saved. Empty keeps it.' : 'None saved',
             })}
             {wrong('user', 'pass')}
             {h.password && (

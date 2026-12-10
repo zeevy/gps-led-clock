@@ -187,3 +187,5 @@ bool reminderRepeatFromKey(const char* key, uint8_t* repeat) {
   }
   return false;
 }
+
+float roundedPosition(float degrees) { return roundf(degrees * 100.0f) / 100.0f; }

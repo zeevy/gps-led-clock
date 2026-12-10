@@ -563,6 +563,16 @@ static void test_new_reminder_list_keeps_live_and_saved_days_apart() {
   }
 }
 
+static void test_position_kept_to_2_decimals() {
+  TEST_ASSERT_EQUAL_FLOAT(17.39f, roundedPosition(17.3851f));
+  TEST_ASSERT_EQUAL_FLOAT(17.38f, roundedPosition(17.3849f));
+  TEST_ASSERT_EQUAL_FLOAT(-33.87f, roundedPosition(-33.8688f));  // south and west round the same way
+  TEST_ASSERT_EQUAL_FLOAT(-0.01f, roundedPosition(-0.006f));
+  TEST_ASSERT_EQUAL_FLOAT(180.0f, roundedPosition(179.999f));
+  TEST_ASSERT_EQUAL_FLOAT(78.49f, roundedPosition(78.49f));       // 2 decimals stay as they are
+  TEST_ASSERT_TRUE(isnan(roundedPosition(NAN)));                   // no position stays none
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_settings_layout_never_moves);
@@ -584,5 +594,6 @@ int main() {
   RUN_TEST(test_alarm_that_stays_keeps_its_state);
   RUN_TEST(test_switched_off_alarm_gets_no_days_for_the_event_code);
   RUN_TEST(test_new_reminder_list_keeps_live_and_saved_days_apart);
+  RUN_TEST(test_position_kept_to_2_decimals);
   return UNITY_END();
 }
