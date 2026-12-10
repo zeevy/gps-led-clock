@@ -6,7 +6,8 @@ import { state } from '../data/clock.js';
 import { refused } from '../data/act.js';
 import { alarms, byTime, putAlarms, withItem } from '../data/lists.js';
 import { daysText, hm } from '../data/format.js';
-import { Card, INPUT, Loading, Switch, Unread } from '../ui/kit.jsx';
+import { Card, INPUT, Switch, Unread } from '../ui/kit.jsx';
+import { BoneList } from '../ui/bones.jsx';
 import { DayPick, Field } from '../ui/fields.jsx';
 import { ItemDialog, ListCard } from '../ui/list.jsx';
 
@@ -20,7 +21,7 @@ export function Alarms() {
   // as it was when it opened, and that list's version. The list drawn may
   // change while it saves.
   const [open, setOpen] = useState(null);
-  if (!data) return <Card>{error ? <Unread what="alarms" again={alarms.read} /> : <Loading />}</Card>;
+  if (!data) return error ? <Card><Unread what="alarms" again={alarms.read} /></Card> : <AlarmsBones />;
   const list = byTime(data.alarms);
   const v = data.version;
   return (
@@ -53,6 +54,12 @@ export function Alarms() {
       </ul>
     </ListCard>
   );
+}
+
+// The alarms card while the list is read: rows shaped like alarms, each
+// with its switch.
+export function AlarmsBones({ label = 'Loading alarms' }) {
+  return <BoneList title="Alarms" label={label} n={3} first="h-7 w-24" end="h-11 w-28" />;
 }
 
 // One alarm: its time and its days. Saved from here, it is on: it was set

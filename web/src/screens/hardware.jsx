@@ -7,7 +7,8 @@ import { state } from '../data/clock.js';
 import { say } from '../data/act.js';
 import { pins, savePins } from '../data/reads.js';
 import { pinText } from '../data/format.js';
-import { Ask, Banner, Button, Card, Loading, Select, SettingRow, Unread } from '../ui/kit.jsx';
+import { Ask, Banner, Button, Card, Select, SettingRow, Unread } from '../ui/kit.jsx';
+import { Bone, Bones, BoneSettings } from '../ui/bones.jsx';
 
 // While a new firmware is on trial the pins are read again this often, so
 // Save turns on once the clock keeps it.
@@ -37,7 +38,7 @@ export function Hardware() {
     return () => clearInterval(t);
   }, [p?.trial]);
   if (!p) {
-    return <Card title="Pins" icon="cable">{error ? <Unread what="pins" again={pins.read} /> : <Loading class="h-64" />}</Card>;
+    return error ? <Card title="Pins" icon="cable"><Unread what="pins" again={pins.read} /></Card> : <HardwareBones />;
   }
   const chosen = Object.fromEntries(p.pins.map((r) => [r.key, picked[r.key] ?? r.pin]));
   const changed = p.pins.some((r) => chosen[r.key] !== r.pin);
@@ -115,5 +116,20 @@ export function Hardware() {
         />
       )}
     </div>
+  );
+}
+
+// The pins card while the pins are read: the note on top, and a row for
+// each job with its pin.
+export function HardwareBones({ label = 'Loading pins' }) {
+  return (
+    <Bones label={label}>
+      <Card title="Pins" icon="cable">
+        <Bone class="mb-4 h-20 w-full" />
+        <div class="grid">
+          <BoneSettings n={4} from={1} />
+        </div>
+      </Card>
+    </Bones>
   );
 }

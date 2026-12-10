@@ -253,11 +253,6 @@ export function Bar({ pct, label }) {
   );
 }
 
-// A grey box that pulses where something is still being read.
-export function Loading({ class: cls = 'h-14' }) {
-  return <div class={`animate-pulse rounded-ctl bg-raised ${cls}`} aria-hidden="true" />;
-}
-
 // In place of something the clock did not give when asked.
 export function Unread({ what, again }) {
   return (

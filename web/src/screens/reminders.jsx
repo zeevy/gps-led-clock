@@ -5,7 +5,8 @@ import { useState } from 'preact/hooks';
 import { state } from '../data/clock.js';
 import { putReminders, reminders, withItem } from '../data/lists.js';
 import { hm, localDate, MONTHS, nth, whenText } from '../data/format.js';
-import { Card, Chip, Icon, INPUT, Loading, Segmented, Select, Unread } from '../ui/kit.jsx';
+import { Card, Chip, Icon, INPUT, Segmented, Select, Unread } from '../ui/kit.jsx';
+import { BoneList } from '../ui/bones.jsx';
 import { DayPick, Field, ScrollText } from '../ui/fields.jsx';
 import { ItemDialog, ListCard } from '../ui/list.jsx';
 import LIMITS from '../data/limits.json';
@@ -21,7 +22,7 @@ export function Reminders() {
   // list as it was when it opened, and that list's version. The list drawn
   // may change while it saves.
   const [open, setOpen] = useState(null);
-  if (!data) return <Card>{error ? <Unread what="reminders" again={reminders.read} /> : <Loading />}</Card>;
+  if (!data) return error ? <Card><Unread what="reminders" again={reminders.read} /></Card> : <RemindersBones />;
   const list = data.reminders;
   const v = data.version;
   const today = s.utc > 0 ? localDate(s.utc, s.off) : new Date();
@@ -58,6 +59,11 @@ export function Reminders() {
       </ul>
     </ListCard>
   );
+}
+
+// The reminders card while the list is read: rows shaped like reminders.
+export function RemindersBones({ label = 'Loading reminders' }) {
+  return <BoneList title="Reminders" label={label} n={3} first="h-5 w-40" end="size-5" />;
 }
 
 // The repeats as the page names them, and as the clock does.

@@ -4,7 +4,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ha, saveHa } from '../data/reads.js';
 import LIMITS from '../data/limits.json';
-import { Ask, Banner, Button, Chip, INPUT, Loading, SettingRow, Switch, Unread } from '../ui/kit.jsx';
+import { Ask, Banner, Button, Chip, INPUT, SettingRow, Switch, Unread } from '../ui/kit.jsx';
+import { Bones, BoneSettings } from '../ui/bones.jsx';
 import { Field, useChanged } from '../ui/fields.jsx';
 
 // What the link to Home Assistant is doing: the chip's tone and word, and
@@ -38,7 +39,14 @@ export function HaRows({ st, again }) {
     const t = setInterval(ha.read, HA_EVERY_MS);
     return () => clearInterval(t);
   }, [moving]);
-  if (!h) return error ? <Unread what="Home Assistant details" again={ha.read} /> : <Loading />;
+  if (!h) {
+    if (error) return <Unread what="Home Assistant details" again={ha.read} />;
+    return (
+      <Bones label="Loading Home Assistant details" class="grid">
+        <BoneSettings n={3} />
+      </Bones>
+    );
+  }
   return <HaForm h={h} st={st} again={again} />;
 }
 

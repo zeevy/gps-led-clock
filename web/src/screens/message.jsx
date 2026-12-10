@@ -4,6 +4,7 @@ import { useState } from 'preact/hooks';
 import { state } from '../data/clock.js';
 import { sendMessage, stopMessage } from '../data/act.js';
 import { Button, Card, Segmented, SettingRow } from '../ui/kit.jsx';
+import { Bone, BoneField, Bones } from '../ui/bones.jsx';
 import { ScrollText } from '../ui/fields.jsx';
 
 const ONCE = 'Scroll once';
@@ -18,6 +19,21 @@ export function Message() {
       {msg && <Showing msg={msg} />}
       <SendCard />
     </div>
+  );
+}
+
+// The message screen while the clock's first state is on its way.
+export function MessageBones({ label }) {
+  return (
+    <Bones label={label}>
+      <Card title="Send a message">
+        <div class="grid gap-4">
+          <BoneField />
+          <BoneField row={1} />
+          <Bone class="h-11 w-28 justify-self-end" row={2} />
+        </div>
+      </Card>
+    </Bones>
   );
 }
 

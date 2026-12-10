@@ -8,7 +8,8 @@ import { checkFirmware, sendFirmware } from '../data/firmware.js';
 import { system } from '../data/reads.js';
 import { BOARDS, count, duration, kb, size } from '../data/format.js';
 import LIMITS from '../data/limits.json';
-import { Ask, Banner, Bar, Button, Card, FactRows, Loading, Modal, SettingRow, StatusHead, Unread } from '../ui/kit.jsx';
+import { Ask, Banner, Bar, Button, Card, FactRows, Modal, SettingRow, StatusHead, Unread } from '../ui/kit.jsx';
+import { Bone, BoneFacts, BoneHead, Bones } from '../ui/bones.jsx';
 import { Field, PinInput } from '../ui/fields.jsx';
 
 const EVERY_MS = 5000;
@@ -185,11 +186,19 @@ export function System() {
           </Card>
         </>
       ) : (
-        // One card while the facts are read, or with a retry when they
-        // could not be.
-        <Card title="Hardware" icon="microchip">
-          {error ? <Unread what="hardware facts" again={system.read} /> : <Loading class="h-32" />}
-        </Card>
+        // One card with a retry when the facts could not be read, or grey
+        // shapes while they are.
+        error ? (
+          <Card title="Hardware" icon="microchip">
+            <Unread what="hardware facts" again={system.read} />
+          </Card>
+        ) : (
+          <Bones label="Loading hardware facts" class="grid">
+            <Card title="Hardware" icon="microchip">
+              <BoneFacts n={4} />
+            </Card>
+          </Bones>
+        )
       )}
       <Card title="Access" icon="lock" class="md:col-span-2">
         <SettingRow
@@ -224,6 +233,23 @@ export function System() {
       )}
       {asking && <Ask title="Restart the clock?" text="The display goes dark for a moment. This page waits for the clock to come back." no="Not now" yes="Restart" onYes={restartNow} onClose={() => setAsking(false)} />}
     </div>
+  );
+}
+
+// The system screen while the clock's first state is on its way.
+export function SystemBones({ label }) {
+  return (
+    <Bones label={label} class="grid grid-cols-1 gap-4 md:grid-cols-2">
+      <Card title="Firmware" icon="hard-drive">
+        <BoneHead />
+        <div class="mt-4">
+          <BoneFacts n={5} from={1} />
+        </div>
+      </Card>
+      <Card title="Hardware" icon="microchip">
+        <BoneFacts n={4} />
+      </Card>
+    </Bones>
   );
 }
 
@@ -267,7 +293,7 @@ function UpdateForm({ update, esp32, max, sent, onSend, onAgain, onClose }) {
       }
     >
       <FactRows rows={[['File', file.name], ['Size', `${size(file.size)} of ${size(max)}`], ...(fine ? [['Version', check.version]] : [])]} />
-      {!check && <Loading class="h-10" />}
+      {!check && <Bone class="h-10 w-full" />}
       {check?.problem && <Banner tone="bad">{check.problem}</Banner>}
       {error && <Banner tone="bad">{error}</Banner>}
       {fine && sent === null && (

@@ -2,30 +2,30 @@
 import { signal } from '@preact/signals';
 import { useErrorBoundary } from 'preact/hooks';
 import { Frame } from './frame.jsx';
-import { Home } from './screens/home.jsx';
-import { Alarms } from './screens/alarms.jsx';
-import { Reminders } from './screens/reminders.jsx';
-import { Message } from './screens/message.jsx';
-import { Settings } from './screens/settings.jsx';
-import { Wifi } from './screens/wifi.jsx';
-import { Hardware } from './screens/hardware.jsx';
-import { System } from './screens/system.jsx';
+import { Home, HomeBones } from './screens/home.jsx';
+import { Alarms, AlarmsBones } from './screens/alarms.jsx';
+import { Reminders, RemindersBones } from './screens/reminders.jsx';
+import { Message, MessageBones } from './screens/message.jsx';
+import { Settings, SettingsBones } from './screens/settings.jsx';
+import { Wifi, WifiBones } from './screens/wifi.jsx';
+import { Hardware, HardwareBones } from './screens/hardware.jsx';
+import { System, SystemBones } from './screens/system.jsx';
 import { Button, Card } from './ui/kit.jsx';
 import { withMotion } from './data/motion.js';
 
 // Each screen: its route, its name and icon in the menus, and its view, in
 // the order the menus show them. tab: one of the tabs along the foot of a
 // phone. A screen without it goes under More there, which shows only when
-// such a screen exists.
+// such a screen exists. bones: its shapes while it waits for the clock.
 const SCREENS = [
-  { id: '', name: 'Home', icon: 'house', tab: true, view: Home },
-  { id: 'alarms', name: 'Alarms', icon: 'alarm-clock', tab: true, view: Alarms },
-  { id: 'reminders', name: 'Reminders', icon: 'calendar', tab: true, view: Reminders },
-  { id: 'message', name: 'Message', icon: 'message-square', tab: true, view: Message },
-  { id: 'settings', name: 'Settings', icon: 'settings', view: Settings },
-  { id: 'wifi', name: 'Wi-Fi', icon: 'wifi', view: Wifi },
-  { id: 'hardware', name: 'Hardware', icon: 'cable', view: Hardware },
-  { id: 'system', name: 'System', icon: 'cpu', view: System },
+  { id: '', name: 'Home', icon: 'house', tab: true, view: Home, bones: HomeBones },
+  { id: 'alarms', name: 'Alarms', icon: 'alarm-clock', tab: true, view: Alarms, bones: AlarmsBones },
+  { id: 'reminders', name: 'Reminders', icon: 'calendar', tab: true, view: Reminders, bones: RemindersBones },
+  { id: 'message', name: 'Message', icon: 'message-square', tab: true, view: Message, bones: MessageBones },
+  { id: 'settings', name: 'Settings', icon: 'settings', view: Settings, bones: SettingsBones },
+  { id: 'wifi', name: 'Wi-Fi', icon: 'wifi', view: Wifi, bones: WifiBones },
+  { id: 'hardware', name: 'Hardware', icon: 'cable', view: Hardware, bones: HardwareBones },
+  { id: 'system', name: 'System', icon: 'cpu', view: System, bones: SystemBones },
 ];
 
 const route = signal(location.hash.slice(1));

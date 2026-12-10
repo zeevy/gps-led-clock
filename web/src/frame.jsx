@@ -4,8 +4,9 @@ import { computed } from '@preact/signals';
 import { useState } from 'preact/hooks';
 import { link, pinAsked, signedIn, signIn, state } from './data/clock.js';
 import { notes } from './data/act.js';
+import { reading } from './data/reads.js';
 import LIMITS from './data/limits.json';
-import { Banner, Button, Card, Dialog, Icon, IconButton, Modal, Toast } from './ui/kit.jsx';
+import { Banner, Button, Dialog, Icon, IconButton, Modal, Toast } from './ui/kit.jsx';
 import { PinInput } from './ui/fields.jsx';
 import { dark, flipTheme } from './ui/theme.js';
 
@@ -24,8 +25,8 @@ const COLS = { 3: 'grid-cols-3', 4: 'grid-cols-4', 5: 'grid-cols-5' };
 // state itself, so a new state, once a second, does not draw the frame again.
 const waiting = computed(() => !state.value);
 
-// Tabs along the foot on a phone, More opening the rest. A menu across the
-// top from tablet width up.
+// Tabs along the foot on a phone, More opening the rest. From tablet width
+// up, a menu in the header row.
 export function Frame({ screens, here, children }) {
   const [more, setMore] = useState(false);
   const close = () => setMore(false);
@@ -35,19 +36,8 @@ export function Frame({ screens, here, children }) {
   return (
     <div class="min-h-dvh pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
       <div class="sticky top-0 z-10 border-b border-line bg-bg/95 backdrop-blur">
-        <Header title={here.name} />
-        <nav class="hidden md:block">
-          <div class={`${PAGE} flex gap-1 overflow-x-auto`}>
-            <Links
-              screens={screens}
-              here={here}
-              cls="-mb-px flex h-11 shrink-0 items-center gap-2 border-b-2 px-3 text-sm"
-              on="border-accent font-semibold text-accent-ink"
-              off="border-transparent text-muted hover:text-ink"
-              icon={{ size: 18, class: 'hidden lg:block' }}
-            />
-          </div>
-        </nav>
+        <Header screens={screens} here={here} />
+        <LoadBar />
       </div>
       <main class={`${PAGE} grid grid-cols-1 gap-4 py-4`}>
         {SAMPLE && (
@@ -57,8 +47,8 @@ export function Frame({ screens, here, children }) {
         )}
         {lost && <Banner tone="bad">The clock is not answering. Trying again.</Banner>}
         {/* Every screen waits here for the clock's first state, so none
-            has to. */}
-        <div class={`grid grid-cols-1 gap-4 ${lost ? 'opacity-60' : ''}`}>{waiting.value ? <Card>Waiting for the clock...</Card> : children}</div>
+            has to. Its own shapes show meanwhile. */}
+        <div class={`grid grid-cols-1 gap-4 ${lost ? 'opacity-60' : ''}`}>{waiting.value ? <here.bones label="Waiting for the clock..." /> : children}</div>
       </main>
       <Footer />
       <nav class={`fixed inset-x-0 bottom-0 z-10 grid ${COLS[tabs.length + (rest.length ? 1 : 0)]} border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden`}>
@@ -100,15 +90,32 @@ function Tab({ icon, name, href, on, onClick }) {
   );
 }
 
-// Each screen as a link with its icon, the one open marked: `cls` on every
-// link, then `on` for the open one and `off` for the rest.
-function Links({ screens, here, cls, on, off, icon, onPick }) {
+// Each screen as a link with its icon, or without when `bare`, the one open
+// marked: `cls` on every link, then `on` for the open one and `off` for the
+// rest.
+function Links({ screens, here, cls, on, off, bare, onPick }) {
   return screens.map((s) => (
     <a href={`#${s.id}`} aria-current={s === here ? 'page' : undefined} onClick={onPick} class={`${cls} ${s === here ? on : off}`}>
-      <Icon name={s.icon} {...icon} />
+      {!bare && <Icon name={s.icon} />}
       {s.name}
     </a>
   ));
+}
+
+// A soft streak along the foot of the header while a read is on its way, or
+// the clock's first state, as wide as the page. It shows only after 150 ms,
+// so a quick read shows nothing.
+function LoadBar() {
+  if (!reading.value && !waiting.value) return null;
+  return (
+    <div class="pointer-events-none absolute inset-x-0 -bottom-px" aria-hidden="true" data-loading>
+      <div class={PAGE}>
+        <div class="h-0.5 overflow-hidden">
+          <div class="sweep h-full" />
+        </div>
+      </div>
+    </div>
+  );
 }
 
 // The header's small keys in a box.
@@ -120,23 +127,35 @@ const LINK = {
   lost: ['bg-bad', 'No answer'],
 };
 
-// The screen's name on a phone. The clock's name from tablet width up,
-// where the menu shows which screen is open.
-function Header({ title }) {
+// The screen's name on a phone. From tablet width up, the clock's name,
+// which goes Home, and the menu of the other screens beside it, marking the
+// one open. Below laptop width the name is only its icon, so the menu fits
+// in fonts wider than the device's own.
+function Header({ screens, here }) {
   return (
     <header class={`${PAGE} flex h-14 items-center gap-2`}>
-      <h1 class="mr-auto min-w-0 truncate text-base font-semibold md:sr-only">{title}</h1>
-      <span class="mr-auto hidden items-center gap-2 md:flex" aria-hidden="true">
+      <h1 class="mr-auto min-w-0 truncate text-base font-semibold md:sr-only">{here.name}</h1>
+      <a href="#" aria-current={here.id === '' ? 'page' : undefined} class="mr-2 hidden shrink-0 items-center gap-2 md:flex">
         <span class="grid size-8 place-items-center rounded-ctl bg-accent text-on-accent">
           <Icon name="clock" size={18} />
         </span>
-        <span class="font-semibold">GPS clock</span>
-      </span>
-      <span class="flex items-center gap-1">
+        <span class="sr-only font-semibold lg:not-sr-only">GPS clock</span>
+      </a>
+      <nav class="mr-auto hidden min-w-0 gap-1 self-stretch overflow-x-auto md:flex">
+        <Links
+          screens={screens.filter((s) => s.id)}
+          here={here}
+          cls="flex shrink-0 items-center gap-2 border-b-2 px-2 text-sm lg:px-3"
+          on="border-accent font-semibold text-accent-ink"
+          off="border-transparent text-muted hover:text-ink"
+          bare
+        />
+      </nav>
+      <span class="flex shrink-0 items-center gap-1">
         {link.value !== 'ok' && (
           <span class="flex items-center gap-1 px-1 text-xs text-muted" title={LINK[link.value][1]}>
             <span class={`size-2.5 rounded-full ${LINK[link.value][0]}`} />
-            <span class="sr-only md:not-sr-only">{LINK[link.value][1]}</span>
+            <span class="sr-only">{LINK[link.value][1]}</span>
           </span>
         )}
         <IconButton small kind="quiet" class={BOX} icon={dark() ? 'sun' : 'moon'} label={dark() ? 'Light theme' : 'Dark theme'} onClick={flipTheme} />

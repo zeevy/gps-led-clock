@@ -17,6 +17,8 @@
   --color-thumb-edge: var(--thumb-edge);
   /* The accent at 15 % on a card, solid. */
   --color-accent-soft: color-mix(in oklab, var(--accent) 15%, var(--surface));
+  /* A placeholder's grey: the text colour at 9 % on a card. */
+  --color-bone: color-mix(in oklab, var(--ink) 9%, var(--surface));
   --color-good: var(--good);
   --color-warn: var(--warn);
   --color-bad: var(--bad);
@@ -47,6 +49,52 @@
     width: max(100%, 44px);
     height: max(100%, 44px);
     translate: -50% -50%;
+  }
+}
+
+/* The loading streak under the header: a soft accent glow that sweeps
+   across, again and again. It waits 150 ms off the left edge first, so a
+   quick read shows nothing. With less motion asked, a still line instead,
+   after the same wait. */
+@utility sweep {
+  width: 50%;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  box-shadow: 0 0 8px var(--accent);
+  animation: sweep 1.4s linear 150ms infinite backwards;
+  @media (prefers-reduced-motion: reduce) {
+    width: 100%;
+    opacity: 0.6;
+    animation: show 0s 150ms backwards;
+  }
+}
+
+@keyframes sweep {
+  from {
+    translate: -100%;
+  }
+  to {
+    translate: 200%;
+  }
+}
+
+@keyframes show {
+  from {
+    opacity: 0;
+  }
+}
+
+/* A placeholder fading out and in. Each row starts a little after the one
+   above it, from its own delay. Still with less motion asked. */
+@utility breathe {
+  animation: breathe 1.8s ease-in-out infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@keyframes breathe {
+  50% {
+    opacity: 0.4;
   }
 }
 

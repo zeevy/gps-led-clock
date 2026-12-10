@@ -8,6 +8,9 @@ import { useEffect } from 'preact/hooks';
 import { getJson } from './clock.js';
 import { act } from './act.js';
 
+// How many reads are on their way, for the loading streak under the header.
+export const reading = signal(0);
+
 // One thing read from the clock. use() gives a screen { data, error } and
 // reads it again each time the screen opens. data is the last good read.
 // `after(data)` runs after each good read.
@@ -16,6 +19,7 @@ export function kept(path, after) {
   let last = 0; // the newest read: the answer to an older one is dropped
   async function read() {
     const mine = ++last;
+    reading.value++;
     try {
       const data = await getJson(path);
       if (mine === last) {
@@ -24,6 +28,8 @@ export function kept(path, after) {
       }
     } catch (error) {
       if (mine === last) got.value = { data: got.peek().data, error };
+    } finally {
+      reading.value--;
     }
   }
   return {
