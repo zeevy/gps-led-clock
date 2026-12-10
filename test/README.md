@@ -13,6 +13,7 @@ Each folder tests one file of a library and is named after it. `test_web_form` a
 |---|---|---|
 | `test_button` | `ClockLogic/Button` | debounce, press length, the held events |
 | `test_clock_logic` | `ClockLogic/ClockLogic` | dates, digits, status texts, the moon, the own clock, the serial commands |
+| `test_frame` | `ClockLogic/Frame`, `ClockLogic/Font` | the clock's screens and every letter give the recorded frames, drawing off the matrix |
 | `test_events` | `ClockLogic/Events` | alarms, snooze, missed alarms, the chime, the next alarm, one whole day with the rule table |
 | `test_light_sensor` | `ClockLogic/LightSensor` | the brightness steps from the light sensor |
 | `test_reminders` | `ClockLogic/Reminders` | reminders and countdowns |
@@ -42,6 +43,6 @@ Each folder tests one file of a library and is named after it. `test_web_form` a
 | `test_web_socket_text` | `WifiLogic/WebSocketText` | the WebSocket key and frames |
 | `test_wifi_join` | `WifiLogic/WifiJoin` | joining Wi-Fi, the setup hotspot, power saving, names, the network list |
 
-`test/data/frames.txt` holds the frames of the matrix drawn by today's display code, recorded on the ESP32-S3. Our own LED matrix driver must draw the same ones (#58).
+`test/data/frames.txt` holds the frames of the matrix drawn by today's display code, recorded on the ESP32-S3. `test_frame` draws the same screens with `Frame` and checks each frame against it (#58).
 
 A new library file gets its own folder, `test_` plus the file name in lower case with `_` between the words, and a row here.

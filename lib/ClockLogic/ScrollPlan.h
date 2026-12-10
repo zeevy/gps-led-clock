@@ -15,8 +15,7 @@
 #include <stdint.h>
 #include <string.h>
 
-/** 5x7 font: 5 columns per letter plus 1 blank column */
-const int LETTER_WIDTH = 6;
+#include "Font.h"
 
 /** @brief The columns of one scroll. The text start moves from the right edge of the screen to -width. */
 struct ScrollLayout {

@@ -1,6 +1,6 @@
 # Third party licences
 
-This project is MIT, see [LICENSE](LICENSE). The web page in `web/` carries some parts made by others, each under its own licence. Their full licence texts are below, as each licence asks.
+This project is MIT, see [LICENSE](LICENSE). The web page in `web/` and the matrix font carry some parts made by others, each under its own licence. Their full licence texts are below, as each licence asks.
 
 | Part | Where it is in this repository | Licence |
 |---|---|---|
@@ -9,6 +9,7 @@ This project is MIT, see [LICENSE](LICENSE). The web page in `web/` carries some
 | Tailwind CSS 4.3.3 | The styles it makes are built into the web page | MIT |
 | Lucide icons 1.55.0 | Icon shapes copied into `web/src/ui/icons.js`, built into the web page | ISC License, and MIT for the icons that come from Feather |
 | posix_tz_db, commit 93447c0ddac304ca6672a5fd905261c7e8905159 | The time zones and their rules, copied into `web/src/data/zones.json`, built into the web page | MIT |
+| Adafruit GFX Library 1.12.6 | The letters for ASCII 32 to 126 of its classic 5x7 font, copied into `lib/ClockLogic/Font.cpp` | BSD License |
 
 The web page's frame, its calls to the clock, its parts and its tests are cut down from the owner's own tef668x-esp32 radio project, under the MIT licence.
 
@@ -168,4 +169,35 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+```
+
+## Adafruit GFX Library: BSD License
+
+From [adafruit/Adafruit-GFX-Library](https://github.com/adafruit/Adafruit-GFX-Library), file `glcdfont.c`, with the licence in `license.txt`.
+
+```text
+Software License Agreement (BSD License)
+
+Copyright (c) 2012 Adafruit Industries.  All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+- Redistributions of source code must retain the above copyright notice,
+  this list of conditions and the following disclaimer.
+- Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
 ```
