@@ -19,6 +19,21 @@ const v = (changes = 0) => String(V + changes);
 const rows = (page) => page.getByRole('list', { name: 'Alarms' }).getByRole('listitem');
 const refuse = (page, status, body) => page.route('**/api/alarms', (route) => (route.request().method() === 'POST' ? route.fulfill({ status, contentType: 'text/plain', body }) : route.fallback()));
 
+// The clock holds every change until answer() is called, so a tap or a
+// dialog can come before its answer. Gives answer.
+async function hold(page) {
+  let answer;
+  const held = new Promise((r) => (answer = r));
+  await page.route('**/api/alarms', async (route) => {
+    if (route.request().method() === 'POST') await held;
+    return route.fallback();
+  });
+  return answer;
+}
+
+// The next answer to a read of the alarms.
+const nextRead = (page) => page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/alarms');
+
 test('the list from the sample answer: the time, the days in words, and on or off', async ({ page }) => {
   await clockState(page);
   await page.goto('/#alarms');
@@ -206,6 +221,142 @@ test('a quick tap after a refused one is refused too, so the old list is not sav
   expect(posts.map((p) => p.v)).toEqual([v(), v()]);
   await expect(rows(page)).toHaveText([/^06:30.*On$/, /^08:00\s*Weekend\s*Off$/, /^21:00\s*Every day\s*On$/]);
   await expect(page.getByRole('status').filter({ hasText: 'Another page changed this list. Check it and try again.' }).first()).toBeVisible();
+});
+
+test('three quick taps: each waits for the one before, and sends the version it made', async ({ page }) => {
+  await open(page);
+  const posts = allPosts(page, '/api/alarms');
+  const answer = await hold(page);
+  await page.getByRole('switch', { name: 'Alarm 08:00' }).click();
+  await page.getByRole('switch', { name: 'Alarm 06:30' }).click();
+  await page.getByRole('switch', { name: 'Alarm 08:00' }).click();
+  await expect.poll(() => posts.length).toBe(1);
+  answer();
+  await expect.poll(() => posts.length).toBe(3);
+  expect(posts).toEqual([
+    { v: v(), n: '2', a0: '6,30,62,1', a1: '8,0,65,1' },
+    { v: v(1), n: '2', a0: '6,30,62,0', a1: '8,0,65,1' },
+    { v: v(2), n: '2', a0: '6,30,62,0', a1: '8,0,65,0' },
+  ]);
+  await expect(rows(page)).toHaveText([/^06:30.*Off$/, /^08:00.*Off$/]);
+  await expect(page.getByRole('status')).toHaveCount(0);
+});
+
+test('a dialog opened before a tap is answered goes with the version that tap made', async ({ page }) => {
+  await open(page);
+  const posts = allPosts(page, '/api/alarms');
+  const answer = await hold(page);
+  await page.getByRole('switch', { name: 'Alarm 08:00' }).click();
+  await expect.poll(() => posts.length).toBe(1);
+  await page.getByRole('button', { name: 'Edit alarm 06:30, Mon to Fri' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Time').fill('07:10');
+  const read = nextRead(page);
+  answer();
+  await read;
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(posts).toEqual([
+    { v: v(), n: '2', a0: '6,30,62,1', a1: '8,0,65,1' },
+    { v: v(1), n: '2', a0: '7,10,62,1', a1: '8,0,65,1' },
+  ]);
+  await expect(rows(page)).toHaveText([/^07:10\s*Mon to Fri\s*On$/, /^08:00\s*Weekend\s*On$/]);
+});
+
+test("a dialog opened before a refused tap is answered goes with the old version and is refused too, and the list shown is the clock's", async ({ page }) => {
+  const clock = await open(page);
+  clock.elsewhere((a) => a.alarms.push({ h: 21, m: 0, days: 127, on: true }));
+  const posts = allPosts(page, '/api/alarms');
+  const answer = await hold(page);
+  await page.getByRole('switch', { name: 'Alarm 08:00' }).click();
+  await expect.poll(() => posts.length).toBe(1);
+  // The dialog keeps the list drawn with the tap, from before the other page's change
+  await page.getByRole('button', { name: 'Edit alarm 06:30, Mon to Fri' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Time').fill('07:10');
+  // The clock refuses the tap, and the page reads the list again behind the dialog
+  const read = nextRead(page);
+  answer();
+  await read;
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog.getByText('Another page changed this list. Check it and try again.')).toBeVisible();
+  expect(posts).toEqual([
+    { v: v(), n: '2', a0: '6,30,62,1', a1: '8,0,65,1' },
+    { v: v(), n: '2', a0: '7,10,62,1', a1: '8,0,65,1' },
+  ]);
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(rows(page)).toHaveText([/^06:30\s*Mon to Fri\s*On$/, /^08:00\s*Weekend\s*Off$/, /^21:00\s*Every day\s*On$/]);
+});
+
+test('a refused tap does not put its old list back over a list read since', async ({ page }) => {
+  const clock = await open(page);
+  clock.elsewhere((a) => a.alarms.push({ h: 21, m: 0, days: 127, on: true }));
+  const posts = allPosts(page, '/api/alarms');
+  const answer = await hold(page);
+  // The read after the second refusal waits, so the list shown before it can be checked
+  let reading = false;
+  let read;
+  const held = new Promise((r) => (read = r));
+  await page.route('**/api/alarms', async (route) => {
+    if (route.request().method() === 'GET' && posts.length === 2) {
+      reading = true;
+      await held;
+    }
+    return route.fallback();
+  });
+  await page.getByRole('switch', { name: 'Alarm 08:00' }).click();
+  await page.getByRole('switch', { name: 'Alarm 06:30' }).click();
+  await expect.poll(() => posts.length).toBe(1);
+  answer();
+  await expect.poll(() => reading).toBe(true);
+  // The list read after the first refusal, not the one the first tap drew
+  await expect(rows(page)).toHaveText([/^06:30\s*Mon to Fri\s*On$/, /^08:00\s*Weekend\s*Off$/, /^21:00\s*Every day\s*On$/]);
+  read();
+  await expect(rows(page)).toHaveText([/^06:30\s*Mon to Fri\s*On$/, /^08:00\s*Weekend\s*Off$/, /^21:00\s*Every day\s*On$/]);
+});
+
+test('the read after a change does not take back the next one on its way, and a tap made then builds on it', async ({ page }) => {
+  await open(page);
+  const posts = allPosts(page, '/api/alarms');
+  // The clock holds each change until its own answer is called
+  const answers = [];
+  await page.route('**/api/alarms', async (route) => {
+    if (route.request().method() === 'POST') await new Promise((r) => answers.push(r));
+    return route.fallback();
+  });
+  await page.getByRole('switch', { name: 'Alarm 08:00' }).click();
+  await page.getByRole('switch', { name: 'Alarm 06:30' }).click();
+  await expect.poll(() => answers.length).toBe(1);
+  const read = nextRead(page);
+  answers[0]();
+  await read;
+  await expect.poll(() => answers.length).toBe(2);
+  await expect(rows(page)).toHaveText([/^06:30.*Off$/, /^08:00.*On$/]);
+  await page.getByRole('switch', { name: 'Alarm 08:00' }).click();
+  answers[1]();
+  await expect.poll(() => answers.length).toBe(3);
+  answers[2]();
+  await expect(rows(page)).toHaveText([/^06:30.*Off$/, /^08:00.*Off$/]);
+  expect(posts).toEqual([
+    { v: v(), n: '2', a0: '6,30,62,1', a1: '8,0,65,1' },
+    { v: v(1), n: '2', a0: '6,30,62,0', a1: '8,0,65,1' },
+    { v: v(2), n: '2', a0: '6,30,62,0', a1: '8,0,65,0' },
+  ]);
+  await expect(page.getByRole('status')).toHaveCount(0);
+});
+
+test('a change refused after a taken one puts the old list back, also when the read after it fails', async ({ page }) => {
+  await open(page);
+  const read = nextRead(page);
+  await page.getByRole('switch', { name: 'Alarm 08:00' }).click();
+  await read;
+  await expect(rows(page)).toHaveText([/^06:30.*On$/, /^08:00.*On$/]);
+  await page.route('**/api/alarms', (route) =>
+    route.request().method() === 'POST' ? route.fulfill({ status: 500, contentType: 'text/plain', body: 'Could not save.' }) : route.abort(),
+  );
+  await page.getByRole('switch', { name: 'Alarm 06:30' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Could not save.' }).first()).toBeVisible();
+  await expect(rows(page)).toHaveText([/^06:30.*On$/, /^08:00.*On$/]);
 });
 
 test('a list another page changed: the clock refuses, the page says so and reads the list again', async ({ page }) => {

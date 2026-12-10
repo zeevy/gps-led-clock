@@ -1,6 +1,8 @@
-// What the page checks in a firmware file before it sends it. The clock
-// checks the same again as the file comes in (lib/WifiLogic/FirmwareFile.h),
-// so these are for clear words before a long upload, not for safety.
+// What the page checks in a firmware file before it sends it, and sending
+// it. The clock checks the same again as the file comes in
+// (lib/WifiLogic/FirmwareFile.h), so these are for clear words before a long
+// upload, not for safety.
+import { upload } from './clock.js';
 import { BOARDS, size } from './format.js';
 
 const TAG = 'GPSCLK-FW:';
@@ -39,3 +41,8 @@ export function checkFirmware(bytes, board, esp32, max) {
   if (found.length) return { problem: `This file is for the ${boardName(found[0].board)}, and this clock is the ${boardName(board)}.` };
   return { problem: 'This file is not firmware for this clock.' };
 }
+
+// Sends a firmware file, and tells its progress from 0 to 1. The ESP32
+// boards take the file as the body, the D1 mini as a form. Resolves to the
+// clock's words. Throws with its reason.
+export const sendFirmware = (file, esp32, progress) => upload('/api/firmware', file, !esp32, progress);

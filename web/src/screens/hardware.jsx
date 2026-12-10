@@ -4,8 +4,8 @@
 // sensor. The Wi-Fi and this page keep working, so it can be put right here.
 import { useEffect, useState } from 'preact/hooks';
 import { state } from '../data/clock.js';
-import { act, say } from '../data/act.js';
-import { pins } from '../data/reads.js';
+import { say } from '../data/act.js';
+import { pins, savePins } from '../data/reads.js';
 import { pinText } from '../data/format.js';
 import { Ask, Banner, Button, Card, Loading, Select, SettingRow, Unread } from '../ui/kit.jsx';
 
@@ -49,7 +49,7 @@ export function Hardware() {
   const pick = (key, pin) => setPicked({ ...picked, [key]: pin });
   async function save() {
     const fields = Object.fromEntries(p.pins.map((r) => [r.key, String(chosen[r.key])]));
-    if (await act('/api/pins', fields, true)) setAway(s.up);
+    if (await savePins(fields)) setAway(s.up);
   }
   return (
     <div class="grid grid-cols-1 gap-4">

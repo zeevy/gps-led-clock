@@ -2,7 +2,7 @@
 // some minutes. While one shows, a card says which and can stop it.
 import { useState } from 'preact/hooks';
 import { state } from '../data/clock.js';
-import { act } from '../data/act.js';
+import { sendMessage, stopMessage } from '../data/act.js';
 import { Button, Card, Segmented, SettingRow } from '../ui/kit.jsx';
 import { ScrollText } from '../ui/fields.jsx';
 
@@ -27,7 +27,7 @@ function Showing({ msg }) {
   const [busy, setBusy] = useState(false);
   async function stop() {
     setBusy(true);
-    await act('/api/message/stop', {});
+    await stopMessage();
     setBusy(false);
   }
   return (
@@ -57,7 +57,7 @@ function SendCard() {
   async function submit(e) {
     e.preventDefault();
     setBusy(true);
-    if (await act('/api/message', { text, minutes: how === ONCE ? 0 : parseInt(minutes) }, true)) setText('');
+    if (await sendMessage(text, how === ONCE ? 0 : parseInt(minutes))) setText('');
     setBusy(false);
   }
   return (
