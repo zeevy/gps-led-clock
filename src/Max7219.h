@@ -2,8 +2,8 @@
  * @file Max7219.h
  * @brief Sends the frame to the MAX7219 modules of the matrix
  *
- * The modules sit in one row, each turned 90 degrees, with the data going in at the
- * last one. Only the rows of the frame that changed are sent.
+ * The modules sit in one row, each turned 90 degrees. The left module, the first 8
+ * columns, is the one wired to the board. Only the rows of the frame that changed are sent.
  *
  * @license MIT
  */
