@@ -45,7 +45,7 @@
 // Every core block defines the same calls:
 //   gpsSerial()     the GPS port (a Stream)
 //   gpsBegin()      starts the GPS port at GPS_BAUD
-//   spiBegin()      starts the SPI bus for the matrix, before ledMatrix.begin()
+//   spiBegin()      starts the SPI bus for the matrix, before max7219Begin()
 //   storageBegin()  call once before the first EEPROM access
 //   storageCommit() call after EEPROM writes, so they reach the flash; false when the write failed
 //   seedRandom()    seeds randomBelow() where the core needs it
@@ -377,7 +377,7 @@ inline void gpsBegin() {
 
 // No MISO: the MAX7219 only receives. Pins other than the board's SPI pins go
 // through the GPIO matrix, which carries far more than the 4 MHz the matrix uses
-// (MAX72XX_SPI_HZ).
+// (MAX7219_SPI_HZ).
 inline void spiBegin() {
   SPI.begin(pinsNow()[ROLE_CLK], -1, pinsNow()[ROLE_DIN], -1);
 }

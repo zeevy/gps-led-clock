@@ -1,4 +1,4 @@
-# The frames of the matrix today, drawn with Adafruit GFX and Max72xxPanel. Recorded
+# The frames of the matrix drawn by the old display code, Adafruit GFX and Max72xxPanel. Recorded
 # on the ESP32-S3 by a probe build of master 15faeb3 with the f command added, two runs
 # with the same bytes. The moon frames were recorded again the same way after the moon
 # picture moved one column away from the text, and the other frames came out the same.
