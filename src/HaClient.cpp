@@ -36,6 +36,7 @@
 #endif
 
 #include "ClockApi.h"
+#include "Firmware.h"
 #include "WifiNet.h"
 
 // The ESP32 runs lwIP in its own task: calls into it hold the core lock, as AsyncTCP
@@ -320,7 +321,7 @@ void sendNext(uint32_t nowMs) {
     char topic[HA_TOPIC_SIZE];
     char payload[HA_BUFFER_SIZE];
     static_assert(sizeof(FIRMWARE_NAME) <= HA_NAME_SIZE, "the name in platformio.ini is too long for the discovery messages");
-    HaDevice device = { id, FIRMWARE_VERSION, FIRMWARE_BOARD, address, FIRMWARE_NAME };
+    HaDevice device = { id, fwVersion(), FIRMWARE_BOARD, address, FIRMWARE_NAME };
     if (haDiscoveryTopic(entity, id, topic, sizeof(topic)) && haDiscoveryPayload(entity, device, payload, sizeof(payload))) {
       send(topic, payload, false);
     }

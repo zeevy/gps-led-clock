@@ -20,6 +20,7 @@
 #endif
 
 #include "ClockApi.h"
+#include "Firmware.h"
 #include "WifiNet.h"
 
 static const Settings* settings = nullptr;
@@ -137,7 +138,7 @@ static void runCommand(uint32_t nowMs) {
       break;
     case IMPROV_GET_INFO: {
       // The install page tells an update from a new install by the name: the same as in its manifest.json
-      const char* texts[] = { FIRMWARE_NAME, FIRMWARE_VERSION, CHIP_NAME, netHostName() };
+      const char* texts[] = { FIRMWARE_NAME, fwVersion(), CHIP_NAME, netHostName() };
       sendResult(IMPROV_GET_INFO, texts, 4);
       break;
     }

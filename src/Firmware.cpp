@@ -21,9 +21,13 @@
 #include <esp_timer.h>
 #endif
 
+// tools/build_info.py gives FIRMWARE_VERSION to this file only: the release tag or the git commit
 // Every build has its tag, so a clock can tell a file is for its board:
 // "GPSCLK-FW:esp32s3:v1.2.0"
 static const char TAG[] PROGMEM = FIRMWARE_TAG_START FIRMWARE_BOARD ":" FIRMWARE_VERSION;
+const char* fwVersion() {
+  return FIRMWARE_VERSION;
+}
 
 static FirmwareCheck check;
 static bool writing = false;

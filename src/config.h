@@ -175,6 +175,7 @@
 //   d 2026-12-07   sets the date
 //   g              goes back to the GPS time
 // The GPS does not change a test time. A restart also goes back to the GPS time.
+// On the ESP32 boards and the D1 mini, f prints the picture on the matrix.
 #ifndef ENABLE_SERIAL_DEBUG
 #define ENABLE_SERIAL_DEBUG     true
 #endif

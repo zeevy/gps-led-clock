@@ -34,12 +34,14 @@ Each folder tests one file of a library and is named after it. `test_web_form` a
 | `test_pin_rules` | `WifiLogic/PinRules` | the pins each chip offers, the checks on a new set |
 | `test_save_timer` | `WifiLogic/SaveTimer` | when a page change, a Home Assistant change and a failed write are saved |
 | `test_settings` | `WifiLogic/Settings` | the saved settings layout, older and newer copies, bad values, new alarm and reminder lists |
-| `test_time_zone` | `WifiLogic/TimeZone` | the time zone rules, UTC from a local time |
+| `test_time_zone` | `WifiLogic/TimeZone` | the time zone rules, UTC from a local time, and every rule of the web page's zone list (`web/src/data/zones.json`) |
 | `test_web_form` | `WifiLogic/WebForm`, `include/core/web_limits.h` | the web UI forms, the POST size limit |
 | `test_web_json` | `WifiLogic/WebJson` | the web UI JSON replies |
 | `test_web_origin` | `WifiLogic/WebOrigin` | the Host and Origin a request needs on the home network |
 | `test_web_session` | `WifiLogic/WebSession` | who is signed in: the 30 minutes, the 4 slots, the cookie, sign out |
 | `test_web_socket_text` | `WifiLogic/WebSocketText` | the WebSocket key and frames |
 | `test_wifi_join` | `WifiLogic/WifiJoin` | joining Wi-Fi, the setup hotspot, power saving, names, the network list |
+
+`test/data/frames.txt` holds the frames of the matrix drawn by today's display code, recorded on the ESP32-S3. Our own LED matrix driver must draw the same ones (#58).
 
 A new library file gets its own folder, `test_` plus the file name in lower case with `_` between the words, and a row here.

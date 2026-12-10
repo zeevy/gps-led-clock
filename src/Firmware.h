@@ -31,6 +31,9 @@
 
 #include <WebJson.h>
 
+/** @brief The firmware version: the release tag, the git commit, or "dev" */
+const char* fwVersion();
+
 /** @brief The first call in setup(): starts the trial timer of a new ESP32 firmware */
 void fwBegin();
 
