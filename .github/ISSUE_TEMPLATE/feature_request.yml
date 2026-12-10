@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for suggesting an enhancement! Keep in mind this project targets an Arduino Nano (2 KB RAM, 30 KB flash for the program) and a fixed 32x8 LED matrix.
+        Thanks for suggesting an enhancement! The clock runs on an Arduino Nano, a Wemos D1 mini and ESP32 boards, always with a 32x8 LED matrix. The Nano has no Wi-Fi and is the tightest board: 2 KB RAM and 30 KB flash for the program.
 
   - type: textarea
     id: problem
@@ -40,9 +40,30 @@ body:
         - GPS / time handling
         - Configuration / EEPROM
         - Power / brightness
+        - Web page
+        - Wi-Fi / Home Assistant
         - Board support
         - Documentation
         - Other
+    validations:
+      required: true
+
+  - type: dropdown
+    id: boards
+    attributes:
+      label: Boards
+      description: Which boards should get it? Pick all that apply.
+      multiple: true
+      options:
+        - All boards
+        - Arduino Nano
+        - Wemos D1 mini
+        - ESP32 DevKit V1
+        - Lolin S2 mini
+        - ESP32-S3 (DevKitC-1, super mini or zero)
+        - ESP32-C3 super mini
+        - ESP32-C6 DevKitC-1
+        - A new board
     validations:
       required: true
 
@@ -59,5 +80,5 @@ body:
       options:
         - label: I searched existing issues / discussions and did not find a duplicate
           required: true
-        - label: I have considered the Arduino Nano memory constraints (2 KB RAM, 30 KB flash for the program)
+        - label: If it must run on the Nano, I have thought about its memory (2 KB RAM, 30 KB flash for the program)
           required: false

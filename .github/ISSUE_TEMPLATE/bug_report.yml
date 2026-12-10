@@ -73,15 +73,15 @@ body:
     id: firmware-version
     attributes:
       label: Firmware version / commit
-      description: Output of `git rev-parse --short HEAD` or release tag
+      description: The release tag, the output of `git rev-parse --short HEAD`, or the version on the System screen of the web page
       placeholder: e.g. b8bfb72 or v1.0.0
 
   - type: input
     id: timezone
     attributes:
       label: Timezone configured
-      description: Value of TIMEZONE_OFFSET_HOURS / TIMEZONE_OFFSET_MINUTES in src/config.h
-      placeholder: e.g. +5:30 (IST)
+      description: On the Nano, TIMEZONE_OFFSET_HOURS / TIMEZONE_OFFSET_MINUTES in src/config.h. On the Wi-Fi boards, the time zone on the Settings screen of the web page.
+      placeholder: e.g. +5:30 (IST) or Asia/Kolkata
 
   - type: textarea
     id: serial-log
@@ -94,7 +94,7 @@ body:
     id: photos
     attributes:
       label: Photos / video
-      description: Attach a photo or short video of the LED matrix if visual.
+      description: Attach a photo or short video of the LED matrix, or a screenshot of the web page, if visual.
 
   - type: checkboxes
     id: checks
