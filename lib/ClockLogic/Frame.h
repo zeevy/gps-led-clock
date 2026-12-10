@@ -56,11 +56,11 @@ class Frame {
 
   /** @brief The FRAME_BYTES bytes of the picture */
   const uint8_t* bytes() const {
-    return data;
+    return data_;
   }
 
  private:
-  uint8_t data[FRAME_BYTES] = {};
+  uint8_t data_[FRAME_BYTES] = {};
 };
 
 #endif // FRAME_H

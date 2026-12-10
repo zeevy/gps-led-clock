@@ -13,8 +13,8 @@ Each folder tests one file of a library and is named after it. `test_web_form` a
 |---|---|---|
 | `test_button` | `ClockLogic/Button` | debounce, press length, the held events |
 | `test_clock_logic` | `ClockLogic/ClockLogic` | dates, digits, status texts, the moon, the own clock, the serial commands |
-| `test_frame` | `ClockLogic/Frame`, `ClockLogic/Font` | the clock's screens and every letter give the recorded frames, drawing off the matrix |
 | `test_events` | `ClockLogic/Events` | alarms, snooze, missed alarms, the chime, the next alarm, one whole day with the rule table |
+| `test_frame` | `ClockLogic/Frame`, `ClockLogic/Font` | the clock's screens and every letter give the recorded frames, drawing off the matrix |
 | `test_light_sensor` | `ClockLogic/LightSensor` | the brightness steps from the light sensor |
 | `test_reminders` | `ClockLogic/Reminders` | reminders and countdowns |
 | `test_rules` | `ClockLogic/Rules` | which sound and screen wins, what each button press does |
