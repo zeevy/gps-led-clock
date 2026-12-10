@@ -328,4 +328,13 @@ void displayFillView(StateView* view) {
     }
   }
 }
+
+#if ENABLE_SERIAL_DEBUG
+void printFrame() {
+  for (uint8_t y = 0; y < 8; y++) {
+    for (uint8_t x = 0; x < MATRIX_MODULES * 8; x++) logOut().write(ledMatrix.getPixel(x, y) ? '#' : '.');
+    logOut().println();  // the log sends each row whole
+  }
+}
+#endif
 #endif

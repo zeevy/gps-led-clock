@@ -80,6 +80,11 @@ bool firmwareBarShown();
 
 /** @brief The brightness and the picture on the matrix, for the web UI */
 void displayFillView(StateView* view);
+
+#if ENABLE_SERIAL_DEBUG
+/** @brief Prints the picture on the matrix to the serial log: 8 rows of 32, '#' on and '.' off */
+void printFrame();
+#endif
 #endif
 
 #endif // DISPLAY_H
