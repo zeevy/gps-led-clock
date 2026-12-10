@@ -17,6 +17,9 @@
 
 #include "Font.h"
 
+/** Blank columns between the last letter and a picture after the text, besides the letter's own blank column */
+const int PICTURE_GAP = 1;
+
 /** @brief The columns of one scroll. The text start moves from the right edge of the screen to -width. */
 struct ScrollLayout {
   int width;       // the scroll ends when the text start is this far left of the screen
@@ -27,8 +30,10 @@ struct ScrollLayout {
 /**
  * @brief The layout of a scroll. A text without a picture has a blank letter after it
  * and does not pause. With a picture after the text, like the moon phase, the picture
- * comes one blank column after the last letter, and the scroll pauses when the last
- * word and the picture are centred on the screen together.
+ * comes two blank columns after the last letter, and the scroll pauses when the last
+ * word and the picture are centred on the screen together. When the two are one column
+ * wider than the screen, as "100%" is, the word starts one column left of the screen,
+ * where the 1 has its blank column.
  *
  * At the pause the word before the last one is off screen. The space before the last
  * word is LETTER_WIDTH wide, and for a last word of 2 or more letters it starts at most
@@ -43,10 +48,10 @@ inline ScrollLayout scrollLayout(const char* text, int textChars, bool withIcon,
     const char* lastSpace = strrchr(text, ' ');
     int lastWordChars = (int)strlen(lastSpace ? lastSpace + 1 : text);
     int lastWordOffset = textWidth - lastWordChars * LETTER_WIDTH;  // where the last word starts in the text
-    int shownWidth = lastWordChars * LETTER_WIDTH + iconSize;       // the last word, its blank column, the picture
-    layout.holdX = (screenWidth - shownWidth) / 2 - lastWordOffset;
-    layout.iconOffset = textWidth;  // right after the blank column of the last letter
-    layout.width = textWidth + iconSize;
+    int shownWidth = lastWordChars * LETTER_WIDTH + PICTURE_GAP + iconSize;  // the last word, the blank columns, the picture
+    layout.holdX = ((screenWidth - shownWidth) >> 1) - lastWordOffset;  // >> rounds down, also -1 to -1
+    layout.iconOffset = textWidth + PICTURE_GAP;
+    layout.width = layout.iconOffset + iconSize;
   }
   return layout;
 }
