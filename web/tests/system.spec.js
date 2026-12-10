@@ -121,6 +121,9 @@ test('the facts are read again every 5 s, and a failed read says so with a retry
   await page.unroute('**/api/system');
   await page.route('**/api/system', (route) => route.fulfill({ status: 404, contentType: 'text/plain', body: 'Not found' }));
   await page.reload();
+  await expect(card(page, 'Firmware')).toBeVisible();
+  // Under a stopped clock Preact runs a screen's effects only at the next frame
+  await page.clock.runFor(100);
   const hardware = card(page, 'Hardware');
   await expect(hardware).toContainText('The hardware facts could not be read.');
   await expect(card(page, 'Chip')).toHaveCount(0);

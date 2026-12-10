@@ -90,12 +90,13 @@ function Tab({ icon, name, href, on, onClick }) {
   );
 }
 
-// Each screen as a link with its icon, the one open marked: `cls` on every
-// link, then `on` for the open one and `off` for the rest.
-function Links({ screens, here, cls, on, off, icon, onPick }) {
+// Each screen as a link with its icon, or without when `bare`, the one open
+// marked: `cls` on every link, then `on` for the open one and `off` for the
+// rest.
+function Links({ screens, here, cls, on, off, bare, onPick }) {
   return screens.map((s) => (
     <a href={`#${s.id}`} aria-current={s === here ? 'page' : undefined} onClick={onPick} class={`${cls} ${s === here ? on : off}`}>
-      <Icon name={s.icon} {...icon} />
+      {!bare && <Icon name={s.icon} />}
       {s.name}
     </a>
   ));
@@ -128,7 +129,8 @@ const LINK = {
 
 // The screen's name on a phone. From tablet width up, the clock's name,
 // which goes Home, and the menu of the other screens beside it, marking the
-// one open.
+// one open. Below laptop width the name is only its icon, so the menu fits
+// in fonts wider than the device's own.
 function Header({ screens, here }) {
   return (
     <header class={`${PAGE} flex h-14 items-center gap-2`}>
@@ -137,7 +139,7 @@ function Header({ screens, here }) {
         <span class="grid size-8 place-items-center rounded-ctl bg-accent text-on-accent">
           <Icon name="clock" size={18} />
         </span>
-        <span class="font-semibold">GPS clock</span>
+        <span class="sr-only font-semibold lg:not-sr-only">GPS clock</span>
       </a>
       <nav class="mr-auto hidden min-w-0 gap-1 self-stretch overflow-x-auto md:flex">
         <Links
@@ -146,7 +148,7 @@ function Header({ screens, here }) {
           cls="flex shrink-0 items-center gap-2 border-b-2 px-2 text-sm lg:px-3"
           on="border-accent font-semibold text-accent-ink"
           off="border-transparent text-muted hover:text-ink"
-          icon={{ size: 18, class: 'hidden lg:block' }}
+          bare
         />
       </nav>
       <span class="flex shrink-0 items-center gap-1">

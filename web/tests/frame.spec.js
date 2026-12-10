@@ -46,14 +46,16 @@ test("on a laptop the clock's name goes Home, and is marked there", async ({ pag
   await expect(page.locator('header nav').getByRole('link', { name: 'Alarms' })).not.toHaveAttribute('aria-current');
 });
 
-test('at 768 px, the narrowest width with the menu in the header, every screen fits in it without scrolling', async ({ page }, testInfo) => {
+test('at 768 px, the narrowest width with the menu in the header, and at 1024 px, every screen fits in it without scrolling', async ({ page }, testInfo) => {
   test.skip(phone(testInfo), 'laptop only');
-  await page.setViewportSize({ width: 768, height: 600 });
-  await page.goto('/');
-  const row = page.locator('header nav');
-  await expect(row.getByRole('link')).toHaveText(MENU);
-  expect(await row.evaluate((r) => r.scrollWidth <= r.clientWidth)).toBe(true);
-  await expect(page.getByRole('banner').getByRole('link', { name: 'GPS clock' })).toBeVisible();
+  for (const width of [768, 1024]) {
+    await page.setViewportSize({ width, height: 600 });
+    await page.goto('/');
+    const row = page.locator('header nav');
+    await expect(row.getByRole('link')).toHaveText(MENU);
+    expect(await row.evaluate((r) => r.scrollWidth <= r.clientWidth)).toBe(true);
+    await expect(page.getByRole('banner').getByRole('link', { name: 'GPS clock' })).toBeVisible();
+  }
 });
 
 test('moves between screens without reloading the page, the open one marked', async ({ page }, testInfo) => {
