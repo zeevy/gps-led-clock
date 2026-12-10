@@ -16,13 +16,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "Frame.h"
 #include "JsonOut.h"
 #include "Settings.h"
 
 /** @brief What a ringing alarm does now */
 enum RingView : uint8_t { RING_IDLE, RING_RINGING, RING_SNOOZED };
-
-const uint8_t FRAME_BYTES = 32;  // 32x8 pixels: 8 rows of 4 bytes, the top bit of a row's first byte is its left pixel
 
 /** @brief Everything GET /api/state shows */
 struct StateView {

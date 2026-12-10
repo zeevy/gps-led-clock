@@ -7,7 +7,7 @@ This page is for a new contributor: where the code lives, which part may include
 | Folder | What is in it | Built for |
 |---|---|---|
 | `src/` | The firmware: `main.cpp` and one file per job | Every board |
-| `lib/ClockLogic/` | Logic that needs no hardware: dates, text, the moon, the sun, the light sensor steps, alarms, reminders, the button, the sounds and the rule table | Every board, and the PC tests |
+| `lib/ClockLogic/` | Logic that needs no hardware: dates, text, the moon, the sun, the light sensor steps, alarms, reminders, the button, the sounds, the rule table, and the matrix picture with its font | Every board, and the PC tests |
 | `lib/WifiLogic/` | Logic that needs no hardware, for the Wi-Fi boards: settings, web replies and forms, the PIN and sessions, Wi-Fi rules, time zones, Home Assistant, Improv, the firmware file check and the pin rules | The Wi-Fi boards, and the PC tests |
 | `lib/Max72xxPanel/` | A changed copy of the Max72xxPanel library for the matrix | Every board |
 | `include/core/` | `web_limits.h`: the POST body and read time limits. `web_read.h`: reads with limits for the D1 mini web server | The Wi-Fi boards, and `test_web_form` |

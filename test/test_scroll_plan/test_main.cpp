@@ -21,17 +21,17 @@ static void test_text_without_a_picture() {
 
 static void test_moon_text_layout() {
   ScrollLayout layout = scrollLayout("FULL MOON 100%", 14, true, SCREEN, MOON_ICON_SIZE);
-  TEST_ASSERT_EQUAL_INT(-60, layout.holdX);       // "100%" starts at column 0 at the pause
-  TEST_ASSERT_EQUAL_INT(84, layout.iconOffset);   // the picture right after the text
-  TEST_ASSERT_EQUAL_INT(92, layout.width);
+  TEST_ASSERT_EQUAL_INT(-61, layout.holdX);       // "100%" starts at column -1 at the pause, the blank column of the 1
+  TEST_ASSERT_EQUAL_INT(85, layout.iconOffset);   // the picture one column after the text's last blank column
+  TEST_ASSERT_EQUAL_INT(93, layout.width);
 
   layout = scrollLayout("NEW MOON 0%", 11, true, SCREEN, MOON_ICON_SIZE);
-  TEST_ASSERT_EQUAL_INT(-48, layout.holdX);      // "0%" starts at column 6 at the pause
-  TEST_ASSERT_EQUAL_INT(66, layout.iconOffset);  // the picture at column 18, 6 columns from the right edge
-  TEST_ASSERT_EQUAL_INT(74, layout.width);
+  TEST_ASSERT_EQUAL_INT(-49, layout.holdX);      // "0%" starts at column 5 at the pause
+  TEST_ASSERT_EQUAL_INT(67, layout.iconOffset);  // the picture at column 18, 6 columns from the right edge
+  TEST_ASSERT_EQUAL_INT(75, layout.width);
 }
 
-// For every text the moon scroll can show: the picture comes one blank column after the
+// For every text the moon scroll can show: the picture comes two blank columns after the
 // last word, at the pause the two are centred on the screen, and the word before is off screen
 static void test_every_moon_text_pauses_with_the_last_word_and_picture_centred() {
   char last[24] = "";
@@ -50,9 +50,11 @@ static void test_every_moon_text_pauses_with_the_last_word_and_picture_centred()
     int lastWordEnd = lastWordStart + (int)strlen(lastWord) * LETTER_WIDTH - 2;  // its last lit column
     int iconStart = layout.holdX + layout.iconOffset;  // on screen at the pause
 
-    TEST_ASSERT_EQUAL_INT_MESSAGE(lastWordEnd + 2, iconStart, text);  // one blank column between
+    TEST_ASSERT_EQUAL_INT_MESSAGE(lastWordEnd + 3, iconStart, text);  // two blank columns between
     int leftGap = lastWordStart, rightGap = SCREEN - (iconStart + MOON_ICON_SIZE);
-    TEST_ASSERT_TRUE_MESSAGE(leftGap >= 0 && rightGap >= 0, text);  // all on screen
+    // All on screen. Only "100%" starts at column -1, and the 1 is blank there.
+    TEST_ASSERT_TRUE_MESSAGE(leftGap >= 0 || (leftGap == -1 && strcmp(lastWord, "100%") == 0), text);
+    TEST_ASSERT_TRUE_MESSAGE(rightGap >= 0, text);
     TEST_ASSERT_INT_WITHIN_MESSAGE(1, leftGap, rightGap, text);
     TEST_ASSERT_TRUE_MESSAGE(lastWordStart - LETTER_WIDTH - 2 < 0, text);  // the word before is off screen
     TEST_ASSERT_EQUAL_INT_MESSAGE(layout.iconOffset + MOON_ICON_SIZE, layout.width, text);
