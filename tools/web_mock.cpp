@@ -124,7 +124,7 @@ int main(int argc, char** argv) {
   settings.latitude = 17.385f;
   settings.longitude = 78.4867f;
   JsonOut settingsOut(buffer, sizeof(buffer));
-  writeSettingsJson(settingsOut, settings, true);
+  writeSettingsJson(settingsOut, settings, true, CpuSpeeds{ 240, 240 });  // an ESP32-S3
   ok &= write(dir, "settings.json", settingsOut);
 
   WifiView wifi = { "Home", F("online"), "192.168.1.23", "gps-clock-1a2b", -61, SCAN_DONE, 3, netAt, nullptr };
@@ -235,7 +235,7 @@ int main(int argc, char** argv) {
   settings.haOn = 1;
   strcpy(settings.haHost, "192.168.1.20");
   JsonOut settingsHaOut(buffer, sizeof(buffer));
-  writeSettingsJson(settingsHaOut, settings, true);
+  writeSettingsJson(settingsHaOut, settings, true, CpuSpeeds{ 240, 240 });
   ok &= write(dir, "settings-ha.json", settingsHaOut);
   // The page has one limit for all the texts it scrolls, and one for the Home Assistant boxes
   static_assert(WELCOME_TEXT_SIZE == REMINDER_TEXT_SIZE, "the page has one text limit");

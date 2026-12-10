@@ -79,6 +79,8 @@ static void keepInRange(Settings* settings, const Settings& defaults) {
   if (settings->nightEndHour > LAST_HOUR) settings->nightEndHour = defaults.nightEndHour;
   if (settings->hourlyChime > 1) settings->hourlyChime = defaults.hourlyChime;
   if (settings->powerSaving > 1) settings->powerSaving = defaults.powerSaving;
+  // Whether this board can run it is checked when it runs (cpuSpeedToRun()), which knows the board
+  if (!cpuSpeedAllowed({ 240, 240 }, settings->cpuMhz)) settings->cpuMhz = 0;
   if (settings->infoEverySeconds < INFO_EVERY_MIN_SECONDS || settings->infoEverySeconds > INFO_EVERY_MAX_SECONDS) {
     settings->infoEverySeconds = defaults.infoEverySeconds;
   }
@@ -189,3 +191,13 @@ bool reminderRepeatFromKey(const char* key, uint8_t* repeat) {
 }
 
 float roundedPosition(float degrees) { return roundf(degrees * 100.0f) / 100.0f; }
+
+bool cpuSpeedAllowed(const CpuSpeeds& speeds, uint8_t mhz) {
+  if (mhz == 0) return true;
+  return (mhz == 80 || mhz == 160 || mhz == 240) && mhz <= speeds.top;
+}
+
+uint8_t cpuSpeedToRun(const CpuSpeeds& speeds, uint8_t saved, bool powerSaving) {
+  if (powerSaving) return 80;
+  return saved != 0 && cpuSpeedAllowed(speeds, saved) ? saved : speeds.own;
+}

@@ -26,7 +26,7 @@ static bool applySetting(const HaCommand& c, Settings* settings) {
   bool is24Hour = true;
   uint16_t changed = 0;
   FlashText error = nullptr;
-  return applySettingsForm(&field, 1, settings, &is24Hour, &changed, &error);
+  return applySettingsForm(&field, 1, settings, CpuSpeeds{ 240, 240 }, &is24Hour, &changed, &error);
 }
 
 // A message checked the way the clock does it: by the web message form

@@ -98,11 +98,12 @@ static void test_settings_json_never_has_the_password_or_pin() {
   s.longitude = 78.4867f;
   char buffer[400];
   JsonOut out(buffer, sizeof(buffer));
-  writeSettingsJson(out, s, true);
+  writeSettingsJson(out, s, true, CpuSpeeds{ 240, 240 });
   TEST_ASSERT_EQUAL_STRING(
     "{\"zone\":\"Asia/Kolkata\",\"rule\":\"IST-5:30\",\"h24\":true,\"dayBri\":10,\"nightBri\":5,"
     "\"briMode\":\"sun\",\"nightFrom\":21,\"nightTo\":7,\"chime\":false,\"infoEvery\":150,"
-    "\"welcome\":\"Arduino 32x8 GPS Clock\",\"saving\":false,\"ha\":false,\"lat\":17.39,\"lon\":78.49}",  // a value saved with more decimals goes out with 2
+    "\"welcome\":\"Arduino 32x8 GPS Clock\",\"saving\":false,\"cpu\":0,\"cpuOwn\":240,\"cpuTop\":240,\"ha\":false,"
+    "\"lat\":17.39,\"lon\":78.49}",  // a value saved with more decimals goes out with 2
     buffer);
   TEST_ASSERT_NULL(strstr(buffer, "secret123"));
   TEST_ASSERT_NULL(strstr(buffer, "482913"));
@@ -110,7 +111,7 @@ static void test_settings_json_never_has_the_password_or_pin() {
   s.latitude = NAN;
   s.longitude = NAN;
   JsonOut again(buffer, sizeof(buffer));
-  writeSettingsJson(again, s, false);
+  writeSettingsJson(again, s, false, CpuSpeeds{ 240, 240 });
   TEST_ASSERT_NOT_NULL(strstr(buffer, "\"lat\":null,\"lon\":null}"));
   TEST_ASSERT_NOT_NULL(strstr(buffer, "\"h24\":false,"));
 }

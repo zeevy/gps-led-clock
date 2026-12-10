@@ -41,11 +41,13 @@ The tests need their browser once: `npx playwright install chromium`. They also 
 |---|---|
 | `src/app.jsx` | The screens, one hash route each, in the order the menus show them |
 | `src/frame.jsx` | The frame round every screen: the header, the tabs on a phone or the menu on a wider screen, the PIN dialog, the notes and the footer. A phone has Home, Alarms, Reminders and Message as tabs, and More for Settings, Wi-Fi and System |
-| `src/screens/` | One file a screen: Home, Alarms, Reminders, Message, Settings, Wi-Fi and System |
-| `src/ui/` | The parts the screens are built from. `kit.jsx` has the buttons, cards and other small parts. `fields.jsx` has the day chips and the text box for what the clock scrolls. `matrix.jsx` draws the LED display |
+| `src/screens/` | One file a screen: Home, Alarms, Reminders, Message, Settings, Wi-Fi, Hardware and System. `homeassistant.jsx` is the Home Assistant group of Settings, and only `settings.jsx` uses it |
+| `src/ui/` | The parts the screens are built from. `kit.jsx` has the buttons, cards and other small parts. `fields.jsx` has a control with its name over it, the PIN box, the day chips and the text box for what the clock scrolls. `list.jsx` has the card of a list the clock keeps and the dialog that saves or deletes one item. `matrix.jsx` draws the LED display |
 | `src/data/clock.js` | Every call to the clock. The state comes over the `/api/live` WebSocket on the ESP32 boards. On the D1 mini, and while the socket is not open, the page reads `/api/state` once a second. A hidden tab does neither |
-| `src/data/reads.js` | The settings and the Wi-Fi details, read when their screen opens |
-| `src/data/lists.js` | The alarms and the reminders, read when their screen opens. A change sends the whole list, which the clock takes in place of its own, with the version the page read. The clock refuses it when another page changed the list since |
+| `src/data/act.js` | A change from a screen, and the notes over the screen. Also the changes that touch no list and no setting: the time, a restart, signing out and the message |
+| `src/data/reads.js` | The settings, the Wi-Fi details, Home Assistant, the hardware facts and the pins, read when their screen opens, and the changes to them |
+| `src/data/lists.js` | The alarms and the reminders, read when their screen opens. A change sends the whole list, which the clock takes in place of its own, with the version of the list it was built on. The clock refuses it when another page changed the list since |
+| `src/data/firmware.js` | The checks on a firmware file before it is sent, and sending it |
 | `src/data/format.js` | How the page writes times, spans, days, dates and the clock's words |
 | `src/data/zones.json` | The 461 time zones and their rules, from posix_tz_db |
 | `src/data/limits.json`, `board-names.json` | The clock's limits, such as the text length and the PIN digits, and the boards in words. Written by `tools/web_mock.py`, never by hand |

@@ -101,6 +101,9 @@ Limits that keep one slow or large request from holding the clock (`include/core
   "infoEvery": 150,
   "welcome": "Arduino 32x8 GPS Clock",
   "saving": false,
+  "cpu": 0,
+  "cpuOwn": 240,
+  "cpuTop": 240,
   "ha": false,
   "lat": 17.39,
   "lon": 78.49
@@ -120,6 +123,7 @@ POST field rules (a POST may carry any subset; all fields are checked before any
 | `infoEvery` | seconds between info scrolls, 30 to 3600 |
 | `welcome` | 0 to 32 characters, scrolled at start. Only printable ASCII is kept; the firmware turns curly quotes, dashes and the ellipsis into ASCII and drops the rest. The page does the same as the user types |
 | `saving` | `1` or `0` (power saving). `1` is refused while Home Assistant is on (`"ha": true` in the JSON): `400` `Power saving stays off while Home Assistant is on.` |
+| `cpu` | the CPU speed in MHz: `80`, `160` or `240`, up to `cpuTop` in the JSON, or `0` for the board's own speed. Else `400` `Pick a CPU speed from the list.` The board's own speed (`cpuOwn`) is kept as `0`, so the JSON shows `0` for it. `cpuTop` is 240 on the ESP32, S2 and S3, 160 on the C3 and C6, and 80 on the D1 mini, which has no choice. Power saving runs the CPU at 80 MHz while it is on, whatever this says |
 | `lat` and `lon` | sent together: -90 to 90 and -180 to 180. Both `""` clears the position. In the JSON they are `null` when there is none. The clock keeps 2 decimals, about 1 km, which is enough for the sun times. So the JSON never shows the home closer than that. The GPS position is saved the same way |
 
 ## Wi-Fi (`GET /api/wifi`)
@@ -182,7 +186,7 @@ POST field rules (a POST may carry any subset; all fields are checked before any
 }
 ```
 
-- `chip`: the chip model, for example `ESP32-D0WD-V3`, `ESP32-S3`, `ESP32-C3` or `ESP8266EX`. `rev`: its revision as `major.minor`, `""` on the D1 mini. `cores`: CPU cores. `mhz`: CPU speed now (80 with power saving on the ESP32 boards).
+- `chip`: the chip model, for example `ESP32-D0WD-V3`, `ESP32-S3`, `ESP32-C3` or `ESP8266EX`. `rev`: its revision as `major.minor`, `""` on the D1 mini. `cores`: CPU cores. `mhz`: CPU speed now: the `cpu` setting (`cpuOwn` when it is 0), or 80 with power saving on.
 - `temp`: the chip's own temperature in C, 1 decimal. It runs warmer than the room. `null` when the chip has no sensor: the D1 mini, and classic ESP32 chips made without one.
 - `flash`: flash size in bytes. `flashMhz`: flash speed. `psram` and `psramFree`: PSRAM in bytes, `0` when there is none.
 - `heapSize`: heap in all, `heap`: free heap now (as in the state), `heapMin`: the least free heap since the start, `heapBlock`: the biggest free block. All in bytes. `heapSize` and `heapMin` are `null` on the D1 mini.

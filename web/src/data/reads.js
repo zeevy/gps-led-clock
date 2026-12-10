@@ -1,7 +1,8 @@
 // What the page reads from the clock besides its state: the settings, the
 // Wi-Fi, Home Assistant and the hardware facts here, the alarms and the
 // reminders in lists.js. Each is read when a screen that shows it opens, and kept, so a
-// screen opened again shows it straight away.
+// screen opened again shows it straight away. The changes to them are here
+// too. Each resolves true when the clock took it.
 import { signal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
 import { getJson } from './clock.js';
@@ -43,6 +44,21 @@ export const ha = kept('/api/ha');
 export const system = kept('/api/system');
 // The pins in use, the board's own and the ones each job may move to.
 export const pins = kept('/api/pins');
+
+// Starts a scan for networks. The Wi-Fi details say when it is done.
+export const scanWifi = () => act('/api/wifi/scan', {});
+
+// Joins a network. The password goes only when one is typed: with the saved
+// name the clock then keeps the saved password, and with a new name it joins
+// an open network.
+export const joinWifi = (ssid, pass) => act(wifi.path, pass ? { ssid, pass } : { ssid }, true);
+
+// Changes Home Assistant: only the fields given, such as on, the broker or
+// the login.
+export const saveHa = (fields) => act(ha.path, fields, true);
+
+// Moves the pins, each job to its pin. The clock restarts with them.
+export const savePins = (fields) => act(pins.path, fields, true);
 
 // The changes sent and not yet answered, drawn over the settings read, so a
 // control shows its new value at once.

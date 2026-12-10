@@ -6,6 +6,7 @@ import { link, pinAsked, signedIn, signIn, state } from './data/clock.js';
 import { notes } from './data/act.js';
 import LIMITS from './data/limits.json';
 import { Banner, Button, Card, Dialog, Icon, IconButton, Modal, Toast } from './ui/kit.jsx';
+import { PinInput } from './ui/fields.jsx';
 import { dark, flipTheme } from './ui/theme.js';
 
 // npm run dev answers from the sample files. npm run dev:clock and the
@@ -187,18 +188,7 @@ function PinDialog() {
       }
     >
       <p class="text-sm text-muted">{signedIn.value ? 'This browser can change the clock.' : `Changes need the clock's ${LIMITS.pinDigits} digit PIN.`}</p>
-      {!signedIn.value && (
-        <input
-          type="password"
-          aria-label="PIN"
-          inputmode="numeric"
-          autocomplete="current-password"
-          maxLength={LIMITS.pinDigits}
-          value={pin}
-          onInput={(e) => setPin(e.currentTarget.value.replace(/\D/g, ''))}
-          class="num h-14 w-full min-w-0 rounded-ctl border border-line bg-bg text-center text-2xl tracking-[0.5em] outline-none focus:border-accent"
-        />
-      )}
+      {!signedIn.value && <PinInput big label="PIN" value={pin} onChange={setPin} />}
       {error && <p class="text-sm text-bad">{error}</p>}
     </Modal>
   );

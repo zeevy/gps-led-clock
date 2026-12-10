@@ -37,8 +37,8 @@ const char* formValue(const FormField* fields, uint8_t count, FlashText name);
  * @param error why the form was refused
  * @return false when a field is wrong: then nothing changed
  */
-bool applySettingsForm(const FormField* fields, uint8_t count, Settings* settings, bool* is24Hour,
-                       uint16_t* changed, FlashText* error);
+bool applySettingsForm(const FormField* fields, uint8_t count, Settings* settings, const CpuSpeeds& speeds,
+                       bool* is24Hour, uint16_t* changed, FlashText* error);
 
 /**
  * @brief Applies a POST /api/ha form: on, host, port, user and password, each only when

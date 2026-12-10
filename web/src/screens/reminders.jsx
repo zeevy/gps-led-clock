@@ -5,8 +5,9 @@ import { useState } from 'preact/hooks';
 import { state } from '../data/clock.js';
 import { putReminders, reminders, withItem } from '../data/lists.js';
 import { hm, localDate, MONTHS, nth, whenText } from '../data/format.js';
-import { Button, Card, Chip, Icon, INPUT, Loading, Modal, Segmented, Select, Unread } from '../ui/kit.jsx';
-import { DayPick, ScrollText } from '../ui/fields.jsx';
+import { Card, Chip, Icon, INPUT, Loading, Segmented, Select, Unread } from '../ui/kit.jsx';
+import { DayPick, Field, ScrollText } from '../ui/fields.jsx';
+import { ItemDialog, ListCard } from '../ui/list.jsx';
 import LIMITS from '../data/limits.json';
 
 // A new reminder: once, today, at 09:00. The fields it does not use are
@@ -17,46 +18,45 @@ export function Reminders() {
   const s = state.value;
   const { data, error } = reminders.use();
   // The reminder open in the dialog: its place, -1 for a new one, in the
-  // list as it was when it opened. The list drawn may change while it saves.
+  // list as it was when it opened, and that list's version. The list drawn
+  // may change while it saves.
   const [open, setOpen] = useState(null);
   if (!data) return <Card>{error ? <Unread what="reminders" again={reminders.read} /> : <Loading />}</Card>;
   const list = data.reminders;
-  const full = list.length >= data.max;
+  const v = data.version;
   const today = s.utc > 0 ? localDate(s.utc, s.off) : new Date();
   return (
-    <Card
+    <ListCard
       title="Reminders"
-      end={
-        <Button small icon="plus" disabled={full} onClick={() => setOpen({ i: -1, list })}>
-          Add reminder
-        </Button>
+      what="reminders"
+      n={list.length}
+      max={data.max}
+      add="Add reminder"
+      onAdd={() => setOpen({ i: -1, list, v })}
+      empty="No reminders yet. Add one, and the clock scrolls its text on that day."
+      dialog={
+        open && (
+          <ReminderDialog reminder={open.list[open.i] ?? NEW} isNew={open.i < 0} today={today} save={(r) => putReminders(withItem(open.list, open.i, r), open.v)} onClose={() => setOpen(null)} />
+        )
       }
     >
-      {list.length === 0 ? (
-        <p class="text-muted">No reminders yet. Add one, and the clock scrolls its text on that day.</p>
-      ) : (
-        <ul aria-label="Reminders" class="-mx-2 grid">
-          {list.map((r, i) => (
-            <li class="border-b border-line py-1 first:pt-0 last:border-b-0 last:pb-0">
-              <button type="button" onClick={() => setOpen({ i, list })} class="flex min-h-11 w-full items-center gap-3 rounded-ctl p-2 text-left hover:bg-raised">
-                <span class="grid min-w-0 flex-1 gap-1">
-                  <span class="flex min-w-0 items-center gap-2">
-                    <span class="truncate font-semibold">{r.text}</span>
-                    {r.countdown > 0 && <Chip>{r.countdown} day countdown</Chip>}
-                  </span>
-                  <span class="text-sm text-muted">{whenText(r, s.h24)}</span>
+      <ul aria-label="Reminders" class="-mx-2 grid">
+        {list.map((r, i) => (
+          <li class="border-b border-line py-1 first:pt-0 last:border-b-0 last:pb-0">
+            <button type="button" onClick={() => setOpen({ i, list, v })} class="flex min-h-11 w-full items-center gap-3 rounded-ctl p-2 text-left hover:bg-raised">
+              <span class="grid min-w-0 flex-1 gap-1">
+                <span class="flex min-w-0 items-center gap-2">
+                  <span class="truncate font-semibold">{r.text}</span>
+                  {r.countdown > 0 && <Chip>{r.countdown} day countdown</Chip>}
                 </span>
-                <Icon name="chevron-right" class="text-muted" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <p class={`mt-4 text-sm ${full ? 'text-warn' : 'text-muted'}`}>{full ? `The clock keeps ${data.max} reminders at most. Delete one to add another.` : `${list.length} of ${data.max} reminders.`}</p>
-      {open && (
-        <ReminderDialog reminder={open.list[open.i] ?? NEW} isNew={open.i < 0} today={today} save={(r) => putReminders(withItem(open.list, open.i, r))} onClose={() => setOpen(null)} />
-      )}
-    </Card>
+                <span class="text-sm text-muted">{whenText(r, s.h24)}</span>
+              </span>
+              <Icon name="chevron-right" class="text-muted" />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </ListCard>
   );
 }
 
@@ -84,8 +84,7 @@ function check(f) {
 }
 
 // One reminder: its text, how it repeats and only the fields that repeat
-// uses, its time and its countdown. Delete is there only for one already in
-// the list. The clock's refusal shows here, as the dialog covers the notes.
+// uses, its time and its countdown.
 function ReminderDialog({ reminder: r, isNew, today, save, onClose }) {
   const [f, setF] = useState(() => {
     const [y, mo, d] = [today.getUTCFullYear(), today.getUTCMonth() + 1, today.getUTCDate()];
@@ -101,101 +100,63 @@ function ReminderDialog({ reminder: r, isNew, today, save, onClose }) {
     };
   });
   const set = (k) => (v) => setF((o) => ({ ...o, [k]: v }));
-  const [busy, setBusy] = useState('');
-  const [error, setError] = useState('');
-  async function send(which, item) {
-    setBusy(which);
-    setError('');
-    try {
-      await save(item);
-      onClose();
-    } catch (x) {
-      setError(x.message);
-      setBusy('');
-    }
-  }
-  function submit(e) {
-    e.preventDefault();
-    const why = check(f);
-    if (why) return setError(why);
+  const item = () => {
     const [h, m] = f.time.split(':').map(Number);
     const [year, month, day] = f.repeat === 'once' ? f.date.split('-').map(Number) : [0, f.month, f.day];
-    send('save', { repeat: f.repeat, days: f.days, year, day, month, h, m, countdown: +f.countdown, text: f.text });
-  }
-  const box = (label, input) => (
-    <label class="grid min-w-0 gap-1">
-      <span class="label">{label}</span>
-      {input}
-    </label>
-  );
+    return { repeat: f.repeat, days: f.days, year, day, month, h, m, countdown: +f.countdown, text: f.text };
+  };
   const repeat = Object.keys(REPEATS).find((k) => REPEATS[k] === f.repeat) ?? 'Once';
   return (
-    <Modal
-      title={isNew ? 'New reminder' : 'Edit reminder'}
-      onClose={onClose}
-      onSubmit={submit}
-      actions={
-        <>
-          {!isNew && (
-            <Button kind="danger" icon="trash-2" class="order-first mr-auto" busy={busy === 'delete'} disabled={!!busy} onClick={() => send('delete', null)}>
-              Delete
-            </Button>
-          )}
-          <Button type="submit" busy={busy === 'save'} disabled={!!busy}>
-            Save
-          </Button>
-        </>
-      }
-    >
-      <div class="grid gap-1">
-        <span class="label">Text</span>
+    <ItemDialog title={isNew ? 'New reminder' : 'Edit reminder'} isNew={isNew} check={() => check(f)} item={item} save={save} onClose={onClose}>
+      <Field label="Text" group>
         <ScrollText label="Text" value={f.text} onChange={set('text')} placeholder="Such as CHRISTMAS" />
-      </div>
-      <div class="grid gap-1">
-        <span class="label">Repeats</span>
+      </Field>
+      <Field label="Repeats" group>
         <Segmented label="Repeats" options={Object.keys(REPEATS)} value={repeat} onChange={(o) => set('repeat')(REPEATS[o])} />
-      </div>
-      {f.repeat === 'once' && box('Date', <input type="date" aria-label="Date" class={`${INPUT} num`} value={f.date} onInput={(e) => set('date')(e.currentTarget.value)} />)}
-      {f.repeat === 'days' && (
-        <div class="grid gap-1">
-          <span class="label">Days</span>
-          <DayPick value={f.days} onChange={set('days')} />
-        </div>
+      </Field>
+      {f.repeat === 'once' && (
+        <Field label="Date">
+          <input type="date" aria-label="Date" class={`${INPUT} num`} value={f.date} onInput={(e) => set('date')(e.currentTarget.value)} />
+        </Field>
       )}
-      {f.repeat === 'monthly' &&
-        box(
-          'Day of the month',
+      {f.repeat === 'days' && (
+        <Field label="Days" group>
+          <DayPick value={f.days} onChange={set('days')} />
+        </Field>
+      )}
+      {f.repeat === 'monthly' && (
+        <Field label="Day of the month">
           <Select label="Day of the month" value={String(f.day)} onChange={(v) => set('day')(+v)}>
             {DATES.map((d) => (
               <option value={String(d)}>{nth(d)}</option>
             ))}
-          </Select>,
-        )}
+          </Select>
+        </Field>
+      )}
       {f.repeat === 'monthly' && f.day > 28 && <p class="-mt-2 text-xs text-muted">In a shorter month it falls on the last day.</p>}
       {f.repeat === 'yearly' && (
         <div class="grid grid-cols-2 gap-2">
-          {box(
-            'Day',
+          <Field label="Day">
             <Select label="Day" value={String(f.day)} onChange={(v) => set('day')(+v)}>
               {DATES.map((d) => (
                 <option value={String(d)}>{d}</option>
               ))}
-            </Select>,
-          )}
-          {box(
-            'Month',
+            </Select>
+          </Field>
+          <Field label="Month">
             <Select label="Month" value={String(f.month)} onChange={(v) => set('month')(+v)}>
               {MONTHS.map((name, i) => (
                 <option value={String(i + 1)}>{name}</option>
               ))}
-            </Select>,
-          )}
+            </Select>
+          </Field>
         </div>
       )}
       <div class="grid grid-cols-2 gap-2">
-        {box('Time', <input type="time" aria-label="Time" class={`${INPUT} num`} value={f.time} onInput={(e) => set('time')(e.currentTarget.value)} />)}
-        {box(
-          'Countdown days',
+        <Field label="Time">
+          <input type="time" aria-label="Time" class={`${INPUT} num`} value={f.time} onInput={(e) => set('time')(e.currentTarget.value)} />
+        </Field>
+        <Field label="Countdown days">
           <input
             aria-label="Countdown days"
             class={`${INPUT} num`}
@@ -208,11 +169,10 @@ function ReminderDialog({ reminder: r, isNew, today, save, onClose }) {
               e.currentTarget.value = digits;
               set('countdown')(digits);
             }}
-          />,
-        )}
+          />
+        </Field>
       </div>
       <p class="-mt-2 text-xs text-muted">The countdown scrolls as 12 DAYS TO {f.text.trim() || 'CHRISTMAS'} in the days before. 0 for none.</p>
-      {error && <p class="text-sm text-bad">{error}</p>}
-    </Modal>
+    </ItemDialog>
   );
 }

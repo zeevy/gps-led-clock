@@ -85,7 +85,7 @@ void writeStateJson(JsonOut& out, const StateView& view) {
   out.endObject();
 }
 
-void writeSettingsJson(JsonOut& out, const Settings& settings, bool is24Hour) {
+void writeSettingsJson(JsonOut& out, const Settings& settings, bool is24Hour, const CpuSpeeds& speeds) {
   out.beginObject();
   out.text(F("zone"), settings.zoneName);
   out.text(F("rule"), settings.zoneRule);
@@ -99,6 +99,9 @@ void writeSettingsJson(JsonOut& out, const Settings& settings, bool is24Hour) {
   out.number(F("infoEvery"), settings.infoEverySeconds);
   out.text(F("welcome"), settings.welcomeText);
   out.boolean(F("saving"), settings.powerSaving != 0);
+  out.number(F("cpu"), settings.cpuMhz);  // 0: the board's own speed
+  out.number(F("cpuOwn"), speeds.own);
+  out.number(F("cpuTop"), speeds.top);
   out.boolean(F("ha"), settings.haOn != 0);  // power saving stays off while Home Assistant is on
   out.decimal(F("lat"), roundedPosition(settings.latitude));  // a value saved before 2 decimals too
   out.decimal(F("lon"), roundedPosition(settings.longitude));

@@ -1,6 +1,6 @@
 // Settings: the groups and their tiles, each control drawn from the clock's
 // settings and sending its fields, the zone search, the welcome text filter,
-// the place, power saving asked first, and a refusal.
+// the place, power saving asked first, the CPU speed, and a refusal.
 import { expect, test } from '@playwright/test';
 import { clockSettings, clockState, nextPost } from './clock.js';
 
@@ -31,7 +31,7 @@ test('the groups: Time first, one at a time, each tile shows its group', async (
     ['Sound', '1 setting · Hourly chime', page.getByRole('switch', { name: 'Hourly chime' }), 'A change goes to the clock at once'],
     ['Scroll', '2 settings · Info scroll, Welcome text', page.getByLabel('Welcome text'), 'Typed text goes with its Save button'],
     ['Place', '1 setting · Place for sun times', page.getByLabel('Latitude'), 'Typed text goes with its Save button'],
-    ['Power', '1 setting · Power saving', page.getByRole('switch', { name: 'Power saving' }), 'A change goes to the clock at once'],
+    ['Power', '2 settings · Power saving, CPU speed', page.getByRole('switch', { name: 'Power saving' }), 'A change goes to the clock at once'],
     ['Home Assistant', '3 settings · Home Assistant, Broker, Login', page.getByRole('switch', { name: 'Home Assistant' }), 'Typed text goes with its Save button'],
   ];
   for (const [name, sub, control, how] of GROUPS) {
@@ -240,6 +240,39 @@ test('power saving is asked first, and turns off at once', async ({ page }) => {
   sent = nextPost(page, '/api/settings');
   await power.click();
   expect(await sent).toEqual({ saving: '0' });
+});
+
+test('the CPU speed: the speeds the board has, each sent as picked', async ({ page }) => {
+  await open(page);
+  await group(page, 'Power');
+  const speed = page.getByRole('radiogroup', { name: 'CPU speed' });
+  await expect(speed.getByRole('radio')).toHaveText(['80 MHz', '160 MHz', '240 MHz']);
+  await expect(speed.getByRole('radio', { name: '240 MHz' })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByText("240 MHz is the board's own speed.")).toBeVisible();
+  let sent = nextPost(page, '/api/settings');
+  await speed.getByRole('radio', { name: '80 MHz' }).click();
+  expect(await sent).toEqual({ cpu: '80' });
+  await expect(speed.getByRole('radio', { name: '80 MHz' })).toHaveAttribute('aria-checked', 'true');
+  sent = nextPost(page, '/api/settings');
+  await speed.getByRole('radio', { name: '240 MHz' }).click();
+  expect(await sent).toEqual({ cpu: '240' });
+  await expect(speed.getByRole('radio', { name: '240 MHz' })).toHaveAttribute('aria-checked', 'true');
+});
+
+test('the CPU speed on a C3 stops at 160 and says power saving wins', async ({ page }) => {
+  await open(page, (s) => Object.assign(s, { cpu: 80, cpuOwn: 160, cpuTop: 160, saving: true }));
+  await group(page, 'Power');
+  const speed = page.getByRole('radiogroup', { name: 'CPU speed' });
+  await expect(speed.getByRole('radio')).toHaveText(['80 MHz', '160 MHz']);
+  await expect(speed.getByRole('radio', { name: '80 MHz' })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByText('Power saving runs it at 80 MHz while it is on.')).toBeVisible();
+});
+
+test('the D1 mini has no CPU speed row', async ({ page }) => {
+  await open(page, (s) => Object.assign(s, { cpu: 0, cpuOwn: 80, cpuTop: 80 }));
+  await group(page, 'Power');
+  await expect(page.getByText('1 setting · Power saving')).toBeVisible();
+  await expect(page.getByRole('radiogroup', { name: 'CPU speed' })).toHaveCount(0);
 });
 
 test("a refusal shows the clock's reason and puts the value back", async ({ page }) => {

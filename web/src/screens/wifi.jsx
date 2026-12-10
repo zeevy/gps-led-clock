@@ -2,11 +2,11 @@
 // network it joins. The saved password never comes to the page.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { state } from '../data/clock.js';
-import { wifi } from '../data/reads.js';
-import { act } from '../data/act.js';
+import { joinWifi, scanWifi, wifi } from '../data/reads.js';
 import { bars, WIFI } from '../data/format.js';
 import LIMITS from '../data/limits.json';
 import { Button, Card, FactRows, Icon, INPUT, Loading, Spinner, StatusHead, Unread } from '../ui/kit.jsx';
+import { Field } from '../ui/fields.jsx';
 import { WifiSignal } from '../ui/signal.jsx';
 
 // A scan takes a few seconds. The page reads the list once a second until
@@ -35,7 +35,7 @@ export function Wifi() {
     if (alive.current) setScanning(false);
   }
   async function scan() {
-    if (await act('/api/wifi/scan', {})) waitScan();
+    if (await scanWifi()) waitScan();
   }
   // A scan already running when the screen opens, as one started from
   // another phone, is waited for too.
@@ -148,8 +148,7 @@ function JoinForm({ saved, name, setName, passRef }) {
     if (!name) return setError('Type the network name.');
     setError('');
     setBusy(true);
-    const fields = pass ? { ssid: name, pass } : { ssid: name };
-    if (await act('/api/wifi', fields, true)) {
+    if (await joinWifi(name, pass)) {
       setPass('');
       wifi.read();
     }
@@ -157,12 +156,10 @@ function JoinForm({ saved, name, setName, passRef }) {
   }
   return (
     <form onSubmit={submit} class="grid gap-4">
-      <label class="grid gap-1">
-        <span class="label">Network name</span>
+      <Field label="Network name">
         <input class={INPUT} value={name} onInput={(e) => setName(e.currentTarget.value)} autocomplete="off" autocapitalize="none" autocorrect={false} spellcheck={false} maxLength={LIMITS.wifiNameMax} />
-      </label>
-      <label class="grid gap-1">
-        <span class="label">Password</span>
+      </Field>
+      <Field label="Password">
         <input
           ref={passRef}
           aria-label="Password"
@@ -177,7 +174,7 @@ function JoinForm({ saved, name, setName, passRef }) {
           spellcheck={false}
           maxLength={LIMITS.wifiPasswordMax}
         />
-      </label>
+      </Field>
       {error && <p class="text-sm text-bad">{error}</p>}
       <Button type="submit" icon="wifi" busy={busy}>
         Save and join
