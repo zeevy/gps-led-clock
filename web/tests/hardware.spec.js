@@ -18,7 +18,8 @@ async function open(page, { change, pins, signed = true, paused = false } = {}) 
   });
   await page.route('**/api/session', (route) => route.fulfill({ json: { in: signed } }));
   await page.goto('/#hardware');
-  await expect(card(page, 'Pins')).toBeVisible();
+  // The card, or the grey one in its place until the pins are read.
+  await expect(page.getByRole('heading', { name: 'Pins' })).toBeVisible();
   // Under a stopped clock Preact runs a screen's effects only at the next frame
   if (paused) await page.clock.runFor(100);
   await expect(page.getByRole('combobox', { name: 'Matrix CS' })).toBeVisible();

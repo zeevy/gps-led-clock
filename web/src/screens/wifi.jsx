@@ -5,7 +5,8 @@ import { state } from '../data/clock.js';
 import { joinWifi, scanWifi, wifi } from '../data/reads.js';
 import { bars, WIFI } from '../data/format.js';
 import LIMITS from '../data/limits.json';
-import { Button, Card, FactRows, Icon, INPUT, Loading, Spinner, StatusHead, Unread } from '../ui/kit.jsx';
+import { Button, Card, FactRows, Icon, INPUT, Spinner, StatusHead, Unread } from '../ui/kit.jsx';
+import { Bone, BoneFacts, BoneField, BoneHead, Bones } from '../ui/bones.jsx';
 import { Field } from '../ui/fields.jsx';
 import { WifiSignal } from '../ui/signal.jsx';
 
@@ -43,7 +44,7 @@ export function Wifi() {
     if (data?.scan === 'busy' && !scanning) waitScan();
   }, [data?.scan]);
 
-  if (!data) return <Card>{error ? <Unread what="Wi-Fi details" again={wifi.read} /> : <Loading />}</Card>;
+  if (!data) return error ? <Card><Unread what="Wi-Fi details" again={wifi.read} /></Card> : <WifiBones />;
   const pick = (n) => {
     setName(n);
     pass.current?.focus();
@@ -67,6 +68,40 @@ export function Wifi() {
         </Card>
       </div>
     </div>
+  );
+}
+
+// The Wi-Fi screen while its details are read: the status card, the
+// networks nearby and the form to join one.
+export function WifiBones({ label = 'Loading Wi-Fi details' }) {
+  return (
+    <Bones label={label}>
+      <Card title="Wi-Fi" class="@container">
+        <div class="grid grid-cols-1 gap-4 @3xl:grid-cols-2 @3xl:items-center @3xl:gap-8">
+          <BoneHead />
+          <BoneFacts n={3} from={1} />
+        </div>
+      </Card>
+      <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <Card title="Networks nearby" end={<Bone class="h-8 w-24" />}>
+          <div class="grid gap-5">
+            {[4, 5, 6].map((row) => (
+              <div class="flex items-center gap-3">
+                <Bone class="size-5" row={row} />
+                <Bone class="h-4 w-28" row={row} />
+              </div>
+            ))}
+          </div>
+        </Card>
+        <Card title="Join a network">
+          <div class="grid gap-4">
+            <BoneField row={4} />
+            <BoneField row={5} />
+            <Bone class="h-11 w-full" row={6} />
+          </div>
+        </Card>
+      </div>
+    </Bones>
   );
 }
 

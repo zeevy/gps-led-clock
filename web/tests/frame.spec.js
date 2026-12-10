@@ -4,11 +4,13 @@ import { expect, test } from '@playwright/test';
 import { clockState, phone, stopClock } from './clock.js';
 
 // The tabs at the foot of a phone, then the screens under More there. A
-// laptop's menu shows them all in this order.
+// laptop's menu shows them all in this order but Home, which is the clock's
+// name there.
 const TABS = ['Home', 'Alarms', 'Reminders', 'Message'];
 const REST = ['Settings', 'Wi-Fi', 'Hardware', 'System'];
+const MENU = [...TABS.slice(1), ...REST];
 
-test('a phone has four tabs at the foot and More for the rest; a laptop a menu across the top with all', async ({ page }, testInfo) => {
+test('a phone has four tabs at the foot and More for the rest; a laptop a menu in the header row with all but Home', async ({ page }, testInfo) => {
   await page.goto('/');
   await expect(page).toHaveTitle('GPS clock');
   const links = page.locator('nav:visible').getByRole('link');
@@ -22,20 +24,36 @@ test('a phone has four tabs at the foot and More for the rest; a laptop a menu a
     await more.click();
     await expect(page.getByRole('dialog').getByRole('link')).toHaveText(REST);
   } else {
-    await expect(links).toHaveText([...TABS, ...REST]);
+    await expect(links).toHaveText(MENU);
     await expect(more).toBeHidden();
-    expect(nav.y).toBeLessThan(100);
-    await expect(page.getByRole('banner')).toContainText('GPS clock');
+    // In the one header row, beside the clock's name and the theme switch.
+    const banner = await page.getByRole('banner').boundingBox();
+    expect(nav.y).toBeGreaterThanOrEqual(banner.y);
+    expect(nav.y + nav.height).toBeLessThanOrEqual(banner.y + banner.height + 1);
+    await expect(page.getByRole('banner').getByRole('button', { name: 'Dark theme' })).toBeVisible();
+    await expect(page.getByRole('banner').getByRole('link', { name: 'GPS clock' })).toBeVisible();
   }
 });
 
-test('at 768 px, the narrowest width with the top menu, every screen fits in it without scrolling', async ({ page }, testInfo) => {
+test("on a laptop the clock's name goes Home, and is marked there", async ({ page }, testInfo) => {
+  test.skip(phone(testInfo), 'laptop only');
+  await page.goto('/#alarms');
+  const name = page.getByRole('banner').getByRole('link', { name: 'GPS clock' });
+  await expect(name).not.toHaveAttribute('aria-current');
+  await name.click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Home');
+  await expect(name).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('header nav').getByRole('link', { name: 'Alarms' })).not.toHaveAttribute('aria-current');
+});
+
+test('at 768 px, the narrowest width with the menu in the header, every screen fits in it without scrolling', async ({ page }, testInfo) => {
   test.skip(phone(testInfo), 'laptop only');
   await page.setViewportSize({ width: 768, height: 600 });
   await page.goto('/');
-  const row = page.locator('nav:visible > div');
-  await expect(row.getByRole('link')).toHaveText([...TABS, ...REST]);
+  const row = page.locator('header nav');
+  await expect(row.getByRole('link')).toHaveText(MENU);
   expect(await row.evaluate((r) => r.scrollWidth <= r.clientWidth)).toBe(true);
+  await expect(page.getByRole('banner').getByRole('link', { name: 'GPS clock' })).toBeVisible();
 });
 
 test('moves between screens without reloading the page, the open one marked', async ({ page }, testInfo) => {
@@ -46,14 +64,16 @@ test('moves between screens without reloading the page, the open one marked', as
     // On a phone the screens past the tabs are under More.
     const under = phone(testInfo) && REST.includes(name);
     if (under) await more.click();
-    await page.locator('nav:visible').getByRole('link', { name, exact: true }).click();
+    // On a laptop Home is the clock's name.
+    const link = phone(testInfo) || name !== 'Home' ? page.locator('nav:visible').getByRole('link', { name, exact: true }) : page.getByRole('link', { name: 'GPS clock' });
+    await link.click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
     // More closes once a screen is picked. Opened again, it marks that one.
     if (under) {
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await more.click();
     }
-    await expect(page.locator('nav:visible').getByRole('link', { name, exact: true })).toHaveAttribute('aria-current', 'page');
+    await expect(link).toHaveAttribute('aria-current', 'page');
     if (under) await page.keyboard.press('Escape');
   }
   expect(await page.evaluate(() => window.notReloaded)).toBe(true);
@@ -131,7 +151,9 @@ test('waits for the first state before it draws a screen', async ({ page }) => {
     await route.fallback();
   });
   await page.goto('/');
-  await expect(page.getByText('Waiting for the clock...')).toBeVisible();
+  const waiting = page.locator('main [aria-busy="true"]');
+  await expect(waiting).toContainText('Waiting for the clock...');
   go();
   await expect(page.getByLabel('Time', { exact: true })).toBeVisible();
+  await expect(waiting).toHaveCount(0);
 });

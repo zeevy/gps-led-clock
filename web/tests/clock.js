@@ -174,5 +174,6 @@ export async function clockSystem(page, change) {
   return () => reads;
 }
 
-// A card on the screen, by its title.
-export const card = (page, title) => page.locator('main section').filter({ has: page.getByRole('heading', { name: title, exact: true }) });
+// A card on the screen, by its title. Not the grey card that stands for it
+// while the clock is asked, which has the same title.
+export const card = (page, title) => page.locator('main section:not([aria-busy] section)').filter({ has: page.getByRole('heading', { name: title, exact: true }) });

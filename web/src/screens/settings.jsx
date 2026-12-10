@@ -10,7 +10,8 @@ import { hour, WELCOME_MAX, welcomeText } from '../data/format.js';
 import LIMITS from '../data/limits.json';
 import { withMotion } from '../data/motion.js';
 import { phoneZone, ZONE_NAMES, ZONES } from '../data/zone.js';
-import { Ask, Banner, Button, Card, Chip, Icon, INPUT, Loading, Modal, Segmented, Select, SettingRow, Slider, StatusHead, Switch, Unread, useQuiet } from '../ui/kit.jsx';
+import { Ask, Banner, Button, Card, Chip, Icon, INPUT, Modal, Segmented, Select, SettingRow, Slider, StatusHead, Switch, Unread, useQuiet } from '../ui/kit.jsx';
+import { Bone, BoneHead, Bones, BoneSettings } from '../ui/bones.jsx';
 import { Field, useChanged } from '../ui/fields.jsx';
 import { HaRows } from './homeassistant.jsx';
 
@@ -32,7 +33,7 @@ const many = (n) => `${n} ${n === 1 ? 'setting' : 'settings'}`;
 export function Settings() {
   const { settings: st, error, again } = useSettings();
   const [name, setName] = useState(GROUPS[0].name);
-  if (!st) return <Card>{error ? <Unread what="settings" again={again} /> : <Loading />}</Card>;
+  if (!st) return error ? <Card><Unread what="settings" again={again} /></Card> : <SettingsBones />;
   const here = GROUPS.find((g) => g.name === name);
   const rows = typeof here.rows === 'function' ? here.rows(st) : here.rows;
   return (
@@ -68,6 +69,33 @@ export function Settings() {
         </div>
       </Card>
     </div>
+  );
+}
+
+// The settings while they are read: the card of groups, and two setting
+// rows under it.
+export function SettingsBones({ label = 'Loading settings' }) {
+  return (
+    <Bones label={label}>
+      <Card>
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_26rem] md:items-center">
+          <div class="grid min-w-0 grid-cols-1 gap-3">
+            <BoneHead />
+            <Bone class="h-5 w-56 max-w-full" />
+          </div>
+          <div class="grid grid-cols-4 gap-1 sm:gap-2">
+            {GROUPS.map((g, i) => (
+              <Bone class="h-16" row={1 + Math.floor(i / 4)} />
+            ))}
+          </div>
+        </div>
+      </Card>
+      <Card>
+        <div class="grid">
+          <BoneSettings n={2} from={3} />
+        </div>
+      </Card>
+    </Bones>
   );
 }
 

@@ -5,6 +5,7 @@ import { sinceState, state } from '../data/clock.js';
 import { setTime } from '../data/act.js';
 import { alarmText, dateText, localDate, sourceText, timeText, WIFI } from '../data/format.js';
 import { Button, Card, Chip, FactRows, Icon } from '../ui/kit.jsx';
+import { Bone, BoneFacts, Bones } from '../ui/bones.jsx';
 import { Matrix } from '../ui/matrix.jsx';
 import { WifiSignal } from '../ui/signal.jsx';
 
@@ -36,6 +37,36 @@ export function Home() {
       </div>
       <WifiLine s={s} />
     </div>
+  );
+}
+
+// The home screen while the clock's first state is on its way: the display,
+// the time, the GPS, the next alarm and the Wi-Fi line.
+export function HomeBones({ label }) {
+  return (
+    <Bones label={label}>
+      <Card class="@container">
+        <div class="grid grid-cols-1 gap-4 @3xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @3xl:items-center @3xl:gap-8">
+          <Bone class="aspect-[7/2] w-full" />
+          <div class="grid gap-2">
+            <Bone class="h-10 w-44" row={1} />
+            <Bone class="h-4 w-48" row={1} />
+            <Bone class="h-3.5 w-24" row={2} />
+          </div>
+        </div>
+      </Card>
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <Card title="GPS">
+          <BoneFacts n={3} from={3} />
+        </Card>
+        <Card title="Next alarm">
+          <Bone class="h-8 w-48" row={3} />
+        </Card>
+      </div>
+      <Card>
+        <Bone class="h-5 w-56 max-w-full" row={6} />
+      </Card>
+    </Bones>
   );
 }
 
