@@ -50,6 +50,7 @@ const uint16_t CHANGED_WELCOME = 0x20;
 const uint16_t CHANGED_POWER = 0x40;
 const uint16_t CHANGED_POSITION = 0x80;
 const uint16_t CHANGED_HA = 0x100;         // Home Assistant: on or off, the broker or its login
+const uint16_t CHANGED_CPU = 0x200;        // the CPU speed
 
 struct Settings {
   uint16_t magic;  // SETTINGS_MAGIC. Anything else, for example a blank EEPROM, means no settings
@@ -75,7 +76,7 @@ struct Settings {
   uint8_t nightEndHour;            // ...until just before this one
   uint8_t hourlyChime;             // 1: on
   uint8_t powerSaving;             // 1: on
-  uint8_t spare2;
+  uint8_t cpuMhz;                  // the CPU speed: 0 for the board's own, else 80, 160 or 240
   uint16_t infoEverySeconds;       // the info scroll comes this often
   char welcomeText[WELCOME_TEXT_SIZE];  // scrolls once at start
   uint8_t spare3[1];               // keeps the size a multiple of 4
@@ -157,6 +158,18 @@ bool validWifiLogin(const char* name, const char* password);
  * NAN stays NAN.
  */
 float roundedPosition(float degrees);
+
+/** @brief The CPU speeds of a board, in MHz: its own speed at start, and the fastest it offers */
+struct CpuSpeeds {
+  uint8_t own;
+  uint8_t top;
+};
+
+/** @brief A CPU speed the board takes: 0 for its own, or 80, 160 or 240 up to its top */
+bool cpuSpeedAllowed(const CpuSpeeds& speeds, uint8_t mhz);
+
+/** @brief The speed to run at: 80 MHz with power saving, else the saved one, or the board's own */
+uint8_t cpuSpeedToRun(const CpuSpeeds& speeds, uint8_t saved, bool powerSaving);
 
 /** @brief "hours", "sun" or "ldr": a brightness mode in the web forms and replies. "sun" for a bad number. */
 const char* brightnessModeKey(uint8_t mode);

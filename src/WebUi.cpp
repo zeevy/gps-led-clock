@@ -321,7 +321,7 @@ static void handleState() {
 static void handleSettings() {
   if (!onHomeNetwork()) return;
   JsonOut out(reply, sizeof(reply));
-  writeSettingsJson(out, *settings, clockIs24Hour());
+  writeSettingsJson(out, *settings, clockIs24Hour(), clockCpuSpeeds());
   sendJson(out);
 }
 

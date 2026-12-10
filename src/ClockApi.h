@@ -95,6 +95,10 @@ void clockSetPins(const int8_t* pins);
 bool clockSettingsForm(const FormField* fields, uint8_t count, FlashText* error, bool fromHa = false);
 /** @brief The Home Assistant form: checked, applied and saved, and a changed broker is tried at once */
 bool clockHaForm(const FormField* fields, uint8_t count, FlashText* error);
+/** @brief The board's CPU speeds, for the settings reply and form */
+CpuSpeeds clockCpuSpeeds();
+/** @brief Runs the CPU at the speed the settings give (cpuSpeedToRun()) */
+void cpuSpeedFromSettings();
 
 /** @brief The clock part of the state: the time, the GPS, the alarm, the brightness and the matrix */
 void clockStateView(StateView* view);

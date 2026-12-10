@@ -109,18 +109,25 @@ void clockSettingsChanged(uint16_t changed, bool format24, bool fromHa) {
     updateBrightness();
   }
   if (changed & CHANGED_CHIME) chimeFromSettings();
-  if (changed & CHANGED_POWER) {
-    netPowerSaving(settings.powerSaving, millis());
-    cpuSpeed(settings.powerSaving);
-  }
+  if (changed & CHANGED_POWER) netPowerSaving(settings.powerSaving, millis());
+  if (changed & (CHANGED_POWER | CHANGED_CPU)) cpuSpeedFromSettings();
   if (fromHa) clockSaveFromHa();
   else clockSaveLater();
+}
+
+CpuSpeeds clockCpuSpeeds() {
+  return { cpuOwnMhz(), CPU_TOP_MHZ };
+}
+
+void cpuSpeedFromSettings() {
+  const Settings& settings = *storageSettings();
+  setCpuSpeed(cpuSpeedToRun(clockCpuSpeeds(), settings.cpuMhz, settings.powerSaving != 0));
 }
 
 bool clockSettingsForm(const FormField* fields, uint8_t count, FlashText* error, bool fromHa) {
   bool format24 = clockIs24Hour();
   uint16_t changed = 0;
-  if (!applySettingsForm(fields, count, storageSettings(), &format24, &changed, error)) return false;
+  if (!applySettingsForm(fields, count, storageSettings(), clockCpuSpeeds(), &format24, &changed, error)) return false;
   clockSettingsChanged(changed, format24, fromHa);
   return true;
 }
