@@ -45,7 +45,7 @@ def build(folder: pathlib.Path) -> pathlib.Path:
     compiler = os.environ.get("CXX", "c++")
     sources = ([ROOT / "tools" / "web_mock.cpp"]
                + [WIFI_LIB / name for name in ("JsonOut.cpp", "WebJson.cpp", "Settings.cpp", "PinRules.cpp")]
-               + [CLOCK_LIB / name for name in ("Events.cpp", "Reminders.cpp", "ClockLogic.cpp", "TextWriter.cpp")])
+               + [CLOCK_LIB / name for name in ("Events.cpp", "Reminders.cpp", "ClockLogic.cpp", "TextWriter.cpp", "Frame.cpp", "Font.cpp")])
     subprocess.run(
         [compiler, "-std=c++17", "-Wall", "-Wextra", "-Werror", "-I", str(CLOCK_LIB), "-I", str(WIFI_LIB), "-o", str(program)] + [str(s) for s in sources],
         check=True,

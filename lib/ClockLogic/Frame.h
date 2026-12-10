@@ -59,8 +59,24 @@ class Frame {
     return data_;
   }
 
+  /** @brief A bit for each row whose pixels changed since rowsSent(), bit 0 for the top row */
+  uint8_t changedRows() const {
+    return changed_;
+  }
+
+  /** @brief The matrix shows the frame now, so no row counts as changed */
+  void rowsSent() {
+    changed_ = 0;
+  }
+
+  /** @brief Every row counts as changed, so the next send has them all */
+  void markAllRowsChanged() {
+    changed_ = 0xFF;
+  }
+
  private:
   uint8_t data_[FRAME_BYTES] = {};
+  uint8_t changed_ = 0;
 };
 
 #endif // FRAME_H

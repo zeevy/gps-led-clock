@@ -6,15 +6,15 @@
 
 #include "Display.h"
 
-#include <Adafruit_GFX.h>  // must come before Max72xxPanel.h, which uses it
-#include <Max72xxPanel.h>
 #include <ClockLogic.h>
+#include <Frame.h>
 #include <LightSensor.h>
 #include <ScrollPlan.h>
 
 #include "Alerts.h"
 #include "ClockApi.h"
 #include "ClockTime.h"
+#include "Max7219.h"
 #include "Position.h"
 #include "Storage.h"
 
@@ -22,7 +22,7 @@
 #include <LogMask.h>
 #endif
 
-static_assert(MATRIX_MODULES <= MAX72XX_MAX_DISPLAYS, "Max72xxPanel has buffers for MAX72XX_MAX_DISPLAYS");
+static_assert(MATRIX_MODULES * 8 == FRAME_WIDTH, "the frame is as wide as the modules");
 const unsigned long SCROLL_FRAME_MS = 35;       // Scrolling text moves 1 pixel this often
 const unsigned long DIGIT_SLIDE_FRAME_MS = 25;  // A changing digit moves 1 pixel this often
 const unsigned long ICON_HOLD_MS = 2000;        // The moon scroll pauses this long with the moon on screen
@@ -34,7 +34,7 @@ const int HOUR_ONES_X = 7;
 const int MINUTE_TENS_X = 18;
 const int MINUTE_ONES_X = 25;
 
-static Max72xxPanel ledMatrix(PIN_MATRIX_CS, MATRIX_MODULES, 1);  // displayBegin() sets the CS pin in use
+static Frame frame;  // the picture on the matrix
 
 static bool colonOn = false;
 static TimeDigits shownDigits;                // The digits on the screen now. A space means "draw it again".
@@ -51,21 +51,17 @@ static uint8_t scrollBreaks = 0;
 
 void displayBegin() {
   spiBegin();
-  ledMatrix.setCsPin(matrixCsPin());
-  ledMatrix.begin();
-  ledMatrix.setIntensity(LED_BRIGHTNESS_LOW);
-  ledMatrix.setTextWrap(false);  // letters slide in at the right edge instead of jumping to a new line
-  for (int module = 0; module < MATRIX_MODULES; module++) {
-    ledMatrix.setRotation(module, 1);  // each 8x8 module is turned 90 degrees clockwise
-  }
+  max7219Begin(matrixCsPin(), LED_BRIGHTNESS_LOW, frame);
 }
 
 /** It also gives time to cut the power again for the 12/24 hour switch. */
 void showSparkle() {
   seedRandom();
-  for (int i = 0; i < ledMatrix.width() * ledMatrix.height(); i++) {
-    ledMatrix.drawPixel(randomBelow(ledMatrix.width()), randomBelow(ledMatrix.height()), HIGH);
-    ledMatrix.write();
+  for (int i = 0; i < FRAME_WIDTH * FRAME_HEIGHT; i++) {
+    uint8_t x = randomBelow(FRAME_WIDTH);
+    uint8_t y = randomBelow(FRAME_HEIGHT);
+    frame.setPixel(x, y, true);
+    max7219Send(frame);
     waitMs(5);
   }
 }
@@ -106,7 +102,7 @@ void updateBrightness() {
   #endif
   if (alarmRinging()) brightness = dayBrightness();
   if (brightness != shownBrightness) {
-    ledMatrix.setIntensity(brightness);
+    max7219Brightness(brightness);
     shownBrightness = brightness;
     matrixBrightness = brightness;
   }
@@ -139,18 +135,17 @@ void lightRangeFromSettings() {
 /** Draws the colon and, in 12 hour mode, the PM pixel in the bottom right corner. */
 static void drawColonAndPm(bool colon) {
   if (!clockIs24Hour()) {
-    ledMatrix.drawPixel(ledMatrix.width() - 1, ledMatrix.height() - 1, localTimeNow().hour >= 12);
+    frame.setPixel(FRAME_WIDTH - 1, FRAME_HEIGHT - 1, localTimeNow().hour >= 12);
   }
-  ledMatrix.fillRect(14, 3, 2, 2, colon);
+  frame.fillRect(14, 3, 2, 2, colon);
 }
 
 /** Slides one digit: the old digit moves down and out while the new one comes in from the top. */
 static void slideDigit(char oldDigit, char newDigit, int x) {
-  int height = ledMatrix.height();
-  for (int y = 0; y <= height; y++) {
-    ledMatrix.drawChar(x, y - height, newDigit, HIGH, LOW, 1);
-    ledMatrix.drawChar(x, y, oldDigit, HIGH, LOW, 1);
-    ledMatrix.write();
+  for (int y = 0; y <= FRAME_HEIGHT; y++) {
+    frame.letter(x, y - FRAME_HEIGHT, newDigit, true);
+    frame.letter(x, y, oldDigit, true);
+    max7219Send(frame);
     waitMs(DIGIT_SLIDE_FRAME_MS);
   }
 }
@@ -163,7 +158,7 @@ void drawClock() {
   updateLocalTime();
   const DateTimeParts& localTime = localTimeNow();
   updateBrightness();
-  ledMatrix.resendSettings();  // wakes up a module that reset and went blank
+  max7219Wake(frame);  // wakes up a module that reset and went blank
 
   TimeDigits newDigits = toDigits(localTime.hour, localTime.minute, localTime.second, clockIs24Hour());
   if (newDigits.minOnes != shownDigits.minOnes) slideDigit(shownDigits.minOnes, newDigits.minOnes, MINUTE_ONES_X);
@@ -182,7 +177,7 @@ void drawClock() {
   shownDigits = newDigits;
 
   drawColonAndPm(colonOn);
-  ledMatrix.write();
+  max7219Send(frame);
   colonOn = !colonOn;
 }
 
@@ -194,18 +189,18 @@ void drawRingingClock() {
   updateLocalTime();
   const DateTimeParts& localTime = localTimeNow();
   updateBrightness();
-  ledMatrix.resendSettings();
-  ledMatrix.fillScreen(LOW);
+  max7219Wake(frame);
+  frame.clear();
   colonOn = !colonOn;
   if (colonOn) {
     TimeDigits digits = toDigits(localTime.hour, localTime.minute, localTime.second, clockIs24Hour());
-    ledMatrix.drawChar(HOUR_TENS_X, 0, digits.hourTens, HIGH, LOW, 1);
-    ledMatrix.drawChar(HOUR_ONES_X, 0, digits.hourOnes, HIGH, LOW, 1);
-    ledMatrix.drawChar(MINUTE_TENS_X, 0, digits.minTens, HIGH, LOW, 1);
-    ledMatrix.drawChar(MINUTE_ONES_X, 0, digits.minOnes, HIGH, LOW, 1);
+    frame.letter(HOUR_TENS_X, 0, digits.hourTens, true);
+    frame.letter(HOUR_ONES_X, 0, digits.hourOnes, true);
+    frame.letter(MINUTE_TENS_X, 0, digits.minTens, true);
+    frame.letter(MINUTE_ONES_X, 0, digits.minOnes, true);
     drawColonAndPm(true);
   }
-  ledMatrix.write();
+  max7219Send(frame);
   shownDigits = TimeDigits();  // after the alarm the clock draws all digits again
 }
 
@@ -233,11 +228,9 @@ static void printScrollText(const char* text) {
 }
 #endif
 
-void scrollTextAndIcon(const char* text, bool textInFlash, uint8_t* icon) {
-  const __FlashStringHelper* flashText = reinterpret_cast<const __FlashStringHelper*>(text);
-
+void scrollTextAndIcon(const char* text, bool textInFlash, const uint8_t* icon) {
   #if ENABLE_SERIAL_DEBUG
-  if (textInFlash) logOut().println(flashText);
+  if (textInFlash) logOut().println(reinterpret_cast<const __FlashStringHelper*>(text));
   #if HAS_WIFI
   else printScrollText(text);
   #else
@@ -246,18 +239,15 @@ void scrollTextAndIcon(const char* text, bool textInFlash, uint8_t* icon) {
   #endif
 
   // An icon comes only with a text in RAM
-  ScrollLayout layout = scrollLayout(text, textInFlash ? strlen_P(text) : strlen(text), icon, ledMatrix.width(),
-                                     MOON_ICON_SIZE);
+  ScrollLayout layout = scrollLayout(text, textInFlash ? strlen_P(text) : strlen(text), icon, FRAME_WIDTH, MOON_ICON_SIZE);
 
   uint8_t breaks = scrollBreaks;
-  ledMatrix.resendSettings();  // wakes up a module that reset and went blank
-  for (int x = ledMatrix.width(); x >= -layout.width; x--) {
-    ledMatrix.fillScreen(LOW);
-    ledMatrix.setCursor(x, 0);
-    if (textInFlash) ledMatrix.print(flashText);
-    else ledMatrix.print(text);
-    if (icon) ledMatrix.drawBitmap(x + layout.iconOffset, 0, icon, MOON_ICON_SIZE, MOON_ICON_SIZE, HIGH);
-    ledMatrix.write();
+  max7219Wake(frame);  // wakes up a module that reset and went blank
+  for (int x = FRAME_WIDTH; x >= -layout.width; x--) {
+    frame.clear();
+    frame.text(x, 0, text, textInFlash);
+    if (icon) frame.picture(x + layout.iconOffset, 0, icon);
+    max7219Send(frame);
 
     if (x == layout.holdX) waitMs(ICON_HOLD_MS);
     waitMs(SCROLL_FRAME_MS);
@@ -298,8 +288,8 @@ void clockFirmwareProgress(int8_t percent) {
   if (percent < 0) {
     if (!firmwareBar) return;
     firmwareBar = false;
-    ledMatrix.fillScreen(LOW);
-    ledMatrix.write();
+    frame.clear();
+    max7219Send(frame);
     shownDigits = TimeDigits();  // all digits are drawn again
     return;
   }
@@ -307,11 +297,10 @@ void clockFirmwareProgress(int8_t percent) {
     firmwareBar = true;
     scrollBreaks++;  // a scroll that was running stops after the upload
   }
-  int width = ledMatrix.width();
-  ledMatrix.fillScreen(LOW);
-  ledMatrix.drawRect(0, 1, width, 6, HIGH);
-  ledMatrix.fillRect(1, 2, (width - 2) * percent / 100, 4, HIGH);
-  ledMatrix.write();
+  frame.clear();
+  frame.drawRect(0, 1, FRAME_WIDTH, 6, true);
+  frame.fillRect(1, 2, (FRAME_WIDTH - 2) * percent / 100, 4, true);
+  max7219Send(frame);
 }
 
 bool firmwareBarShown() {
@@ -320,21 +309,15 @@ bool firmwareBarShown() {
 
 void displayFillView(StateView* view) {
   view->brightness = matrixBrightness;
-
-  // 8 rows of 32 pixels, 4 bytes a row, the left pixel in the top bit
-  for (uint8_t y = 0; y < 8; y++) {
-    for (uint8_t x = 0; x < 32; x++) {
-      if (ledMatrix.getPixel(x, y)) view->frame[y * 4 + x / 8] |= 0x80 >> (x % 8);
-    }
-  }
+  memcpy(view->frame, frame.bytes(), FRAME_BYTES);
 }
+#endif
 
 #if ENABLE_SERIAL_DEBUG
 void printFrame() {
-  for (uint8_t y = 0; y < 8; y++) {
-    for (uint8_t x = 0; x < MATRIX_MODULES * 8; x++) logOut().write(ledMatrix.getPixel(x, y) ? '#' : '.');
+  for (uint8_t y = 0; y < FRAME_HEIGHT; y++) {
+    for (uint8_t x = 0; x < FRAME_WIDTH; x++) logOut().write(frame.pixel(x, y) ? '#' : '.');
     logOut().println();  // the log sends each row whole
   }
 }
-#endif
 #endif

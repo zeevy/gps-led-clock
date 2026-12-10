@@ -228,10 +228,9 @@ To try an alarm without waiting for it, type a test time in the serial monitor. 
 | `t 06:29:50` | Sets the local time to 06:29:50, today |
 | `d 2026-12-07` | Sets the date |
 | `g` | Goes back to the GPS time |
+| `f` | Prints the picture on the matrix as 8 rows of `#` and `.` |
 
 The GPS does not change a test time, but a restart goes back to the GPS time. A test does not save which alarms were stopped or which reminders were cleared, so the real ones still sound on that day. The commands work while `ENABLE_SERIAL_DEBUG` is true.
-
-On the ESP32 boards and the D1 mini, `f` prints the picture on the matrix as 8 rows of `#` and `.`.
 
 ## GPS setup
 

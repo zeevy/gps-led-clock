@@ -343,6 +343,28 @@ static void test_letter_the_font_does_not_have() {
   }
 }
 
+// Only rows whose pixels really changed count, until the rows are sent
+static void test_changed_rows() {
+  frame.clear();
+  frame.rowsSent();
+  frame.setPixel(3, 2, true);
+  TEST_ASSERT_EQUAL_HEX8(0x04, frame.changedRows());
+  frame.rowsSent();
+  frame.setPixel(3, 2, true);  // already on
+  frame.setPixel(-1, 2, true);  // off the matrix
+  TEST_ASSERT_EQUAL_HEX8(0x00, frame.changedRows());
+  frame.fillRect(0, 6, 2, 2, true);
+  TEST_ASSERT_EQUAL_HEX8(0xC0, frame.changedRows());
+  frame.rowsSent();
+  frame.clear();  // only the lit rows change
+  TEST_ASSERT_EQUAL_HEX8(0xC4, frame.changedRows());
+  frame.rowsSent();
+  frame.clear();
+  TEST_ASSERT_EQUAL_HEX8(0x00, frame.changedRows());
+  frame.markAllRowsChanged();
+  TEST_ASSERT_EQUAL_HEX8(0xFF, frame.changedRows());
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_load_the_recorded_frames);
@@ -356,5 +378,6 @@ int main() {
   RUN_TEST(test_drawing_off_the_matrix_is_cut_off);
   RUN_TEST(test_empty_rectangles_draw_nothing);
   RUN_TEST(test_letter_the_font_does_not_have);
+  RUN_TEST(test_changed_rows);
   return UNITY_END();
 }

@@ -11,28 +11,9 @@
 
 #include "AccessPin.h"
 #include "ClockLogic.h"
+#include "Frame.h"
 #include "Settings.h"
 #include "WebJson.h"
-
-// The digits of the matrix font (Adafruit GFX glcdfont): 5 columns, the lowest bit at the top
-static const unsigned char DIGITS[10][5] = {
-  { 0x3E, 0x51, 0x49, 0x45, 0x3E }, { 0x00, 0x42, 0x7F, 0x40, 0x00 }, { 0x72, 0x49, 0x49, 0x49, 0x46 },
-  { 0x21, 0x41, 0x49, 0x4D, 0x33 }, { 0x18, 0x14, 0x12, 0x7F, 0x10 }, { 0x27, 0x45, 0x45, 0x45, 0x39 },
-  { 0x3C, 0x4A, 0x49, 0x49, 0x31 }, { 0x41, 0x21, 0x11, 0x09, 0x07 }, { 0x36, 0x49, 0x49, 0x49, 0x36 },
-  { 0x46, 0x49, 0x49, 0x29, 0x1E },
-};
-
-static void pixel(uint8_t* frame, int x, int y) {
-  frame[y * 4 + x / 8] |= 0x80 >> (x % 8);
-}
-
-static void digit(uint8_t* frame, int x, int value) {
-  for (int column = 0; column < 5; column++) {
-    for (int y = 0; y < 8; y++) {
-      if (DIGITS[value][column] & (1 << y)) pixel(frame, x + column, y);
-    }
-  }
-}
 
 static bool write(const char* dir, const char* name, const JsonOut& out) {
   if (!out.ok()) {
@@ -102,14 +83,13 @@ int main(int argc, char** argv) {
   state.ip = "192.168.1.23";
   state.host = "gps-clock-1a2b";
   state.brightness = 10;
-  digit(state.frame, 1, 1);
-  digit(state.frame, 7, 5);
-  digit(state.frame, 18, 3);
-  digit(state.frame, 25, 0);
-  for (int y = 3; y <= 4; y++) {
-    pixel(state.frame, 14, y);
-    pixel(state.frame, 15, y);
-  }
+  Frame matrix;  // 15:30 and the colon, where the clock draws them
+  matrix.letter(1, 0, '1', true);
+  matrix.letter(7, 0, '5', true);
+  matrix.letter(18, 0, '3', true);
+  matrix.letter(25, 0, '0', true);
+  matrix.fillRect(14, 3, 2, 2, true);
+  memcpy(state.frame, matrix.bytes(), FRAME_BYTES);
   JsonOut stateOut(buffer, sizeof(buffer));
   writeStateJson(stateOut, state);
   ok &= write(dir, "state.json", stateOut);

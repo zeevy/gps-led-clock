@@ -53,7 +53,7 @@ static void scrollMoonPhase() {
   char text[24];
   formatMoonPhase(text, sizeof(text), phase);
 
-  uint8_t moonIcon[MOON_ICON_SIZE];  // not const, see scrollTextAndIcon()
+  uint8_t moonIcon[MOON_ICON_SIZE];
   buildMoonIcon(phase, moonIcon);
   scrollTextAndIcon(text, false, moonIcon);
 }

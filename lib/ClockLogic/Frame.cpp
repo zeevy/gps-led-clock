@@ -11,6 +11,11 @@
 #include "Font.h"
 
 void Frame::clear() {
+  for (int y = 0; y < FRAME_HEIGHT; y++) {
+    for (int i = 0; i < FRAME_ROW_BYTES; i++) {
+      if (data_[y * FRAME_ROW_BYTES + i]) changed_ |= 1 << y;
+    }
+  }
   memset(data_, 0, sizeof(data_));
 }
 
@@ -18,7 +23,9 @@ void Frame::setPixel(int x, int y, bool on) {
   if (x < 0 || x >= FRAME_WIDTH || y < 0 || y >= FRAME_HEIGHT) return;
   uint8_t& cell = data_[y * FRAME_ROW_BYTES + x / 8];
   uint8_t bit = 0x80 >> (x % 8);
+  uint8_t was = cell;
   cell = on ? cell | bit : cell & (uint8_t)~bit;
+  if (cell != was) changed_ |= 1 << y;
 }
 
 bool Frame::pixel(int x, int y) const {

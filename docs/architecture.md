@@ -9,7 +9,6 @@ This page is for a new contributor: where the code lives, which part may include
 | `src/` | The firmware: `main.cpp` and one file per job | Every board |
 | `lib/ClockLogic/` | Logic that needs no hardware: dates, text, the moon, the sun, the light sensor steps, alarms, reminders, the button, the sounds, the rule table, and the matrix picture with its font | Every board, and the PC tests |
 | `lib/WifiLogic/` | Logic that needs no hardware, for the Wi-Fi boards: settings, web replies and forms, the PIN and sessions, Wi-Fi rules, time zones, Home Assistant, Improv, the firmware file check and the pin rules | The Wi-Fi boards, and the PC tests |
-| `lib/Max72xxPanel/` | A changed copy of the Max72xxPanel library for the matrix | Every board |
 | `include/core/` | `web_limits.h`: the POST body and read time limits. `web_read.h`: reads with limits for the D1 mini web server | The Wi-Fi boards, and `test_web_form` |
 | `web/` | The web page, a Preact app, built into `src/web_page.h` | The Wi-Fi boards |
 | `test/` | Unit tests of the two libraries | The PC |
@@ -28,7 +27,8 @@ This page is for a new contributor: where the code lives, which part may include
 | `Gps` | Reads the GPS: the time, the position and the satellites | All |
 | `ClockTime` | The clock's own time, where it comes from, the time format and the serial commands | All |
 | `Position` | The saved position and today's sunrise and sunset | All, when the sun times are on |
-| `Display` | The matrix: the time, the brightness, the light sensor and the scroll | All |
+| `Display` | The matrix: the time, the brightness, the light sensor and the scroll, drawn into a `Frame` | All |
+| `Max7219` | Sends the frame to the MAX7219 modules: the settings, the brightness and the rows that changed | All |
 | `Scrolls` | What scrolls: the date and the info turns, the reminders, the snooze time, the Wi-Fi texts and the message | All |
 | `Alerts` | The alarms, the reminders, the chime, the button and the buzzer | All |
 | `Storage` | What is kept over a restart: a few EEPROM places on the Nano, one settings struct on the Wi-Fi boards | All |
