@@ -1,9 +1,15 @@
 // Unit tests for the time zone rules in lib/WifiLogic/TimeZone. They run on the PC: pio test -e native
 // The expected offsets come from the IANA zone database (Python zoneinfo).
 
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <unity.h>
 
+#include "Settings.h"
 #include "TimeZone.h"
+#include "WebForm.h"
 
 void setUp() {}
 void tearDown() {}
@@ -99,10 +105,106 @@ static void test_every_local_time_comes_back() {
   TEST_ASSERT_EQUAL_UINT16(2, localTimesNotReached("<+1030>-10:30<+11>-11,M10.1.0,M4.1.0"));
 }
 
+static void test_negative_change_hour_is_read_as_midnight() {
+  char out[48];
+  zoneRuleForLibrary("<-02>2<-01>,M3.5.0/-1,M10.5.0/0", out, sizeof(out));
+  TEST_ASSERT_EQUAL_STRING("<-02>2<-01>,M3.5.0/0,M10.5.0/0", out);
+  zoneRuleForLibrary("A2B,M3.5.0/-1:30,M10.5.0/-2:00:00", out, sizeof(out));
+  TEST_ASSERT_EQUAL_STRING("A2B,M3.5.0/0,M10.5.0/0", out);
+  zoneRuleForLibrary("EET-2EEST,M3.4.4/50,M10.4.4/50", out, sizeof(out));  // hours over 24 stay
+  TEST_ASSERT_EQUAL_STRING("EET-2EEST,M3.4.4/50,M10.4.4/50", out);
+  zoneRuleForLibrary("IST-5:30", out, 4);  // cut to the size
+  TEST_ASSERT_EQUAL_STRING("IST", out);
+
+  // Greenland: summer time from 01:00 UTC on the last Sunday of March. Read as 00:00
+  // local, it starts an hour late, and winter has its own offset again.
+  setZoneRule("<-02>2<-01>,M3.5.0/-1,M10.5.0/0");  // America/Nuuk
+  TEST_ASSERT_EQUAL_INT32(-7200, zoneOffsetSeconds(821793600));  // 2026-01-15 12:00 UTC
+  TEST_ASSERT_EQUAL_INT32(-7200, zoneOffsetSeconds(828063000));  // 2026-03-29 01:30 UTC, an hour late
+  TEST_ASSERT_EQUAL_INT32(-3600, zoneOffsetSeconds(828066600));  // 02:30 UTC
+  TEST_ASSERT_EQUAL_INT32(-3600, zoneOffsetSeconds(837432000));  // 2026-07-15 12:00 UTC
+}
+
+// [+-]hh[:mm[:ss]] of a rule, as seconds east of UTC (the rule counts west as plus)
+static bool readOffset(const char** p, long* seconds) {
+  int sign = 1;
+  if (**p == '+' || **p == '-') sign = *(*p)++ == '-' ? -1 : 1;
+  if (!isdigit((unsigned char)**p)) return false;
+  char* end;
+  long value = strtol(*p, &end, 10) * 3600;
+  for (long unit = 60; *end == ':' && unit >= 1; unit /= 60) value += strtol(end + 1, &end, 10) * unit;
+  *p = end;
+  *seconds = -sign * value;
+  return true;
+}
+
+// Past a zone name: letters, or anything in < >
+static const char* skipName(const char* p) {
+  if (*p == '<') {
+    const char* close = strchr(p, '>');
+    return close ? close + 1 : p;
+  }
+  while (isalpha((unsigned char)*p)) p++;
+  return p;
+}
+
+// Every rule of the page's zone list gives, through the C library, the offsets its own
+// text names: the standard one in January and July, or with a summer part, the standard
+// one in one of them and the summer one in the other. A rule the library cannot read
+// counts as UTC, so it fails here. The settings form must take each one too.
+static void test_every_rule_of_the_zone_list() {
+  FILE* file = fopen(ZONES_FILE, "r");
+  TEST_ASSERT_NOT_NULL_MESSAGE(file, ZONES_FILE);
+  const uint32_t january = 821793600;  // 2026-01-15 12:00 UTC
+  const uint32_t july = 837432000;     // 2026-07-15 12:00 UTC
+  char line[160], name[64], rule[64], message[200];
+  int count = 0;
+  while (fgets(line, sizeof(line), file)) {
+    if (sscanf(line, " \"%63[^\"]\":\"%63[^\"]\"", name, rule) != 2) continue;
+    count++;
+    snprintf(message, sizeof(message), "%s %s", name, rule);
+
+    Settings s;
+    settingsDefaults(&s);
+    bool h24 = false;
+    uint16_t changed = 0;
+    FlashText error = nullptr;
+    FormField fields[] = { { "zone", name }, { "rule", rule } };
+    TEST_ASSERT_TRUE_MESSAGE(applySettingsForm(fields, 2, &s, &h24, &changed, &error), message);
+
+    const char* p = skipName(rule);
+    long standard = 0;
+    TEST_ASSERT_TRUE_MESSAGE(readOffset(&p, &standard), message);
+    long summer = standard;
+    bool hasSummer = *p != '\0';
+    if (hasSummer) {
+      p = skipName(p);
+      if (*p != ',' && *p != '\0') TEST_ASSERT_TRUE_MESSAGE(readOffset(&p, &summer), message);
+      else summer = standard + 3600;  // no summer offset written: one hour more
+    }
+
+    setZoneRule(rule);
+    long inJanuary = zoneOffsetSeconds(january);
+    long inJuly = zoneOffsetSeconds(july);
+    if (!hasSummer) {
+      TEST_ASSERT_EQUAL_INT32_MESSAGE(standard, inJanuary, message);
+      TEST_ASSERT_EQUAL_INT32_MESSAGE(standard, inJuly, message);
+    } else {
+      bool north = inJanuary == standard && inJuly == summer;
+      bool south = inJanuary == summer && inJuly == standard;
+      TEST_ASSERT_TRUE_MESSAGE(north || south, message);
+    }
+  }
+  fclose(file);
+  TEST_ASSERT_GREATER_THAN_INT_MESSAGE(400, count, "the zone list was not read");
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_zone_without_daylight_saving);
   RUN_TEST(test_zones_with_daylight_saving);
+  RUN_TEST(test_negative_change_hour_is_read_as_midnight);
+  RUN_TEST(test_every_rule_of_the_zone_list);
   RUN_TEST(test_zone_west_of_utc_on_the_first_day_of_2000);
   RUN_TEST(test_zones_with_odd_offsets);
   RUN_TEST(test_utc_from_local_without_daylight_saving);

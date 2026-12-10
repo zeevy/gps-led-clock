@@ -14,10 +14,22 @@
 #ifndef TIME_ZONE_H
 #define TIME_ZONE_H
 
+#include <stddef.h>
 #include <stdint.h>
 
-/** @brief Sets the zone rule. An empty or broken rule counts as UTC. */
+/**
+ * @brief Sets the zone rule. An empty or broken rule counts as UTC. The C library
+ * cannot read a negative change hour (Greenland changes at "/-1", 23:00 the day before),
+ * and would keep summer time all year. Such an hour is read as 00:00, so the change
+ * comes that many hours late instead.
+ */
 void setZoneRule(const char* rule);
+
+/**
+ * @brief The rule with each negative change hour as 0, as setZoneRule() gives it to the
+ * C library. The NTP setup sets the rule again, so it uses this too. out may be rule.
+ */
+void zoneRuleForLibrary(const char* rule, char* out, size_t size);
 
 /**
  * @brief Local time minus UTC, in seconds, at a moment
