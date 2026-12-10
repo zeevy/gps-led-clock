@@ -42,4 +42,6 @@ Each folder tests one file of a library and is named after it. `test_web_form` a
 | `test_web_socket_text` | `WifiLogic/WebSocketText` | the WebSocket key and frames |
 | `test_wifi_join` | `WifiLogic/WifiJoin` | joining Wi-Fi, the setup hotspot, power saving, names, the network list |
 
+`test/data/frames.txt` holds the frames of the matrix drawn by today's display code, recorded on the ESP32-S3. Our own LED matrix driver must draw the same ones (#58).
+
 A new library file gets its own folder, `test_` plus the file name in lower case with `_` between the words, and a row here.

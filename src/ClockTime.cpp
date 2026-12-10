@@ -233,10 +233,16 @@ void printGpsStatus() {
 
 /**
  * Runs one test command from the serial monitor (see config.h): sets a test time in
- * local time, or goes back to the GPS time.
+ * local time, or goes back to the GPS time. On the Wi-Fi boards 'f' prints the matrix.
  * @return false if the line is not a command
  */
 static bool runClockCommand(const char* line) {
+  #if HAS_WIFI
+  if (strcmp(line, "f") == 0) {
+    printFrame();
+    return true;
+  }
+  #endif
   ClockCommand command;
   if (!parseClockCommand(line, &command)) return false;
 
@@ -279,7 +285,11 @@ static void readCommandChar(char c) {
   }
   line[length] = '\0';
   if (length > 0 && (tooLong || !runClockCommand(line))) {
+    #if HAS_WIFI
+    debugLine(F("COMMANDS: t HH:MM:SS, d YYYY-MM-DD, g, f"));
+    #else
     debugLine(F("COMMANDS: t HH:MM:SS, d YYYY-MM-DD, g"));
+    #endif
   }
   length = 0;
   tooLong = false;
